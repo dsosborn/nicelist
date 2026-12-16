@@ -18,6 +18,7 @@ export function request(ctx) {
     quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
     timingPhrase: ctx.args.timingPhrase || current.timingPhrase,
     membershipPhrase: ctx.args.membershipPhrase || current.membershipPhrase,
+    image: ctx.args.image === undefined ? current.image : ctx.args.image,
   });
   if (parsed.error) util.error(parsed.error);
   const change = claimQuantityChange(ctx.stash.claims || [], parsed.value.quantity, current.id, []);
@@ -51,6 +52,10 @@ export function request(ctx) {
   if (parsed.value.membershipPhrase) {
     expression += ", membershipPhrase = :membershipPhrase";
     values[":membershipPhrase"] = parsed.value.membershipPhrase;
+  }
+  if (parsed.value.image) {
+    expression += ", image = :image";
+    values[":image"] = parsed.value.image;
   }
   return {
     operation: "UpdateItem",

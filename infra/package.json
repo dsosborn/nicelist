@@ -6,7 +6,7 @@
     "plan": "terraform plan",
     "apply": "terraform apply",
     "validate": "terraform validate",
-    "test": "node --test domain/rules.test.mjs",
+    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs",
     "bundle": "node scripts/bundle-resolvers.mjs",
     "destroy": "terraform destroy"
   }

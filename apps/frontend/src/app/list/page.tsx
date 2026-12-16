@@ -4,10 +4,10 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
-import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
-import { ListMenu } from "@/components/ListMenu";
+import { ListRail, ListWorkspace } from "@/components/ListRail";
 import {
   MembershipRadio,
   TimingRadio,
@@ -18,10 +18,22 @@ import {
   ShopperPokeSection,
 } from "@/components/ShopperPokeSection";
 import { useAuth } from "@/hooks/useAuth";
-import { app } from "@/app/appStyles";
+import { pickActiveList, rememberActiveList } from "@/lib/activeList";
 import { rememberReturnTo } from "@/lib/returnTo";
 import { trackTrialEvent } from "@/lib/analytics";
 import { setAgentChildSafe } from "@/lib/webmcp";
+import { Alert } from "@/ui/Alert";
+import { Avatar } from "@/ui/Avatar";
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { Container } from "@/ui/Container";
+import { Drawer } from "@/ui/Drawer";
+import { Heading } from "@/ui/Heading";
+import { Input } from "@/ui/Input";
+import { Row } from "@/ui/Row";
+import { Stack } from "@/ui/Stack";
+import { Status } from "@/ui/Status";
+import { ui } from "@/ui/styles";
 import {
   addChild,
   addGift,
@@ -59,7 +71,6 @@ import {
   watchList,
   timingCopy,
   updateGift,
-  visibilityCopy,
   type GiftIdea,
   type GuestList,
   type ListSummary,
@@ -80,6 +91,11 @@ function ListPageInner() {
   const id = params.get("id");
   const { user, loading } = useAuth();
   const [childSafe, setChildSafe] = useState(false);
+  const [childSafeListId, setChildSafeListId] = useState(id);
+  if (childSafeListId !== id) {
+    setChildSafeListId(id);
+    setChildSafe(false);
+  }
 
   useEffect(() => {
     setAgentChildSafe(childSafe);
@@ -88,15 +104,99 @@ function ListPageInner() {
 
   return (
     <>
-      <AppHeader />
-      <main {...stylex.props(app.page)}>
-        {token ? (
-          <ShareView token={token} signedIn={!!user} authLoading={loading} />
-        ) : (
-          <OwnView id={id} childSafe={childSafe} setChildSafe={setChildSafe} />
-        )}
-      </main>
+      <AppHeader  />
+      {token ? (
+        <Container as="main" >
+          <ShareView token={token} signedIn={!!user} authLoading={loading}  />
+        </Container>
+      ) : id ? (
+        <OwnView id={id} childSafe={childSafe} setChildSafe={setChildSafe}  />
+      ) : (
+        <ActiveListGate />
+      )}
     </>
+  );
+}
+
+function ActiveListGate() {
+  const router = useRouter();
+  const { user, loading } = useAuth();
+  const [empty, setEmpty] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      rememberReturnTo("/list");
+      router.replace("/login");
+      return;
+    }
+    let cancel = false;
+    fetchMyLists()
+      .then((lists) => {
+        if (cancel) return;
+        const nextId = pickActiveList(lists);
+        if (!nextId) {
+          setEmpty(true);
+          return;
+        }
+        router.replace(`/list?id=${nextId}`);
+      })
+      .catch((err) => {
+        if (!cancel) {
+          setError(err instanceof Error ? err.message : "Could not load your lists.");
+        }
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [user, loading, router]);
+
+  if (!user && !empty) return <main id="main" {...stylex.props(ui.page)}><p>Loading…</p></main>;
+  if (error) return <main id="main" {...stylex.props(ui.page)}><Alert>{error}</Alert></main>;
+  if (empty) return <EmptyGiftList />;
+  return <main id="main" {...stylex.props(ui.page)}><p>Loading…</p></main>;
+}
+
+function EmptyGiftList() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+
+  return (
+    <ListWorkspace rail={<ListRail lists={[]} showCreate={false} />}>
+      <Stack>
+        <p {...stylex.props(ui.kicker)}>Gift list</p>
+        <Heading>Start a list</Heading>
+        <p {...stylex.props(ui.lede)}>You don&apos;t have a gift list yet.</p>
+        {error ? <Alert>{error}</Alert> : null}
+        <form
+          {...stylex.props(ui.wishField)}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setError("");
+            try {
+              const created = await createList(name.trim() || "My list");
+              router.push(`/list?id=${created.id}`);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Could not create that list.");
+            }
+          }}
+        >
+          <label htmlFor="list-name" {...stylex.props(ui.hidden)}>
+            List name
+          </label>
+          <input
+            id="list-name"
+            placeholder="List name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            {...stylex.props(ui.wishInput)}
+          />
+          <Button type="submit">Create gift list</Button>
+        </form>
+      </Stack>
+    </ListWorkspace>
   );
 }
 
@@ -105,7 +205,7 @@ function OwnView({
   childSafe,
   setChildSafe,
 }: {
-  id: string | null;
+  id: string;
   childSafe: boolean;
   setChildSafe: (value: boolean) => void;
 }) {
@@ -116,6 +216,7 @@ function OwnView({
   const [error, setError] = useState("");
   const [received, setReceived] = useState<ReceivedGift[]>([]);
   const [showRevealedGifts, setShowRevealedGifts] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -132,15 +233,11 @@ function OwnView({
       try {
         const mine = await fetchMyLists();
         if (cancel) return;
-        if (!id) {
-          const first = mine[0] ?? (await createList("My list"));
-          router.replace(`/list?id=${first.id}`);
-          return;
-        }
         setLists(mine);
         const next = await fetchMyList(id);
         if (cancel) return;
         setList(next);
+        if (next) rememberActiveList(id);
         if (next?.revealedAt) setShowRevealedGifts(true);
         if (next?.revealedAt && !next.isChild) {
           setReceived(await fetchReceivedGifts());
@@ -165,81 +262,146 @@ function OwnView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list?.id, list?.managing]);
 
-  if (!user) return <p>Loading…</p>;
-  if (error) return <p role="alert" {...stylex.props(app.error)}>{error}</p>;
-  if (!list) return <p>Loading…</p>;
+  if (!user) return <main id="main" {...stylex.props(ui.page)}><p>Loading…</p></main>;
+  if (error) return <main id="main" {...stylex.props(ui.page)}><Alert role="alert" >{error}</Alert></main>;
+  if (!list) {
+    return (
+      <ListWorkspace rail={<ListRail lists={lists} currentId={id} />}>
+        <p>Loading…</p>
+      </ListWorkspace>
+    );
+  }
 
   const showClaims = !childSafe && (list.managing || !!list.revealedAt);
   const bands = thinBands(list.gifts.map((gift) => gift.price));
 
   return (
-    <>
-      <div {...stylex.props(app.row)}>
-        <h1 {...stylex.props(app.title)}>{list.name}</h1>
-        <ListMenu lists={lists} />
-      </div>
-      <p>
+    <ListWorkspace
+      rail={
+        <ListRail lists={lists} currentId={list.id}>
+          {childSafe ? null : (
+            <ChildControls
+              stacked
+              onAdd={async (name) => {
+                const child = await addChild(name);
+                window.location.assign(`/list?id=${child.id}`);
+              }}
+            />
+          )}
+        </ListRail>
+      }
+    >
+      <Row>
+        <Heading>{list.name}</Heading>
+        <Row push>
+          <CopyShareButton token={list.shareToken} />
+          <Drawer
+            title="Settings"
+            description="Who can open this list, its name, and when the surprise ends."
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            trigger={
+              <Button variant="quiet" type="button">
+                Settings
+              </Button>
+            }
+          >
+            <Stack>
+              <VisibilityRadio
+                value={list.visibility}
+                onChange={async (visibility) =>
+                  setList({ ...list, ...(await setListVisibility(list.id, visibility)) })
+                }
+              />
+              <RenameControl
+                name={list.name}
+                onSave={async (name) =>
+                  setList({ ...list, ...(await renameList(list.id, name)) })
+                }
+              />
+              <Button
+                variant="quiet"
+                type="button"
+                onClick={async () =>
+                  setList({ ...list, ...(await rotateShareToken(list.id)) })
+                }
+              >
+                Replace link
+              </Button>
+              {list.isChild ? (
+                <Button
+                  variant="quiet"
+                  type="button"
+                  onClick={() => setChildSafe(!childSafe)}
+                >
+                  {childSafe ? "Show the parent view" : "Show the view a child would see"}
+                </Button>
+              ) : null}
+              {list.isChild && !childSafe ? (
+                <CoManagerSection
+                  list={list}
+                  currentUserId={user.userId}
+                  onChanged={async () => {
+                    const next = await fetchMyList(list.id);
+                    if (next) setList(next);
+                  }}
+                  onRemovedChild={() => router.push("/list")}
+                />
+              ) : null}
+              {!list.revealedAt ? (
+                <ConfirmDialog
+                  title="Reveal this list?"
+                  description="You will see which gifts were purchased, and who bought them, so you can say thank you. New reservations stop."
+                  confirmLabel="Reveal"
+                  onConfirm={async () => {
+                    const revealed = await revealList(list.id);
+                    setList(revealed);
+                    setShowRevealedGifts(false);
+                    setSettingsOpen(false);
+                    if (!revealed.isChild) setReceived(await fetchReceivedGifts());
+                  }}
+                >
+                  <Button variant="quiet" type="button">
+                    Reveal
+                  </Button>
+                </ConfirmDialog>
+              ) : null}
+              <ConfirmDialog
+                title="Delete this list?"
+                description="This removes the list, every gift, every reservation, and every poke on it."
+                confirmLabel="Delete list"
+                onConfirm={async () => {
+                  await deleteList(list.id);
+                  router.push("/list");
+                }}
+              >
+                <Button variant="quiet" type="button">
+                  Delete list
+                </Button>
+              </ConfirmDialog>
+            </Stack>
+          </Drawer>
+        </Row>
+      </Row>
+      <p {...stylex.props(ui.lede)}>
         {list.isChild
           ? `This is ${list.recipientName}'s list. People can mark gifts as taken, and ${list.recipientName} will not see that.`
           : "People can mark gifts as taken, and you will not see that until you reveal the list."}
       </p>
-      {list.isChild ? (
-        <button
-          type="button"
-          {...stylex.props(app.quiet)}
-          onClick={() => setChildSafe(!childSafe)}
-        >
-          {childSafe ? "Show the parent view" : "Show the view a child would see"}
-        </button>
-      ) : null}
-      <VisibilityRadio
-        value={list.visibility}
-        onChange={async (visibility) =>
-          setList({ ...list, ...(await setListVisibility(list.id, visibility)) })
-        }
-      />
-      <ShareControl
-        list={list}
-        onRotate={async () =>
-          setList({ ...list, ...(await rotateShareToken(list.id)) })
-        }
-      />
-      <RenameControl
-        name={list.name}
-        onSave={async (name) =>
-          setList({ ...list, ...(await renameList(list.id, name)) })
-        }
-      />
-      {!list.revealedAt ? (
-        <ConfirmDialog
-          title="Reveal this list?"
-          description="You will see which gifts were purchased, and who bought them, so you can say thank you. New reservations stop."
-          confirmLabel="Reveal"
-          onConfirm={async () => {
-            const revealed = await revealList(list.id);
-            setList(revealed);
-            setShowRevealedGifts(false);
-            if (!revealed.isChild) setReceived(await fetchReceivedGifts());
-          }}
-        >
-          <button type="button" {...stylex.props(app.quiet)}>
-            Reveal
-          </button>
-        </ConfirmDialog>
-      ) : (
-        <section {...stylex.props(app.card)}>
+      {list.revealedAt ? (
+        <Card as="section" >
           <p>{purchasedSummary(list)}</p>
           {!showRevealedGifts ? (
-            <button
+            <Button variant="solid"
               type="button"
-              {...stylex.props(app.button)}
+              
               onClick={() => setShowRevealedGifts(true)}
             >
               See which gifts were purchased
-            </button>
+            </Button>
           ) : null}
-        </section>
-      )}
+        </Card>
+      ) : null}
       {!list.revealedAt || showRevealedGifts ? (
         <ul
           style={{
@@ -259,7 +421,7 @@ function OwnView({
                 const next = await fetchMyList(list.id);
                 if (next) setList(next);
               }}
-            />
+             />
           ))}
         </ul>
       ) : null}
@@ -274,7 +436,7 @@ function OwnView({
             const next = await fetchMyList(list.id);
             if (next) setList(next);
           }}
-        />
+         />
       ) : null}
       {list.readOnly ? <p>This season is read-only.</p> : null}
       {!childSafe && (bands.length > 0 || list.pokes.length > 0) ? (
@@ -286,47 +448,41 @@ function OwnView({
             const next = await fetchMyList(list.id);
             if (next) setList(next);
           }}
-        />
+         />
       ) : null}
       {!childSafe && list.revealedAt && !list.managing ? (
         <Ratings
           gifts={received}
           listId={list.id}
           onRated={async () => setReceived(await fetchReceivedGifts())}
-        />
+         />
       ) : null}
-      <ChildControls
-        onAdd={async (name) => {
-          const child = await addChild(name);
-          window.location.assign(`/list?id=${child.id}`);
-        }}
-      />
-      {list.isChild && !childSafe ? (
-        <CoManagerSection
-          list={list}
-          currentUserId={user.userId}
-          onChanged={async () => {
-            const next = await fetchMyList(list.id);
-            if (next) setList(next);
-          }}
-          onRemovedChild={() => router.push("/list")}
-        />
-      ) : null}
-      <ConfirmDialog
-        title="Delete this list?"
-        description="This removes the list, every gift, every reservation, and every poke on it."
-        confirmLabel="Delete list"
-        onConfirm={async () => {
-          await deleteList(list.id);
-          router.push("/list");
-        }}
-      >
-        <button type="button" {...stylex.props(app.quiet)}>
-          Delete list
-        </button>
-      </ConfirmDialog>
-    </>
+    </ListWorkspace>
   );
+}
+
+const previewSaves = new Set<string>();
+
+function saveGiftPreview(
+  listId: string,
+  gift: OwnerGift,
+  meta: { title: string | null; price: number | null; image: string | null },
+) {
+  const key = `${listId}:${gift.id}`;
+  if (previewSaves.has(key)) return;
+  previewSaves.add(key);
+  void updateGift(listId, gift.id, {
+    title: gift.title || meta.title || undefined,
+    url: gift.url || undefined,
+    notes: gift.notes || undefined,
+    price: gift.price ?? meta.price,
+    quantity: gift.quantity,
+    timingPhrase: gift.timingPhrase,
+    membershipPhrase: gift.membershipPhrase,
+    image: meta.image,
+  }).catch(() => {
+    previewSaves.delete(key);
+  });
 }
 
 function OwnerGiftCard({
@@ -371,6 +527,10 @@ function OwnerGiftCard({
     quantity: gift.quantity,
     timingPhrase: gift.timingPhrase,
     membershipPhrase: gift.membershipPhrase,
+    color: gift.color,
+    size: gift.size,
+    variants: gift.variants ?? [],
+    image: gift.image,
     createdAt: gift.createdAt,
     slots: gift.shopperSlots ?? [],
     openCount: gift.openCount ?? 0,
@@ -380,23 +540,13 @@ function OwnerGiftCard({
   };
 
   return (
-    <li {...stylex.props(app.card)}>
-      {gift.imageUrl ? (
-        // Gift images are already on CloudFront. The static export does not optimize them.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={gift.imageUrl}
-          alt={giftTitle(gift)}
-          style={{ width: "100%", maxHeight: 240, objectFit: "cover" }}
-        />
-      ) : null}
-      {gift.url ? (
-        <a href={gift.url} target="_blank" rel="noreferrer">
-          <strong>{giftTitle(gift)}</strong>
-        </a>
-      ) : (
-        <strong>{giftTitle(gift)}</strong>
-      )}
+    <Card as="li" >
+      <GiftDetails
+        gift={gift}
+        onProduct={
+          list.revealedAt ? undefined : (meta) => saveGiftPreview(list.id, gift, meta)
+        }
+      />
       {gift.notes ? <p>{gift.notes}</p> : null}
       {gift.price != null ? <p>{dollars(gift.price)}</p> : null}
       {gift.goalCents ? <p>Goal {dollars(gift.goalCents)}</p> : null}
@@ -408,26 +558,25 @@ function OwnerGiftCard({
               {person.displayName} contributed {dollars(person.amountCents)}
             </p>
           ))}
-          <button
+          <Button
+            variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
             onClick={async () => {
               const url = await startPayoutOnboarding();
               window.location.assign(url);
             }}
           >
             Connect a payout account
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            {...stylex.props(app.button)}
             onClick={async () => {
               await receiveBalance(list.id);
               await onReload();
             }}
           >
             Receive the balance
-          </button>
+          </Button>
         </section>
       ) : null}
       {gift.quantity > 1 ? <p>Quantity: {gift.quantity}</p> : null}
@@ -437,44 +586,46 @@ function OwnerGiftCard({
       ) : null}
       {showClaims && list.revealedAt && !list.managing
         ? gift.slots?.map((slot) => (
-            <p
+            <Status tone={slot.status === "PURCHASED" ? "bought" : "open"}
               key={slot.index}
-              {...stylex.props(
-                slot.status === "PURCHASED" ? app.statusBought : app.statusOpen,
-              )}
+              
             >
               {slot.status === "PURCHASED"
                 ? slot.shopperName
                   ? `Purchased by ${slot.shopperName}`
                   : "Purchased"
                 : "Still open"}
-            </p>
+            </Status>
           ))
         : null}
       {showClaims && list.managing ? (
         <>
           {gift.shopperSlots?.map((slot) => (
-            <p
-              key={slot.index}
-              {...stylex.props(
-                slot.status === "OPEN"
-                  ? app.statusOpen
+            <Status tone={slot.status === "OPEN"
+                  ? "open"
                   : slot.status === "PURCHASED"
-                    ? app.statusBought
-                    : app.statusTaken,
-              )}
+                    ? "bought"
+                    : "taken"}
+              key={slot.index}
+              
             >
-              {slot.status === "OPEN"
-                ? "Available"
-                : `${slot.status === "PURCHASED" ? "Bought" : "Taken"} by ${slot.shopperName}`}
-              {slot.shopperNote ? ` — ${slot.shopperNote}` : ""}
-            </p>
+              {slot.status === "OPEN" ? (
+                "Available"
+              ) : (
+                <ClaimLine
+                  verb={slot.status === "PURCHASED" ? "Bought" : "Taken"}
+                  name={slot.shopperName || "Someone"}
+                  avatarId={slot.avatarId}
+                  note={slot.shopperNote}
+                />
+              )}
+            </Status>
           ))}
-          <div {...stylex.props(app.row)}>
+          <Row >
             {gift.shopperSlots?.some((slot) => slot.status === "OPEN") ? (
-              <button
+              <Button variant="solid"
                 type="button"
-                {...stylex.props(app.button)}
+                
                 onClick={async () => {
                   const updated = await reserveGift(list.id, gift.id);
                   setPending(updated);
@@ -482,50 +633,50 @@ function OwnerGiftCard({
                 }}
               >
                 {"I'll get this"}
-              </button>
+              </Button>
             ) : null}
             {gift.shopperSlots
               ?.filter((slot) => slot.mine && slot.status !== "OPEN")
               .map((slot) => (
-                <span key={slot.index} {...stylex.props(app.row)}>
+                <Row as="span" key={slot.index} >
                   {slot.status === "RESERVED" ? (
-                    <button
+                    <Button variant="solid"
                       type="button"
-                      {...stylex.props(app.button)}
+                      
                       onClick={() => setPending(asShopperGift)}
                     >
                       Did you buy it?
-                    </button>
+                    </Button>
                   ) : (
-                    <button
+                    <Button variant="quiet"
                       type="button"
-                      {...stylex.props(app.quiet)}
+                      
                       onClick={async () => {
                         await setPurchased(list.id, gift.id, slot.index, false);
                         await onReload();
                       }}
                     >
                       Undo purchased
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button variant="quiet"
                     type="button"
-                    {...stylex.props(app.quiet)}
+                    
                     onClick={async () => {
                       await releaseGift(list.id, gift.id, slot.index);
                       await onReload();
                     }}
                   >
                     Release
-                  </button>
-                </span>
+                  </Button>
+                </Row>
               ))}
-          </div>
+          </Row>
         </>
       ) : null}
       {editing ? (
-        <form
-          {...stylex.props(app.stack)}
+        <Stack as="form"
+          
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
@@ -549,81 +700,81 @@ function OwnerGiftCard({
             }
           }}
         >
-          <input
+          <Input
             aria-label="Edit title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Title"
-            {...stylex.props(app.input)}
-          />
-          <input
+            
+           />
+          <Input
             aria-label="Edit link"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             placeholder="Link"
-            {...stylex.props(app.input)}
-          />
-          <input
+            
+           />
+          <Input
             aria-label="Edit notes"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             placeholder="Notes"
-            {...stylex.props(app.input)}
-          />
-          <input
+            
+           />
+          <Input
             aria-label="Edit price"
             inputMode="decimal"
             value={price}
             onChange={(event) => setPrice(event.target.value)}
             placeholder="Price"
-            {...stylex.props(app.input)}
-          />
-          <label {...stylex.props(app.row)}>
+            
+           />
+          <Row as="label" >
             <span>Quantity</span>
-            <input
+            <Input
               aria-label="Edit quantity"
               type="number"
               min={1}
               max={10}
               value={quantity}
               onChange={(event) => setQuantity(Number(event.target.value))}
-              {...stylex.props(app.input)}
-            />
-          </label>
+              
+             />
+          </Row>
           {gift.kind === "EXPERIENCE" ? (
-            <TimingRadio value={timing} onChange={setTiming} />
+            <TimingRadio value={timing} onChange={setTiming}  />
           ) : null}
           {gift.kind === "MEMBERSHIP" ? (
-            <MembershipRadio value={membership} onChange={setMembership} />
+            <MembershipRadio value={membership} onChange={setMembership}  />
           ) : null}
           {error ? (
-            <p role="alert" {...stylex.props(app.error)}>
+            <Alert role="alert" >
               {error}
-            </p>
+            </Alert>
           ) : null}
-          <div {...stylex.props(app.row)}>
-            <button type="submit" {...stylex.props(app.button)}>
+          <Row >
+            <Button variant="solid" type="submit" >
               Save gift
-            </button>
-            <button
+            </Button>
+            <Button variant="quiet"
               type="button"
-              {...stylex.props(app.quiet)}
+              
               onClick={() => setEditing(false)}
             >
               Cancel
-            </button>
-          </div>
-        </form>
+            </Button>
+          </Row>
+        </Stack>
       ) : null}
-      <div {...stylex.props(app.row)}>
+      <Row >
         {!editing ? (
-          <button
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={() => setEditing(true)}
           >
             Edit gift
-          </button>
+          </Button>
         ) : null}
         <ConfirmDialog
           title="Delete this gift?"
@@ -634,11 +785,11 @@ function OwnerGiftCard({
             await onReload();
           }}
         >
-          <button type="button" {...stylex.props(app.quiet)}>
+          <Button variant="quiet" type="button" >
             Delete gift
-          </button>
+          </Button>
         </ConfirmDialog>
-      </div>
+      </Row>
       {pending ? (
         <BuyDialog
           gift={pending}
@@ -665,42 +816,31 @@ function OwnerGiftCard({
             setPending(null);
             await onReload();
           }}
-        />
+         />
       ) : null}
-    </li>
+    </Card>
   );
 }
 
-function ShareControl({
-  list,
-  onRotate,
-}: {
-  list: ListSummary;
-  onRotate: () => void;
-}) {
+function shareHref(token: string) {
+  if (typeof window === "undefined") return "";
+  return `${window.location.origin}/list?t=${token}`;
+}
+
+function CopyShareButton({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
-  const href =
-    typeof window === "undefined"
-      ? ""
-      : `${window.location.origin}/list?t=${list.shareToken}`;
   return (
-    <div {...stylex.props(app.row)}>
-      <button
-        type="button"
-        {...stylex.props(app.button)}
-        onClick={async () => {
-          await navigator.clipboard?.writeText(href);
-          trackTrialEvent("copy_share_link");
-          setCopied(true);
-        }}
-      >
-        {copied ? "Link copied" : "Copy share link"}
-      </button>
-      <button type="button" {...stylex.props(app.quiet)} onClick={onRotate}>
-        Replace link
-      </button>
-      <p>{visibilityCopy[list.visibility]}.</p>
-    </div>
+    <Button
+      variant="quiet"
+      type="button"
+      onClick={async () => {
+        await navigator.clipboard?.writeText(shareHref(token));
+        trackTrialEvent("copy_share_link");
+        setCopied(true);
+      }}
+    >
+      {copied ? "Link copied" : "Share"}
+    </Button>
   );
 }
 
@@ -713,24 +853,24 @@ function RenameControl({
 }) {
   const [value, setValue] = useState(name);
   return (
-    <form
-      {...stylex.props(app.row)}
+    <Row as="form"
+      
       onSubmit={(event) => {
         event.preventDefault();
         onSave(value);
       }}
     >
       <label htmlFor="list-name">List name</label>
-      <input
+      <Input
         id="list-name"
         value={value}
         onChange={(event) => setValue(event.target.value)}
-        {...stylex.props(app.input)}
-      />
-      <button type="submit" {...stylex.props(app.quiet)}>
+        
+       />
+      <Button variant="quiet" type="submit" >
         Save name
-      </button>
-    </form>
+      </Button>
+    </Row>
   );
 }
 
@@ -753,18 +893,19 @@ function Ideas({
     OVER_75: "over $75",
   };
   return (
-    <section {...stylex.props(app.card)}>
+    <Card as="section" >
       {bands.includes("UNDER_25") ? (
         <p>A few cheaper ideas are available.</p>
       ) : null}
       {pokes.map((poke) => (
-        <div key={poke.id} {...stylex.props(app.row)}>
+        <Row key={poke.id} >
+          <Avatar name={poke.senderName} avatarId={poke.avatarId} labelled={false} />
           <p>
             {poke.senderName} poked you for more ideas {bandCopy[poke.band]}
           </p>
-          <button
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               const result = await askForIdeas(listId, poke.band);
               setIdeas(result.ideas);
@@ -772,25 +913,25 @@ function Ideas({
             }}
           >
             Ideas {labels[poke.band]}
-          </button>
-          <button
+          </Button>
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               await dismissPoke(listId, poke.id);
               await onChanged();
             }}
           >
             Dismiss
-          </button>
-        </div>
+          </Button>
+        </Row>
       ))}
-      <div {...stylex.props(app.row)}>
+      <Row >
         {bands.map((band) => (
-          <button
+          <Button variant="quiet"
             key={band}
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               const result = await askForIdeas(listId, band);
               setIdeas(result.ideas);
@@ -798,20 +939,20 @@ function Ideas({
             }}
           >
             Ideas {labels[band]}
-          </button>
+          </Button>
         ))}
-      </div>
+      </Row>
       {message ? <p>{message}</p> : null}
       {ideas.map((idea) => (
-        <div key={idea.title} {...stylex.props(app.stack)}>
+        <Stack key={idea.title} >
           <p>
             {idea.title} · {dollars(idea.price)}
           </p>
           <p>{idea.reason}</p>
           {idea.ratingLine ? <p>{idea.ratingLine}</p> : null}
-          <button
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               await addGift(listId, {
                 kind: idea.kind === "PRODUCT" ? "CUSTOM" : idea.kind,
@@ -824,10 +965,10 @@ function Ideas({
             }}
           >
             Add this idea
-          </button>
-        </div>
+          </Button>
+        </Stack>
       ))}
-    </section>
+    </Card>
   );
 }
 
@@ -842,10 +983,10 @@ function Ratings({
 }) {
   if (!gifts.length) return null;
   return (
-    <section {...stylex.props(app.card)}>
+    <Card as="section" >
       <h2>Rate what you received</h2>
       {gifts.map((gift) => (
-        <div key={gift.id} {...stylex.props(app.stack)}>
+        <Stack key={gift.id} >
           <p>
             {gift.title}
             {gift.stars != null
@@ -853,13 +994,13 @@ function Ratings({
               : ""}
           </p>
           {gift.ratingLine ? <p>{gift.ratingLine}</p> : null}
-          <div {...stylex.props(app.row)}>
+          <Row >
             {[1, 2, 3, 4, 5].map((stars) => (
-              <button
+              <Button variant={gift.stars === stars ? "solid" : "quiet"}
                 key={stars}
                 type="button"
                 aria-pressed={gift.stars === stars}
-                {...stylex.props(gift.stars === stars ? app.button : app.quiet)}
+                
                 onClick={async () => {
                   if (gift.source === "SUGGESTION") {
                     await rateSuggestion(gift.id, stars);
@@ -870,38 +1011,53 @@ function Ratings({
                 }}
               >
                 {stars} star{stars === 1 ? "" : "s"}
-              </button>
+              </Button>
             ))}
-          </div>
-        </div>
+          </Row>
+        </Stack>
       ))}
-    </section>
+    </Card>
   );
 }
 
-function ChildControls({ onAdd }: { onAdd: (name: string) => Promise<void> }) {
+function ChildControls({
+  onAdd,
+  stacked = false,
+}: {
+  onAdd: (name: string) => Promise<void>;
+  stacked?: boolean;
+}) {
   const [name, setName] = useState("");
-  return (
-    <form
-      {...stylex.props(app.row)}
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!name.trim()) return;
-        await onAdd(name);
-        setName("");
-      }}
-    >
-      <input
+  const fields = (
+    <>
+      <Input
         aria-label="Child's name"
         placeholder="Add a child"
         value={name}
         onChange={(event) => setName(event.target.value)}
-        {...stylex.props(app.input)}
       />
-      <button type="submit" {...stylex.props(app.quiet)}>
+      <Button variant="quiet" type="submit">
         Add child
-      </button>
-    </form>
+      </Button>
+    </>
+  );
+  const onSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+    await onAdd(name);
+    setName("");
+  };
+  if (stacked) {
+    return (
+      <Stack as="form" onSubmit={onSubmit}>
+        {fields}
+      </Stack>
+    );
+  }
+  return (
+    <Row as="form" onSubmit={onSubmit}>
+      {fields}
+    </Row>
   );
 }
 
@@ -922,10 +1078,10 @@ function CoManagerSection({
     (person) => person.userId !== currentUserId,
   );
   return (
-    <section {...stylex.props(app.card)}>
+    <Card as="section" >
       <h2>Managing {list.recipientName}</h2>
-      <form
-        {...stylex.props(app.row)}
+      <Row as="form"
+        
         onSubmit={async (event) => {
           event.preventDefault();
           await inviteCoManager(list.recipientId, email);
@@ -934,21 +1090,22 @@ function CoManagerSection({
           await onChanged();
         }}
       >
-        <input
+        <Input
           aria-label="Co-manager email"
           type="email"
           placeholder="Invite another adult"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          {...stylex.props(app.input)}
-        />
-        <button type="submit" {...stylex.props(app.quiet)}>
+          
+         />
+        <Button variant="quiet" type="submit" >
           Invite co-manager
-        </button>
+        </Button>
         {message ? <p>{message}</p> : null}
-      </form>
+      </Row>
       {coManagers.map((person) => (
-        <div key={person.userId} {...stylex.props(app.row)}>
+        <Row key={person.userId} >
+          <Avatar name={person.displayName} avatarId={person.avatarId} labelled={false} />
           <span>{person.displayName}</span>
           <ConfirmDialog
             title={`Remove ${person.displayName} as a co-manager?`}
@@ -959,11 +1116,11 @@ function CoManagerSection({
               await onChanged();
             }}
           >
-            <button type="button" {...stylex.props(app.quiet)}>
+            <Button variant="quiet" type="button" >
               Remove co-manager
-            </button>
+            </Button>
           </ConfirmDialog>
-        </div>
+        </Row>
       ))}
       <ConfirmDialog
         title={`Remove ${list.recipientName}?`}
@@ -974,11 +1131,11 @@ function CoManagerSection({
           onRemovedChild();
         }}
       >
-        <button type="button" {...stylex.props(app.quiet)}>
+        <Button variant="quiet" type="button" >
           Remove {list.recipientName}
-        </button>
+        </Button>
       </ConfirmDialog>
-    </section>
+    </Card>
   );
 }
 
@@ -1052,7 +1209,7 @@ function ShareView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shop?.id, token]);
 
-  if (error) return <p role="alert" {...stylex.props(app.error)}>{error}</p>;
+  if (error) return <Alert role="alert" >{error}</Alert>;
   if (notFound) return <p>This list wasn&apos;t found.</p>;
   const list = signedIn ? shop : guest;
   if (!list) return <p>Loading…</p>;
@@ -1064,8 +1221,11 @@ function ShareView({
 
   return (
     <>
-      <h1 {...stylex.props(app.title)}>{list.name}</h1>
-      <p>{`${list.recipientName}'s list`}</p>
+      <Heading >{list.name}</Heading>
+      <Row>
+        <Avatar name={list.recipientName} avatarId={list.recipientAvatarId} labelled={false} />
+        <p>{`${list.recipientName}'s list`}</p>
+      </Row>
       {"commissionDisclosure" in list && list.commissionDisclosure ? (
         <p>Nicelist may earn a commission when you buy through a partner link.</p>
       ) : null}
@@ -1079,17 +1239,8 @@ function ShareView({
         }}
       >
         {(signedIn ? shop?.gifts ?? [] : guest?.gifts ?? []).map((gift) => (
-          <li id={`gift-${gift.id}`} key={gift.id} {...stylex.props(app.card)}>
-            {gift.imageUrl ? (
-              // Gift images are already on CloudFront. The static export does not optimize them.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={gift.imageUrl}
-                alt={giftTitle(gift)}
-                style={{ width: "100%", maxHeight: 240, objectFit: "cover" }}
-              />
-            ) : null}
-            <strong>{giftTitle(gift)}</strong>
+          <Card as="li" id={`gift-${gift.id}`} key={gift.id} >
+            <GiftDetails gift={gift} />
             {gift.notes ? <p>{gift.notes}</p> : null}
             {gift.price != null ? <p>{dollars(gift.price)}</p> : null}
             {gift.goalCents ? (
@@ -1103,9 +1254,9 @@ function ShareView({
                   <p key={person.id}>
                     {person.displayName} {dollars(person.amountCents)}
                     {person.mine ? (
-                      <button
+                      <Button
+                        variant="quiet"
                         type="button"
-                        {...stylex.props(app.quiet)}
                         onClick={async () => {
                           if (!shop) return;
                           await refundContribution(shop.id, person.id);
@@ -1114,15 +1265,14 @@ function ShareView({
                         }}
                       >
                         Refund
-                      </button>
+                      </Button>
                     ) : null}
                   </p>
                 ))
               : null}
             {"goalCents" in gift && gift.goalCents && shop && !shop.revealed ? (
-              <button
+              <Button
                 type="button"
-                {...stylex.props(app.button)}
                 onClick={async () => {
                   const raw = window.prompt("How much would you like to chip in?");
                   const cents = raw ? Math.round(Number(raw) * 100) : 0;
@@ -1132,7 +1282,7 @@ function ShareView({
                 }}
               >
                 Chip in
-              </button>
+              </Button>
             ) : null}
             {gift.timingPhrase ? <p>{timingCopy[gift.timingPhrase]}</p> : null}
             {gift.membershipPhrase ? (
@@ -1145,14 +1295,14 @@ function ShareView({
                   {gift.purchasedCount} purchased
                 </p>
                 {gift.url ? (
-                  <a
+                  <Button variant="quiet"
                     href={gift.url}
                     target="_blank"
                     rel="noreferrer"
-                    {...stylex.props(app.quiet)}
+                    
                   >
                     Buy
-                  </a>
+                  </Button>
                 ) : null}
               </>
             ) : null}
@@ -1162,23 +1312,25 @@ function ShareView({
                   <p>{gift.openCount} still open</p>
                 ) : null}
                 {gift.slots.map((slot) => (
-                  <p
-                    key={slot.index}
-                    {...stylex.props(
-                      slot.status === "OPEN"
-                        ? app.statusOpen
+                  <Status tone={slot.status === "OPEN"
+                        ? "open"
                         : slot.status === "PURCHASED"
-                          ? app.statusBought
-                          : app.statusTaken,
-                    )}
+                          ? "bought"
+                          : "taken"}
+                    key={slot.index}
+                    
                   >
-                    {slot.status === "OPEN"
-                      ? "Available"
-                      : slot.status === "PURCHASED"
-                        ? `Bought by ${slot.shopperName}`
-                        : `Taken by ${slot.shopperName}`}
-                    {slot.shopperNote ? ` — ${slot.shopperNote}` : ""}
-                  </p>
+                    {slot.status === "OPEN" ? (
+                      "Available"
+                    ) : (
+                      <ClaimLine
+                        verb={slot.status === "PURCHASED" ? "Bought" : "Taken"}
+                        name={slot.shopperName || "Someone"}
+                        avatarId={slot.avatarId}
+                        note={slot.shopperNote}
+                      />
+                    )}
+                  </Status>
                 ))}
               </>
             ) : null}
@@ -1186,9 +1338,9 @@ function ShareView({
               ? gift.slots.some((slot) => slot.status === "OPEN") &&
                 !shop?.revealed
               : gift.openCount > 0) ? (
-              <button
+              <Button variant="solid"
                 type="button"
-                {...stylex.props(app.button)}
+                
                 onClick={async () => {
                   if (!signedIn || !shop) {
                     rememberReturnTo(`/list?t=${token}#gift-${gift.id}`);
@@ -1201,25 +1353,25 @@ function ShareView({
                 }}
               >
                 {"I'll get this"}
-              </button>
+              </Button>
             ) : null}
             {"slots" in gift && !shop?.revealed
               ? gift.slots
                   .filter((slot) => slot.mine && slot.status !== "OPEN")
                   .map((slot) => (
-                    <span key={slot.index} {...stylex.props(app.row)}>
+                    <Row as="span" key={slot.index} >
                       {slot.status === "RESERVED" ? (
-                        <button
+                        <Button variant="solid"
                           type="button"
-                          {...stylex.props(app.button)}
+                          
                           onClick={() => setPending(gift)}
                         >
                           Did you buy it?
-                        </button>
+                        </Button>
                       ) : (
-                        <button
+                        <Button variant="quiet"
                           type="button"
-                          {...stylex.props(app.quiet)}
+                          
                           onClick={async () => {
                             if (!shop) return;
                             await setPurchased(
@@ -1232,11 +1384,11 @@ function ShareView({
                           }}
                         >
                           Undo purchased
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button variant="quiet"
                         type="button"
-                        {...stylex.props(app.quiet)}
+                        
                         onClick={async () => {
                           if (!shop) return;
                           await releaseGift(shop.id, gift.id, slot.index);
@@ -1244,11 +1396,11 @@ function ShareView({
                         }}
                       >
                         Release
-                      </button>
-                    </span>
+                      </Button>
+                    </Row>
                   ))
               : null}
-          </li>
+          </Card>
         ))}
       </ul>
       {signedIn && shop && shop.canPoke && !shop.revealed && shopperThinBands.length > 0 ? (
@@ -1258,7 +1410,7 @@ function ShareView({
           bands={shopperThinBands}
           myPokes={shop.myPokes}
           onPoked={async () => setShop(await fetchShopList(token))}
-        />
+         />
       ) : null}
       {pending ? (
         <BuyDialog
@@ -1280,16 +1432,38 @@ function ShareView({
             setPending(null);
             if (shop) setShop(await fetchShopList(token));
           }}
-        />
+         />
       ) : null}
     </>
+  );
+}
+
+function ClaimLine({
+  verb,
+  name,
+  avatarId,
+  note,
+}: {
+  verb: string;
+  name: string;
+  avatarId?: string | null;
+  note?: string | null;
+}) {
+  return (
+    <span {...stylex.props(ui.row)}>
+      <Avatar name={name} avatarId={avatarId} labelled={false} />
+      <span>
+        {verb} by {name}
+        {note ? ` — ${note}` : ""}
+      </span>
+    </span>
   );
 }
 
 export default function ListPage() {
   return (
     <Suspense fallback={<p>Loading…</p>}>
-      <ListPageInner />
+      <ListPageInner  />
     </Suspense>
   );
 }

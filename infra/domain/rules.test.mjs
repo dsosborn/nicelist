@@ -19,12 +19,14 @@ import {
   ratingDelta,
   ratingLine,
   seasonLockError,
+  shapeFriends,
   shapeGuestList,
   shapeMyList,
   shapeReceived,
   shapeShopperList,
   shapeShopping,
   shopperGiftView,
+  validateAvatarId,
   validateGiftInput,
   visiblePokes,
 } from "./rules.mjs";
@@ -281,7 +283,20 @@ test("profile names override stored snapshots and shopping total includes held w
     { sk: "PLAN#p1#pl1", giftId: "pl1", personId: "p1", kind: "CUSTOM", title: "Book", price: 2000, purchased: false },
   ];
   const shaped = shapeShopping(rows, [{ price: 4000 }]);
+  assert.equal(shaped.id, "primary");
   assert.equal(shaped.totalCents, 6000);
+
+  const second = shapeShopping(
+    rows.concat([
+      { sk: "LIST#birthday", listId: "birthday", name: "Birthday" },
+      { sk: "PERSON#birthday#p2", listId: "birthday", personId: "p2", name: "Jo", personKind: "NAME" },
+    ]),
+    undefined,
+    "birthday",
+  );
+  assert.equal(second.name, "Birthday");
+  assert.equal(second.people.length, 1);
+  assert.equal(shapeShopping(rows, undefined, "primary").people.length, 1);
 });
 
 test("contributions stay hidden from the owner until reveal and guests see progress without names", () => {
@@ -346,4 +361,41 @@ test("resolver manifest creates profile rows on sign-in and claim writes", () =>
   for (const field of ["Query.myLists", "Mutation.reserveGift", "Mutation.setPurchased"]) {
     assert.deepEqual(manifest.pipelines[field].slice(0, 2), ["getProfile", "putProfileIfMissing"]);
   }
+  assert.deepEqual(manifest.pipelines["Mutation.setAvatar"], ["getProfile", "setAvatar"]);
+  assert.equal(manifest.pipelines["Query.friends"].at(-1), "batchProfiles");
+});
+
+test("an illustration id must be one of the fixed set", () => {
+  assert.equal(validateAvatarId("selfie").error, "Choose a picture.");
+  assert.equal(validateAvatarId("gift").value, "gift");
+});
+
+test("shopper and guest payloads carry illustrations without showing a shopper to the owner or a guest", () => {
+  const profiles = {
+    sam: { displayName: "Sam Renamed", avatarId: "stocking" },
+    ada: { displayName: "Ada Lovelace", avatarId: "gift" },
+    kid: { displayName: "Kid", avatarId: "holly" },
+  };
+  const shopper = shapeShopperList(adultList, [gift], claims, "jo", ["ada"], "nicelist-20", pokes, profiles);
+  assert.equal(shopper.recipientAvatarId, "gift");
+  assert.equal(shopper.gifts[0].slots[0].shopperName, "Sam Renamed");
+  assert.equal(shopper.gifts[0].slots[0].avatarId, "stocking");
+  assert.equal(shopper.gifts[0].slots[1].avatarId, null);
+
+  const owner = shapeMyList(adultList, [gift], claims, "ada", "nicelist-20", pokes, profiles);
+  assert.equal(JSON.stringify(owner.gifts).includes("stocking"), false);
+  assert.equal(JSON.stringify(owner.gifts).includes("Sam"), false);
+  assert.equal(owner.pokes.find((poke) => poke.senderName === "Sam Renamed").avatarId, "stocking");
+
+  const guest = shapeGuestList(adultList, [gift], claims, "nicelist-20", profiles);
+  assert.equal(guest.recipientAvatarId, "gift");
+  assert.equal(JSON.stringify(guest.gifts).includes("stocking"), false);
+  assert.equal(JSON.stringify(guest).includes("Sam"), false);
+
+  const child = { ...adultList, isChild: true, recipientId: "kid", recipientName: "Kid" };
+  assert.equal(shapeGuestList(child, [gift], claims, "nicelist-20", profiles).recipientAvatarId, null);
+
+  const friends = shapeFriends([{ sk: "FRIEND#sam", otherId: "sam", name: "Old Sam" }], profiles);
+  assert.equal(friends.friends[0].displayName, "Sam Renamed");
+  assert.equal(friends.friends[0].avatarId, "stocking");
 });

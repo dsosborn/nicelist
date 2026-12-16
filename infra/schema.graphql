@@ -57,13 +57,25 @@ type Profile @aws_cognito_user_pools {
   id: ID!
   displayName: String!
   email: String!
+  avatarId: String
 }
 
 type Poke @aws_cognito_user_pools {
   id: ID!
   senderName: String!
+  avatarId: String
   band: PriceBand!
   createdAt: String
+}
+
+type ProductChoice @aws_cognito_user_pools {
+  color: String
+  size: String
+}
+
+input ProductChoiceInput {
+  color: String
+  size: String
 }
 
 type OwnerSlot @aws_cognito_user_pools {
@@ -92,6 +104,10 @@ type OwnerGift @aws_cognito_user_pools {
   quantity: Int!
   timingPhrase: TimingPhrase
   membershipPhrase: MembershipPhrase
+  color: String
+  size: String
+  variants: [ProductChoice!]
+  image: String
   createdAt: String
   slots: [OwnerSlot!]
   shopperSlots: [ShopperSlot!]
@@ -135,6 +151,7 @@ type ShopperSlot @aws_cognito_user_pools {
   index: Int!
   status: ClaimStatus!
   shopperName: String
+  avatarId: String
   shopperNote: String
   claimId: ID
   mine: Boolean!
@@ -153,6 +170,10 @@ type ShopperGift @aws_cognito_user_pools {
   quantity: Int!
   timingPhrase: TimingPhrase
   membershipPhrase: MembershipPhrase
+  color: String
+  size: String
+  variants: [ProductChoice!]
+  image: String
   createdAt: String
   slots: [ShopperSlot!]!
   openCount: Int!
@@ -165,6 +186,7 @@ type ShopperList @aws_cognito_user_pools {
   id: ID!
   name: String!
   recipientName: String!
+  recipientAvatarId: String
   visibility: Visibility!
   revealed: Boolean!
   gifts: [ShopperGift!]!
@@ -186,6 +208,10 @@ type GuestGift @aws_api_key {
   quantity: Int!
   timingPhrase: TimingPhrase
   membershipPhrase: MembershipPhrase
+  color: String
+  size: String
+  variants: [ProductChoice!]
+  image: String
   createdAt: String
   openCount: Int!
   reservedCount: Int!
@@ -196,6 +222,7 @@ type GuestGift @aws_api_key {
 type GuestList @aws_api_key {
   name: String!
   recipientName: String!
+  recipientAvatarId: String
   gifts: [GuestGift!]!
   commissionDisclosure: Boolean!
 }
@@ -203,6 +230,7 @@ type GuestList @aws_api_key {
 type FriendPerson @aws_cognito_user_pools {
   userId: ID!
   displayName: String!
+  avatarId: String
 }
 
 type FriendsView @aws_cognito_user_pools {
@@ -230,6 +258,10 @@ type PlannedGift @aws_cognito_user_pools {
   notes: String
   timingPhrase: TimingPhrase
   membershipPhrase: MembershipPhrase
+  color: String
+  size: String
+  variants: [ProductChoice!]
+  image: String
   purchased: Boolean!
   againNextYear: Boolean!
 }
@@ -242,7 +274,13 @@ type SeasonGift @aws_cognito_user_pools {
   againNextYear: Boolean!
 }
 
+type ShoppingListSummary @aws_cognito_user_pools {
+  id: ID!
+  name: String!
+}
+
 type ShoppingList @aws_cognito_user_pools {
+  id: ID!
   name: String!
   year: Int!
   people: [ShoppingPerson!]!
@@ -295,6 +333,15 @@ type ReceivedGift @aws_cognito_user_pools {
   ratingLine: String
 }
 
+type ProductPage @aws_cognito_user_pools {
+  title: String
+  price: Int
+  color: String
+  size: String
+  variants: [ProductChoice!]!
+  image: String
+}
+
 type Query {
   me: Profile! @aws_cognito_user_pools
   myLists: [OwnerListSummary!]! @aws_cognito_user_pools
@@ -302,9 +349,11 @@ type Query {
   guestList(token: String!): GuestList @aws_api_key
   shopList(token: String!): ShopperList @aws_cognito_user_pools
   friends: FriendsView! @aws_cognito_user_pools
-  shoppingList: ShoppingList! @aws_cognito_user_pools
-  shoppingPerson(personId: ID!): ShoppingPersonGifts @aws_cognito_user_pools
+  myShoppingLists: [ShoppingListSummary!]! @aws_cognito_user_pools
+  shoppingList(id: ID): ShoppingList! @aws_cognito_user_pools
+  shoppingPerson(personId: ID!, shoppingListId: ID): ShoppingPersonGifts @aws_cognito_user_pools
   receivedGifts: [ReceivedGift!]! @aws_cognito_user_pools
+  readProduct(url: String!): ProductPage! @aws_cognito_user_pools
 }
 
 type Subscription {
@@ -318,6 +367,7 @@ type Subscription {
 
 type Mutation {
   updateProfile(displayName: String!): Profile! @aws_cognito_user_pools
+  setAvatar(avatarId: String!): Profile! @aws_cognito_user_pools
   createList(name: String!): OwnerListSummary! @aws_cognito_user_pools
   renameList(id: ID!, name: String!): OwnerListSummary! @aws_cognito_user_pools
   setListVisibility(id: ID!, visibility: Visibility!): OwnerListSummary! @aws_cognito_user_pools
@@ -340,6 +390,10 @@ type Mutation {
     quantity: Int
     timingPhrase: TimingPhrase
     membershipPhrase: MembershipPhrase
+    color: String
+    size: String
+    variants: [ProductChoiceInput!]
+    image: String
   ): OwnerGift! @aws_cognito_user_pools
   updateGift(
     listId: ID!
@@ -353,6 +407,10 @@ type Mutation {
     quantity: Int
     timingPhrase: TimingPhrase
     membershipPhrase: MembershipPhrase
+    color: String
+    size: String
+    variants: [ProductChoiceInput!]
+    image: String
   ): OwnerGift! @aws_cognito_user_pools
   setGiftGoal(listId: ID!, id: ID!, goalCents: Int): OwnerGift! @aws_cognito_user_pools
   previewProduct(url: String!): ProductPreview! @aws_cognito_user_pools
@@ -372,11 +430,13 @@ type Mutation {
   declineFriendRequest(userId: ID!): FriendsView! @aws_cognito_user_pools
   cancelFriendRequest(userId: ID!): FriendsView! @aws_cognito_user_pools
   removeFriend(userId: ID!): FriendsView! @aws_cognito_user_pools
-  renameShoppingList(name: String!): ShoppingList! @aws_cognito_user_pools
-  addShoppingPerson(name: String!, kind: PersonKind!, refId: ID): ShoppingPerson! @aws_cognito_user_pools
-  removeShoppingPerson(personId: ID!): Boolean! @aws_cognito_user_pools
-  setStandingNote(personId: ID!, note: String!): ShoppingPerson! @aws_cognito_user_pools
+  createShoppingList(name: String!): ShoppingListSummary! @aws_cognito_user_pools
+  renameShoppingList(name: String!, id: ID): ShoppingList! @aws_cognito_user_pools
+  addShoppingPerson(name: String!, kind: PersonKind!, refId: ID, shoppingListId: ID): ShoppingPerson! @aws_cognito_user_pools
+  removeShoppingPerson(personId: ID!, shoppingListId: ID): Boolean! @aws_cognito_user_pools
+  setStandingNote(personId: ID!, note: String!, shoppingListId: ID): ShoppingPerson! @aws_cognito_user_pools
   addPlannedGift(
+    shoppingListId: ID
     personId: ID!
     kind: GiftKind!
     title: String
@@ -386,8 +446,13 @@ type Mutation {
     notes: String
     timingPhrase: TimingPhrase
     membershipPhrase: MembershipPhrase
+    color: String
+    size: String
+    variants: [ProductChoiceInput!]
+    image: String
   ): PlannedGift! @aws_cognito_user_pools
   updatePlannedGift(
+    shoppingListId: ID
     personId: ID!
     id: ID!
     title: String
@@ -398,12 +463,12 @@ type Mutation {
     timingPhrase: TimingPhrase
     membershipPhrase: MembershipPhrase
   ): PlannedGift! @aws_cognito_user_pools
-  deletePlannedGift(personId: ID!, id: ID!): PlannedGift! @aws_cognito_user_pools
-  setPlannedPurchased(personId: ID!, id: ID!, purchased: Boolean!): PlannedGift! @aws_cognito_user_pools
-  setAgainNextYear(claimId: ID!, personId: ID!, again: Boolean!, title: String, price: Int): Boolean! @aws_cognito_user_pools
-  deleteShoppingList: Boolean! @aws_cognito_user_pools
+  deletePlannedGift(personId: ID!, id: ID!, shoppingListId: ID): PlannedGift! @aws_cognito_user_pools
+  setPlannedPurchased(personId: ID!, id: ID!, purchased: Boolean!, shoppingListId: ID): PlannedGift! @aws_cognito_user_pools
+  setAgainNextYear(claimId: ID!, personId: ID!, again: Boolean!, title: String, price: Int, shoppingListId: ID): Boolean! @aws_cognito_user_pools
+  deleteShoppingList(id: ID): Boolean! @aws_cognito_user_pools
   askForIdeas(listId: ID!, band: PriceBand!): IdeaResult! @aws_cognito_user_pools
-  askForShoppingIdeas(personId: ID!, band: PriceBand!): IdeaResult! @aws_cognito_user_pools
+  askForShoppingIdeas(personId: ID!, band: PriceBand!, shoppingListId: ID): IdeaResult! @aws_cognito_user_pools
   rateGift(listId: ID!, giftId: ID!, stars: Int!): ReceivedGift! @aws_cognito_user_pools
   rateSuggestion(id: ID!, stars: Int!): ReceivedGift! @aws_cognito_user_pools
 }

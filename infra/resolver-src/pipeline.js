@@ -19,6 +19,8 @@ export function request(ctx) {
     cancelFriendRequest: "friends",
     removeFriend: "friends",
     shoppingList: "shopping",
+    myShoppingLists: "shoppingLists",
+    createShoppingList: "shoppingSummary",
     renameShoppingList: "shopping",
     shoppingPerson: "shoppingPerson",
     askForIdeas: "ideas",
@@ -77,8 +79,13 @@ export function response(ctx) {
       stash.contributions || [],
     );
   }
-  if (stash.shape === "friends") return shapeFriends(stash.rows || []);
-  if (stash.shape === "shopping") return shapeShopping(stash.rows || [], [], stash.activeYear);
+  if (stash.shape === "friends") return shapeFriends(stash.rows || [], stash.profiles || {});
+  if (stash.shape === "shopping") {
+    const selector = ctx.args && (ctx.args.id || ctx.args.shoppingListId);
+    return shapeShopping(stash.rows || [], [], selector || stash.activeYear);
+  }
+  if (stash.shape === "shoppingLists") return shapeShoppingSummaries(stash.rows || []);
+  if (stash.shape === "shoppingSummary") return stash.result;
   if (stash.shape === "preview") {
     return stash.preview || { title: null, price: null, imageUrl: null, variantNote: null };
   }

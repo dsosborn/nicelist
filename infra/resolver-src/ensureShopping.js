@@ -17,7 +17,7 @@ export function request(ctx) {
   return {
     operation: "PutItem",
     key: util.dynamodb.toMapValues({ shopperId: ctx.stash.userId, sk: sk }),
-    attributeValues: util.dynamodb.toMapValues({ name: name, year: year }),
+    attributeValues: util.dynamodb.toMapValues({ name: name, year: year, listId: "primary" }),
     condition: { expression: "attribute_not_exists(sk)" },
   };
 }
@@ -26,7 +26,7 @@ export function response(ctx) {
   const rows = ctx.stash.rows || [];
   const sk = ctx.stash.createdListSk;
   if (sk && !rows.find((row) => row.sk === sk)) {
-    rows.push({ sk: sk, name: ctx.stash.createdListName, year: ctx.stash.activeYear });
+    rows.push({ sk: sk, name: ctx.stash.createdListName, year: ctx.stash.activeYear, listId: "primary" });
   }
   ctx.stash.rows = rows;
   return rows;

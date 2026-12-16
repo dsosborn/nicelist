@@ -17,10 +17,12 @@ export function request(ctx) {
 export function response(ctx) {
   if (ctx.error) util.error(ctx.error.message, ctx.error.type);
   const email = ctx.stash.profile ? ctx.stash.profile.email : normalizeEmail(ctx.stash.email);
+  const avatarId = ctx.stash.profile && ctx.stash.profile.avatarId ? ctx.stash.profile.avatarId : null;
   ctx.stash.result = {
     id: ctx.stash.userId,
     displayName: ctx.stash.nextName,
     email: email,
+    avatarId: avatarId,
   };
   return ctx.stash.result;
 }

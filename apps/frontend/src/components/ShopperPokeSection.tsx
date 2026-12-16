@@ -1,7 +1,8 @@
 "use client";
 
-import * as stylex from "@stylexjs/stylex";
-import { app } from "@/app/appStyles";
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { Row } from "@/ui/Row";
 import {
   bandCopy,
   pokeList,
@@ -30,29 +31,28 @@ export function ShopperPokeSection({
   onPoked: () => Promise<void>;
 }) {
   return (
-    <section {...stylex.props(app.card)}>
+    <Card as="section">
       {myPokes.map((poke) => (
         <p key={poke.id}>
           You poked {recipientName} for more ideas {bandCopy[poke.band]}
         </p>
       ))}
-      <div {...stylex.props(app.row)}>
+      <Row>
         {bands
           .filter((band) => !myPokes.some((poke) => poke.band === band))
           .map((band) => (
-            <button
+            <Button
               key={band}
-              type="button"
-              {...stylex.props(app.quiet)}
+              variant="quiet"
               onClick={async () => {
                 await pokeList(listId, band);
                 await onPoked();
               }}
             >
               Poke for more ideas {bandCopy[band]}
-            </button>
+            </Button>
           ))}
-      </div>
-    </section>
+      </Row>
+    </Card>
   );
 }

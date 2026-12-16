@@ -16,9 +16,11 @@ import {
   shapeReceived,
   shapeShopperList,
   shapeShopping,
+  shapeShoppingSummaries,
   shapeShoppingPerson,
   shopperGiftView,
   slotKey,
+  validateAvatarId,
   validateDisplayName,
   validateGiftInput,
   validateListName,
@@ -74,6 +76,7 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 export class TrialFixtureWorld {
   users = new Map<string, UserRecord>();
   profiles: Record<string, string> = {};
+  avatars: Record<string, string | null> = {};
   lists: Row[] = [];
   gifts: Record<string, Row[]> = {};
   claims: Record<string, Row[]> = {};
@@ -109,6 +112,7 @@ export class TrialFixtureWorld {
     const record: UserRecord = { sub, email: lower, password, confirmed: true, displayName };
     this.users.set(lower, record);
     this.profiles[sub] = displayName;
+    this.avatars[sub] = "tree";
     if (!this.lists.some((l) => l.ownerId === sub && !l.isChild)) {
       const listId = this.nextId("list");
       this.lists.push({
@@ -132,6 +136,14 @@ export class TrialFixtureWorld {
     const nameB = this.profiles[subB] || "Friend B";
     this.rels[subA] = (this.rels[subA] || []).concat([{ sk: `FRIEND#${subB}`, otherId: subB, name: nameB }]);
     this.rels[subB] = (this.rels[subB] || []).concat([{ sk: `FRIEND#${subA}`, otherId: subA, name: nameA }]);
+  }
+
+  profileMap() {
+    const map: Record<string, { displayName: string; avatarId: string | null }> = {};
+    for (const id of Object.keys(this.profiles)) {
+      map[id] = { displayName: this.profiles[id], avatarId: this.avatars[id] || null };
+    }
+    return map;
   }
 
   async attach(page: Page) {
@@ -362,6 +374,21 @@ export class TrialFixtureWorld {
               id: userId,
               displayName: this.profiles[userId!] || "Someone",
               email: caller?.email || "",
+              avatarId: this.avatars[userId!] || null,
+            },
+          });
+        }
+        if (field === "setAvatar") {
+          const parsed = validateAvatarId(vars.avatarId);
+          if (parsed.error || !parsed.value) return fail(parsed.error || "Choose a picture.");
+          if (!this.profiles[userId!]) return fail("Sign in before choosing a picture.");
+          this.avatars[userId!] = parsed.value;
+          return reply({
+            setAvatar: {
+              id: userId,
+              displayName: this.profiles[userId!] || "Someone",
+              email: caller?.email || "",
+              avatarId: parsed.value,
             },
           });
         }
@@ -374,13 +401,14 @@ export class TrialFixtureWorld {
               id: userId,
               displayName: parsed.value,
               email: caller?.email || "",
+              avatarId: this.avatars[userId!] || null,
             },
           });
         }
         if (field === "myLists") {
           const mine = this.lists
             .filter((l) => l.ownerId === userId || (l.managerIds || []).includes(userId))
-            .map((l) => listSummary(l, this.profiles));
+            .map((l) => listSummary(l, this.profileMap()));
           return reply({ myLists: mine });
         }
         if (field === "createList") {
@@ -401,7 +429,7 @@ export class TrialFixtureWorld {
             readOnly: false,
           };
           this.lists.push(item);
-          return reply({ createList: listSummary(item, this.profiles) });
+          return reply({ createList: listSummary(item, this.profileMap()) });
         }
         if (field === "myList") {
           const list = this.lists.find((l) => l.id === vars.id);
@@ -414,7 +442,7 @@ export class TrialFixtureWorld {
               userId,
               this.associateTag,
               this.pokes[list.id] || [],
-              this.profiles,
+this.profileMap(),
               this.contributions[list.id] || [],
             ),
           });
@@ -425,19 +453,19 @@ export class TrialFixtureWorld {
           const parsed = validateListName(vars.name);
           if (parsed.error) return fail(parsed.error);
           list.name = parsed.value;
-          return reply({ renameList: listSummary(list, this.profiles) });
+          return reply({ renameList: listSummary(list, this.profileMap()) });
         }
         if (field === "setListVisibility") {
           const list = this.lists.find((l) => l.id === vars.id);
           if (!list || !canManage(list, userId)) return reply({ setListVisibility: null });
           list.visibility = vars.visibility;
-          return reply({ setListVisibility: listSummary(list, this.profiles) });
+          return reply({ setListVisibility: listSummary(list, this.profileMap()) });
         }
         if (field === "rotateShareToken") {
           const list = this.lists.find((l) => l.id === vars.id);
           if (!list || !canManage(list, userId)) return reply({ rotateShareToken: null });
           list.shareToken = this.nextId("tok");
-          return reply({ rotateShareToken: listSummary(list, this.profiles) });
+          return reply({ rotateShareToken: listSummary(list, this.profileMap()) });
         }
         if (field === "deleteList") {
           const idx = this.lists.findIndex((l) => l.id === vars.id);
@@ -446,7 +474,7 @@ export class TrialFixtureWorld {
           delete this.gifts[removed.id];
           delete this.claims[removed.id];
           delete this.pokes[removed.id];
-          return reply({ deleteList: listSummary(removed, this.profiles) });
+          return reply({ deleteList: listSummary(removed, this.profileMap()) });
         }
         if (field === "revealList") {
           const list = this.lists.find((l) => l.id === vars.id);
@@ -460,7 +488,7 @@ export class TrialFixtureWorld {
               userId,
               this.associateTag,
               this.pokes[list.id] || [],
-              this.profiles,
+this.profileMap(),
               this.contributions[list.id] || [],
             ),
           });
@@ -482,7 +510,7 @@ export class TrialFixtureWorld {
             managerIds: [userId],
           };
           this.lists.push(list);
-          return reply({ addChild: listSummary(list, this.profiles) });
+          return reply({ addChild: listSummary(list, this.profileMap()) });
         }
         if (field === "removeChild") {
           const list = this.lists.find((l) => l.recipientId === vars.childId && canManage(l, userId));
@@ -505,6 +533,18 @@ export class TrialFixtureWorld {
           if (!list) return fail("This child wasn't found.");
           list.managerIds = list.managerIds.filter((id: string) => id !== vars.userId);
           return reply({ removeCoManager: true });
+        }
+        if (field === "readProduct") {
+          return reply({
+            readProduct: {
+              title: null,
+              price: null,
+              color: null,
+              size: null,
+              variants: [],
+              image: null,
+            },
+          });
         }
         if (field === "addGift") {
           const list = this.lists.find((l) => l.id === vars.listId);
@@ -569,7 +609,7 @@ export class TrialFixtureWorld {
               list ? this.gifts[list.id] || [] : [],
               list ? this.claims[list.id] || [] : [],
               this.associateTag,
-              this.profiles,
+this.profileMap(),
               list ? this.contributions[list.id] || [] : [],
             ),
           });
@@ -586,7 +626,7 @@ export class TrialFixtureWorld {
               friendIds,
               this.associateTag,
               list ? this.pokes[list.id] || [] : [],
-              this.profiles,
+this.profileMap(),
               list ? this.contributions[list.id] || [] : [],
             ),
           });
@@ -620,7 +660,7 @@ export class TrialFixtureWorld {
               userId,
               this.associateTag,
               false,
-              this.profiles,
+this.profileMap(),
               this.contributions[list.id] || [],
             ),
           });
@@ -653,7 +693,7 @@ export class TrialFixtureWorld {
               userId,
               this.associateTag,
               false,
-              this.profiles,
+this.profileMap(),
               this.contributions[list.id] || [],
             ),
           });
@@ -691,7 +731,7 @@ export class TrialFixtureWorld {
           return reply({ dismissPoke: true });
         }
         if (field === "friends") {
-          return reply({ friends: shapeFriends(this.rels[userId!] || []) });
+          return reply({ friends: shapeFriends(this.rels[userId!] || [], this.profileMap()) });
         }
         if (field === "sendFriendRequest") {
           const target = this.users.get(String(vars.email || "").toLowerCase());
@@ -714,12 +754,12 @@ export class TrialFixtureWorld {
           this.rels[target.sub] = (this.rels[target.sub] || []).concat([
             { sk: `FRIEND_IN#${userId}`, otherId: userId, name: this.profiles[userId!] },
           ]);
-          this.mail.push({
+this.mail.push({
             action: "friend",
             to: [target.email],
             from: userId,
           });
-          return reply({ sendFriendRequest: shapeFriends(this.rels[userId!]) });
+          return reply({ sendFriendRequest: shapeFriends(this.rels[userId!], this.profileMap()) });
         }
         if (field === "acceptFriendRequest") {
           const other = vars.userId;
@@ -729,7 +769,7 @@ export class TrialFixtureWorld {
           this.rels[other] = (this.rels[other] || [])
             .filter((r) => r.sk !== `FRIEND_OUT#${userId}`)
             .concat([{ sk: `FRIEND#${userId}`, otherId: userId, name: this.profiles[userId!] || "Friend" }]);
-          return reply({ acceptFriendRequest: shapeFriends(this.rels[userId!]) });
+          return reply({ acceptFriendRequest: shapeFriends(this.rels[userId!], this.profileMap()) });
         }
         if (field === "declineFriendRequest" || field === "cancelFriendRequest" || field === "removeFriend") {
           const other = vars.userId;
@@ -746,25 +786,47 @@ export class TrialFixtureWorld {
               );
             }
           }
-          return reply({ [field]: shapeFriends(this.rels[userId!]) });
+          return reply({ [field]: shapeFriends(this.rels[userId!], this.profileMap()) });
+        }
+        if (field === "myShoppingLists") {
+          const rows = this.shopping[userId!] || [];
+          if (!rows.some((row) => row.sk === "LIST" || String(row.sk).startsWith("LIST#"))) {
+            rows.push({ sk: "LIST", name: "Christmas 2026", listId: "primary" });
+          }
+          this.shopping[userId!] = rows;
+          return reply({ myShoppingLists: shapeShoppingSummaries(rows) });
+        }
+        if (field === "createShoppingList") {
+          const parsed = validateListName(vars.name);
+          if (parsed.error || !parsed.value) return fail(parsed.error || "Invalid name.");
+          const id = this.nextId("shop");
+          const rows = this.shopping[userId!] || [];
+          rows.push({ sk: `LIST#${id}`, listId: id, name: parsed.value });
+          this.shopping[userId!] = rows;
+          return reply({ createShoppingList: { id, name: parsed.value } });
         }
         if (field === "shoppingList") {
-          const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026" }];
+          const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
           this.shopping[userId!] = rows;
-          return reply({ shoppingList: shapeShopping(rows) });
+          return reply({ shoppingList: shapeShopping(rows, undefined, vars.id) });
         }
         if (field === "renameShoppingList") {
-          const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026" }];
-          const listRow = rows.find((r) => r.sk === "LIST");
+          const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
+          const id = vars.id || "primary";
+          const listRow = rows.find((row) =>
+            id === "primary" ? row.sk === "LIST" : row.sk === `LIST#${id}`,
+          );
           if (listRow) listRow.name = vars.name;
           this.shopping[userId!] = rows;
-          return reply({ renameShoppingList: shapeShopping(rows) });
+          return reply({ renameShoppingList: shapeShopping(rows, undefined, id) });
         }
         if (field === "addShoppingPerson") {
-          const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026" }];
+          const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
           const id = this.nextId("sp");
+          const listId = vars.shoppingListId || "primary";
           const row = {
-            sk: `PERSON#${id}`,
+            sk: listId === "primary" ? `PERSON#${id}` : `PERSON#${listId}#${id}`,
+            listId,
             personId: id,
             name: vars.name,
             personKind: vars.kind,
@@ -808,8 +870,10 @@ export class TrialFixtureWorld {
           const parsed = validateGiftInput(vars);
           if (parsed.error) return fail(parsed.error);
           const id = this.nextId("plan");
+          const listId = vars.shoppingListId || "primary";
           const row = {
-            sk: `PLAN#${vars.personId}#${id}`,
+            sk: listId === "primary" ? `PLAN#${vars.personId}#${id}` : `PLAN#${listId}#${vars.personId}#${id}`,
+            listId,
             giftId: id,
             personId: vars.personId,
             ...parsed.value,
@@ -870,7 +934,11 @@ export class TrialFixtureWorld {
           return reply({ setAgainNextYear: vars.again });
         }
         if (field === "deleteShoppingList") {
-          this.shopping[userId!] = [{ sk: "LIST", name: "Christmas 2026" }];
+          const id = vars.id || "primary";
+          this.shopping[userId!] = (this.shopping[userId!] || []).filter((row) => {
+            const rowId = row.listId || (row.sk === "LIST" ? "primary" : String(row.sk).startsWith("LIST#") ? String(row.sk).slice(5) : "primary");
+            return rowId !== id;
+          });
           return reply({ deleteShoppingList: true });
         }
         if (field === "shoppingPerson") {
@@ -893,7 +961,7 @@ export class TrialFixtureWorld {
               userId,
               this.associateTag,
               list ? this.pokes[list.id] || [] : [],
-              this.profiles,
+              this.profileMap(),
             ),
           });
         }

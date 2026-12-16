@@ -1,0 +1,167 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const lightPath = path.join(rootDir, "src/ui/tokens/nicelist.tokens.json");
+const darkPath = path.join(rootDir, "src/ui/tokens/nicelist.dark.tokens.json");
+const outPath = path.join(rootDir, "src/ui/tokens.stylex.ts");
+
+const groupExports = [
+  ["color", "colors"],
+  ["font", "font"],
+  ["space", "space"],
+  ["radius", "radius"],
+  ["hit", "hit"],
+];
+
+export function validateDocuments(light, dark) {
+  const lightTokens = collectTokens(light);
+  for (const token of lightTokens) {
+    assertToken(token);
+  }
+
+  const lightColors = new Set(tokenNames(light.color));
+  for (const key of Object.keys(dark)) {
+    if (key === "$schema") continue;
+    if (key !== "color") {
+      throw new Error(`dark file has unexpected group ${key}`);
+    }
+  }
+  if (!dark.color) {
+    throw new Error("dark file is missing the color group");
+  }
+  for (const token of collectTokens({ color: dark.color })) {
+    assertToken(token);
+    const name = token.path.slice("color.".length);
+    if (!lightColors.has(name)) {
+      throw new Error(`dark color ${name} is not in the light file`);
+    }
+  }
+}
+
+export function renderTokens(light, dark) {
+  const colorLines = tokenNames(light.color).map((name) => {
+    const day = cssValue(light.color[name]);
+    const night = cssValue(dark.color[name]);
+    return `  ${name}: { default: ${quote(day)}, [DARK]: ${quote(night)} },`;
+  });
+  const themeLines = (source) =>
+    tokenNames(light.color)
+      .map((name) => `  ${name}: ${quote(cssValue(source.color[name]))},`)
+      .join("\n");
+  const otherGroups = groupExports
+    .filter(([group]) => group !== "color")
+    .map(([group, exportName]) => {
+      const lines = tokenNames(light[group]).map(
+        (name) => `  ${name}: ${quote(cssValue(light[group][name]))},`,
+      );
+      return `export const ${exportName} = stylex.defineVars({\n${lines.join("\n")}\n});`;
+    });
+
+  return `// Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+// Edit those JSON files, then run \`pnpm tokens\`.
+
+import * as stylex from "@stylexjs/stylex";
+
+const DARK = "@media (prefers-color-scheme: dark)";
+
+export const colors = stylex.defineVars({
+${colorLines.join("\n")}
+});
+
+${otherGroups.join("\n\n")}
+
+const light = {
+${themeLines(light)}
+} as const;
+
+const dark = {
+${themeLines(dark)}
+} as const;
+
+export const lightTheme = stylex.createTheme(colors, light);
+export const darkTheme = stylex.createTheme(colors, dark);
+`;
+}
+
+function collectTokens(node, pathName = "") {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return [];
+  if ("$value" in node || "$type" in node) {
+    return [{ path: pathName, ...node }];
+  }
+  return Object.entries(node).flatMap(([key, value]) => {
+    if (key.startsWith("$")) return [];
+    const next = pathName ? `${pathName}.${key}` : key;
+    return collectTokens(value, next);
+  });
+}
+
+function assertToken(token) {
+  if (!token.$type) {
+    throw new Error(`${token.path} is missing $type`);
+  }
+  if (!("$value" in token)) {
+    throw new Error(`${token.path} is missing $value`);
+  }
+}
+
+function tokenNames(group) {
+  if (!group) return [];
+  return Object.keys(group).filter((key) => !key.startsWith("$"));
+}
+
+export function cssValue(token) {
+  if (token.$type === "color") {
+    const { components, alpha = 1, hex } = token.$value;
+    if (alpha === 1 && typeof hex === "string") return hex;
+    const [red, green, blue] = components.map((channel) => Math.round(channel * 255));
+    return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+  }
+  if (token.$type === "dimension") {
+    return `${token.$value.value}${token.$value.unit}`;
+  }
+  if (token.$type === "fontFamily") {
+    return token.$value.map(quoteFamily).join(", ");
+  }
+  if (token.$type === "fontWeight") {
+    return String(token.$value);
+  }
+  throw new Error(`unsupported token type ${token.$type}`);
+}
+
+function quoteFamily(name) {
+  if (/^[a-zA-Z-][a-zA-Z0-9-]*$/.test(name)) return name;
+  return `'${name}'`;
+}
+
+function quote(value) {
+  return JSON.stringify(value);
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+function generatedSource() {
+  const light = readJson(lightPath);
+  const dark = readJson(darkPath);
+  validateDocuments(light, dark);
+  return renderTokens(light, dark);
+}
+
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  const next = generatedSource();
+  const check = process.argv.includes("--check");
+  if (check) {
+    const current = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : "";
+    if (current !== next) {
+      console.error("tokens.stylex.ts is stale. Run pnpm tokens.");
+      process.exit(1);
+    }
+  } else {
+    fs.writeFileSync(outPath, next);
+  }
+}

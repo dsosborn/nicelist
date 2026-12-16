@@ -13,13 +13,20 @@ export type Profile = {
   id: string;
   displayName: string;
   email: string;
+  avatarId: string | null;
 };
 
 export type Poke = {
   id: string;
   senderName: string;
+  avatarId: string | null;
   band: PriceBand;
   createdAt: string | null;
+};
+
+export type ProductChoice = {
+  color: string | null;
+  size: string | null;
 };
 
 export type OwnerSlot = {
@@ -48,6 +55,10 @@ export type OwnerGift = {
   quantity: number;
   timingPhrase: TimingPhrase | null;
   membershipPhrase: MembershipPhrase | null;
+  color: string | null;
+  size: string | null;
+  variants: ProductChoice[] | null;
+  image: string | null;
   createdAt: string | null;
   slots: OwnerSlot[] | null;
   shopperSlots: ShopperSlot[] | null;
@@ -91,6 +102,7 @@ export type ShopperSlot = {
   index: number;
   status: ClaimStatus;
   shopperName: string | null;
+  avatarId: string | null;
   shopperNote: string | null;
   claimId: string | null;
   mine: boolean;
@@ -109,6 +121,10 @@ export type ShopperGift = {
   quantity: number;
   timingPhrase: TimingPhrase | null;
   membershipPhrase: MembershipPhrase | null;
+  color: string | null;
+  size: string | null;
+  variants: ProductChoice[] | null;
+  image: string | null;
   createdAt: string | null;
   slots: ShopperSlot[];
   openCount: number;
@@ -121,6 +137,7 @@ export type ShopperList = {
   id: string;
   name: string;
   recipientName: string;
+  recipientAvatarId: string | null;
   visibility: Visibility;
   revealed: boolean;
   gifts: ShopperGift[];
@@ -142,6 +159,10 @@ export type GuestGift = {
   quantity: number;
   timingPhrase: TimingPhrase | null;
   membershipPhrase: MembershipPhrase | null;
+  color: string | null;
+  size: string | null;
+  variants: ProductChoice[] | null;
+  image: string | null;
   createdAt: string | null;
   openCount: number;
   reservedCount: number;
@@ -152,6 +173,7 @@ export type GuestGift = {
 export type GuestList = {
   name: string;
   recipientName: string;
+  recipientAvatarId: string | null;
   gifts: GuestGift[];
   commissionDisclosure: boolean;
 };
@@ -159,6 +181,7 @@ export type GuestList = {
 export type FriendPerson = {
   userId: string;
   displayName: string;
+  avatarId: string | null;
 };
 
 export type FriendsView = {
@@ -186,6 +209,10 @@ export type PlannedGift = {
   notes: string | null;
   timingPhrase: TimingPhrase | null;
   membershipPhrase: MembershipPhrase | null;
+  color: string | null;
+  size: string | null;
+  variants: ProductChoice[] | null;
+  image: string | null;
   purchased: boolean;
   againNextYear: boolean;
 };
@@ -198,7 +225,13 @@ export type SeasonGift = {
   againNextYear: boolean;
 };
 
+export type ShoppingListSummary = {
+  id: string;
+  name: string;
+};
+
 export type ShoppingList = {
+  id: string;
   name: string;
   year: number;
   people: ShoppingPerson[];
@@ -249,4 +282,13 @@ export type ReceivedGift = {
   source: ReceivedSource;
   stars: number | null;
   ratingLine: string | null;
+};
+
+export type ProductPage = {
+  title: string | null;
+  price: number | null;
+  color: string | null;
+  size: string | null;
+  variants: ProductChoice[];
+  image: string | null;
 };

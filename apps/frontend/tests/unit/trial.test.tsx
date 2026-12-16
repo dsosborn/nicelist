@@ -81,6 +81,10 @@ describe("trial copy and helpers", () => {
           quantity: 2,
           timingPhrase: null,
           membershipPhrase: null,
+          color: null,
+          size: null,
+          variants: [],
+          image: null,
           createdAt: null,
           slots: [
             { index: 1, status: "PURCHASED", shopperName: "Sam" },
@@ -102,6 +106,7 @@ describe("GiftForm validation and request shaping", () => {
     render(<GiftForm onAdd={onAdd} />);
 
     await user.click(screen.getByRole("button", { name: "Add gift" }));
+    await user.click(screen.getByRole("button", { name: "Add gift" }));
     expect(screen.getByRole("alert")).toHaveTextContent("A product needs a link.");
     expect(onAdd).not.toHaveBeenCalled();
 
@@ -117,6 +122,7 @@ describe("GiftForm validation and request shaping", () => {
       }),
     );
 
+    await user.click(screen.getByRole("button", { name: "Add gift" }));
     await user.click(screen.getByRole("button", { name: "Custom gift" }));
     await user.click(screen.getByRole("button", { name: "Add gift" }));
     expect(screen.getByRole("alert")).toHaveTextContent("A title is required.");

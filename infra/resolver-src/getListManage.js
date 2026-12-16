@@ -1,7 +1,11 @@
 import { util } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  const id = ctx.args.id || ctx.args.listId;
+  const field = ctx.info.fieldName;
+  const id =
+    field === "updateGift" || field === "deleteGift" || field === "rateGift" || field === "dismissPoke"
+      ? ctx.args.listId
+      : ctx.args.listId || ctx.args.id;
   return {
     operation: "GetItem",
     key: util.dynamodb.toMapValues({ id: id }),

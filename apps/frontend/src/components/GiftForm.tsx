@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Collapsible } from "radix-ui";
-import * as stylex from "@stylexjs/stylex";
-import { app } from "@/app/appStyles";
+import { Alert } from "@/ui/Alert";
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { Collapsible } from "@/ui/Collapsible";
+import { Input } from "@/ui/Input";
+import { Row } from "@/ui/Row";
 import { MembershipRadio, TimingRadio } from "@/components/PhraseRadio";
 import type {
   GiftInput,
@@ -47,12 +50,20 @@ export function GiftForm({
   const [timing, setTiming] = useState<TimingPhrase>("ANYTIME");
   const [membership, setMembership] = useState<MembershipPhrase>("ANNUAL");
   const [error, setError] = useState("");
-  const errorId = "gift-form-error";
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <Button type="button" onClick={() => setOpen(true)}>
+        {submitLabel}
+      </Button>
+    );
+  }
 
   return (
-    <form
-      {...stylex.props(app.card)}
-      aria-describedby={error ? errorId : undefined}
+    <Card
+      as="form"
+      aria-describedby={error ? "gift-form-error" : undefined}
       onSubmit={async (event) => {
         event.preventDefault();
         setError("");
@@ -91,31 +102,34 @@ export function GiftForm({
           setGoal("");
           setQuantity(1);
           setShowQuantity(false);
+          setKind(initialKind);
+          setOpen(false);
         } catch (err) {
           setError(err instanceof Error ? err.message : "Could not add that gift.");
         }
       }}
     >
-      <div {...stylex.props(app.row)} role="group" aria-label="Gift type">
+      <Row role="group" aria-label="Gift type">
         {kinds.map((item) => (
-          <button
+          <Button
             key={item.id}
             type="button"
+            variant={kind === item.id ? "solid" : "quiet"}
             aria-pressed={kind === item.id}
-            {...stylex.props(kind === item.id ? app.button : app.quiet)}
             onClick={() => {
               setKind(item.id);
               setError("");
             }}
           >
             {item.label}
-          </button>
+          </Button>
         ))}
-      </div>
+      </Row>
       {kind === "PRODUCT" ? (
-        <input
+        <Input
+          autoFocus
           aria-label="Product link"
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? "gift-form-error" : undefined}
           placeholder="Paste a product link"
           value={url}
           onChange={(event) => setUrl(event.target.value)}
@@ -135,26 +149,24 @@ export function GiftForm({
               })
               .catch(() => {});
           }}
-          {...stylex.props(app.input)}
         />
       ) : (
-        <input
+        <Input
+          autoFocus
           aria-label="Title"
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error ? "gift-form-error" : undefined}
           placeholder="Title"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          {...stylex.props(app.input)}
         />
       )}
       {kind === "CUSTOM" ? (
-        <input
+        <Input
           aria-label="Goal amount"
           placeholder="Goal amount, optional"
           inputMode="decimal"
           value={goal}
           onChange={(event) => setGoal(event.target.value)}
-          {...stylex.props(app.input)}
         />
       ) : null}
       {imageUrl ? (
@@ -162,85 +174,73 @@ export function GiftForm({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={imageUrl} alt="" style={{ width: "100%", maxHeight: 180, objectFit: "cover" }} />
       ) : null}
-      {kind === "EXPERIENCE" ? (
-        <TimingRadio value={timing} onChange={setTiming} />
-      ) : null}
+      {kind === "EXPERIENCE" ? <TimingRadio value={timing} onChange={setTiming} /> : null}
       {kind === "MEMBERSHIP" ? (
         <MembershipRadio value={membership} onChange={setMembership} />
       ) : null}
-      <Collapsible.Root>
-        <Collapsible.Trigger asChild>
-          <button type="button" {...stylex.props(app.quiet)}>
-            More details
-          </button>
-        </Collapsible.Trigger>
-        <Collapsible.Content {...stylex.props(app.stack)}>
-          {kind === "PRODUCT" ? (
-            <input
-              aria-label="Title"
-              placeholder="Title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              {...stylex.props(app.input)}
-            />
+      <Collapsible label="More details">
+        {kind === "PRODUCT" ? (
+          <Input
+            aria-label="Title"
+            placeholder="Title"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        ) : (
+          <Input
+            aria-label="Link"
+            placeholder="Optional link"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+        )}
+        <Input
+          aria-label="Notes"
+          placeholder="Notes, such as size or which shop"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+        <Input
+          aria-label="Price"
+          placeholder="Price"
+          inputMode="decimal"
+          value={price}
+          onChange={(event) => setPrice(event.target.value)}
+        />
+        {allowQuantity ? (
+          showQuantity || quantity !== 1 ? (
+            <Row as="label">
+              <span>Quantity</span>
+              <Input
+                aria-label="Quantity"
+                type="number"
+                min={1}
+                max={10}
+                value={quantity}
+                onChange={(event) => setQuantity(Number(event.target.value))}
+              />
+            </Row>
           ) : (
-            <input
-              aria-label="Link"
-              placeholder="Optional link"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-              {...stylex.props(app.input)}
-            />
-          )}
-          <input
-            aria-label="Notes"
-            placeholder="Notes, such as size or which shop"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            {...stylex.props(app.input)}
-          />
-          <input
-            aria-label="Price"
-            placeholder="Price"
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
-            {...stylex.props(app.input)}
-          />
-          {allowQuantity ? (
-            showQuantity || quantity !== 1 ? (
-              <label {...stylex.props(app.row)}>
-                <span>Quantity</span>
-                <input
-                  aria-label="Quantity"
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={quantity}
-                  onChange={(event) => setQuantity(Number(event.target.value))}
-                  {...stylex.props(app.input)}
-                />
-              </label>
-            ) : (
-              <button
-                type="button"
-                {...stylex.props(app.quiet)}
-                onClick={() => setShowQuantity(true)}
-              >
-                Change quantity (1)
-              </button>
-            )
-          ) : null}
-        </Collapsible.Content>
-      </Collapsible.Root>
-      {error ? (
-        <p id={errorId} role="alert" {...stylex.props(app.error)}>
-          {error}
-        </p>
-      ) : null}
-      <button type="submit" {...stylex.props(app.button)}>
-        {submitLabel}
-      </button>
-    </form>
+            <Button type="button" variant="quiet" onClick={() => setShowQuantity(true)}>
+              Change quantity (1)
+            </Button>
+          )
+        ) : null}
+      </Collapsible>
+      {error ? <Alert id="gift-form-error">{error}</Alert> : null}
+      <Row>
+        <Button type="submit">{submitLabel}</Button>
+        <Button
+          type="button"
+          variant="quiet"
+          onClick={() => {
+            setError("");
+            setOpen(false);
+          }}
+        >
+          Cancel
+        </Button>
+      </Row>
+    </Card>
   );
 }

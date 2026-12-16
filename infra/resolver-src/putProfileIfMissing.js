@@ -10,6 +10,7 @@ export function request(ctx) {
     id: ctx.stash.userId,
     displayName: displayName,
     email: email,
+    avatarId: null,
   };
   return {
     operation: "PutItem",
@@ -32,6 +33,7 @@ export function response(ctx) {
       id: ctx.stash.profile.userId,
       displayName: ctx.stash.profile.displayName,
       email: ctx.stash.profile.email,
+      avatarId: ctx.stash.profile.avatarId || null,
     };
     return ctx.stash.result;
   }
