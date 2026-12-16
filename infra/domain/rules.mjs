@@ -20,6 +20,30 @@ const DEFAULT_YEAR = 2026;
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const BANDS = { UNDER_25: 1, MID: 1, OVER_75: 1 };
 
+function digitAt(value, index) {
+  if (value.length <= index) return -1;
+  return "0123456789".indexOf(value.slice(index, index + 1));
+}
+
+function leadingInt(text) {
+  const value = "" + (text === undefined || text === null ? "" : text);
+  const a = digitAt(value, 0);
+  if (a < 0) return 0;
+  const b = digitAt(value, 1);
+  if (b < 0) return a;
+  const c = digitAt(value, 2);
+  if (c < 0) return a * 10 + b;
+  const d = digitAt(value, 3);
+  if (d < 0) return a * 100 + b * 10 + c;
+  return a * 1000 + b * 100 + c * 10 + d;
+}
+
+function roundedInt(sum, count) {
+  const half = (count - (count % 2)) / 2;
+  const total = sum + half;
+  return (total - (total % count)) / count;
+}
+
 function clean(value) {
   if (value === undefined || value === null) return "";
   return ("" + value).trim();
@@ -197,25 +221,25 @@ function rowYear(sk) {
   if (sk === "LIST") return DEFAULT_YEAR;
   const parts = sk.split("#");
   if (parts[0] === "LIST" && parts.length >= 2) {
-    const year = parseInt(parts[1], 10);
+    const year = leadingInt(parts[1]);
     return year > 1900 ? year : DEFAULT_YEAR;
   }
   if (parts[0] === "PLAN") {
     if (parts.length >= 4) {
-      const year = parseInt(parts[1], 10);
+      const year = leadingInt(parts[1]);
       return year > 1900 ? year : DEFAULT_YEAR;
     }
     return DEFAULT_YEAR;
   }
   if (parts[0] === "AGAIN") {
     if (parts.length >= 3) {
-      const year = parseInt(parts[1], 10);
+      const year = leadingInt(parts[1]);
       return year > 1900 ? year : DEFAULT_YEAR;
     }
     return DEFAULT_YEAR;
   }
   if (parts[0] === "GIVEN") {
-    const year = parseInt(parts[1], 10);
+    const year = leadingInt(parts[1]);
     return year > 1900 ? year : DEFAULT_YEAR;
   }
   return DEFAULT_YEAR;
@@ -680,7 +704,7 @@ function ratingDelta(previousStars, nextStars) {
 
 function ratingLine(count, sum) {
   if (!count || count < LIMITS.ratingCohort) return null;
-  const rounded = Math.round(sum / count);
+  const rounded = roundedInt(sum, count);
   return "People who received this rated it " + rounded + " stars.";
 }
 
