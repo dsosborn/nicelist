@@ -64,6 +64,7 @@ export function GiftDetails({
     color?: string | null;
     size?: string | null;
     image?: string | null;
+    imageUrl?: string | null;
   };
   onProduct?: (meta: ProductMeta) => void;
 }) {
@@ -74,7 +75,7 @@ export function GiftDetails({
     onProductRef.current = onProduct;
   }, [onProduct]);
   useEffect(() => {
-    const stored = httpsImage(gift.image);
+    const stored = httpsImage(gift.image) || httpsImage(gift.imageUrl);
     const titled = Boolean(gift.title && !/^https?:\/\//i.test(gift.title));
     if ((stored && titled) || !gift.url) return;
     let cancel = false;
@@ -90,8 +91,8 @@ export function GiftDetails({
     return () => {
       cancel = true;
     };
-  }, [gift.url, gift.image, gift.title]);
-  const image = httpsImage(gift.image) || httpsImage(live?.image);
+  }, [gift.url, gift.image, gift.imageUrl, gift.title]);
+  const image = httpsImage(gift.image) || httpsImage(gift.imageUrl) || httpsImage(live?.image);
   const title =
     gift.title && !/^https?:\/\//i.test(gift.title) ? gift.title : live?.title || gift.title;
   const detail = variantLine(gift);
@@ -100,7 +101,7 @@ export function GiftDetails({
       {image ? (
         // Gift images are already on CloudFront. The static export does not optimize them.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" {...stylex.props(preview.image)} />
+        <img src={image} alt={title || ""} {...stylex.props(preview.image)} />
       ) : null}
       <div {...stylex.props(preview.copy)}>
         <strong>{giftTitle({ title, url: gift.url })}</strong>
