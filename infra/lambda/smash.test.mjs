@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { emptyPreview, parseProductHtml, variantFromUrl } from "./product-page.mjs";
 import { isPreviewBot, previewForList, renderPreviewHtml, tokenFromQuery } from "./preview-html.mjs";
-import { claimMail, friendMail, stillOpenMail } from "./mail.mjs";
+import { claimMail, digestAudience, friendMail, stillOpenMail } from "./mail.mjs";
 import { handler as payments } from "./payments.mjs";
 
 test("product parser keeps the requested page and reads json-ld without a canonical link", () => {
@@ -51,6 +51,18 @@ test("mail names the gift and never the buyer", () => {
   const open = stillOpenMail("Ada's list", 3, "https://nicelist.co", "tok");
   assert.equal(open.text.includes("3 gifts are still open"), true);
   assert.equal(open.text.includes("tok"), true);
+});
+
+test("the daily reminder skips QA profiles and the list recipient", () => {
+  const audience = digestAudience(
+    [
+      { userId: "parent", email: "parent@example.com", qa: true },
+      { userId: "relative", email: "relative@example.com" },
+      { userId: "child", email: "child@example.com" },
+    ],
+    "child",
+  );
+  assert.deepEqual(audience.map((person) => person.userId), ["relative"]);
 });
 
 test("payments fail closed when Stripe is not configured", async () => {

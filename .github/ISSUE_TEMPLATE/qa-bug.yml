@@ -1,0 +1,57 @@
+name: QA bug
+description: A bug found while running a QA persona on nicelist.co
+title: "[QA] "
+labels:
+  - qa
+  - bug
+  - env:production
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Testers use https://nicelist.co and the QA accounts. Do not put a password in this issue.
+  - type: dropdown
+    id: persona
+    attributes:
+      label: Persona
+      description: Which tester account hit the bug
+      options:
+        - qa-parent
+        - qa-relative
+        - qa-owner
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, in order
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: URL
+      description: The page you were on, including the query string
+      placeholder: https://nicelist.co/list?t=
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag an image into this box, or paste a link. Leave this blank if you have neither.
+    validations:
+      required: false

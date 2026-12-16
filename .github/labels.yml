@@ -1,0 +1,33 @@
+- name: qa
+  color: "5319e7"
+  description: Filed by a QA tester persona on nicelist.co
+- name: bug
+  color: "d73a4a"
+  description: Something isn't working
+- name: area:auth
+  color: "0052cc"
+  description: Sign-in, sign-up, or account access
+- name: area:list
+  color: "0e8a16"
+  description: Wishlists, gifts, claims, or reveal
+- name: area:shopping
+  color: "fbca04"
+  description: The shopper's Christmas shopping list
+- name: area:friends
+  color: "c5def5"
+  description: Friend requests and friendships
+- name: area:payments
+  color: "b60205"
+  description: Contributions, chip-in, or payouts
+- name: severity:blocker
+  color: "b60205"
+  description: Testers cannot continue, or surprise data leaked
+- name: severity:major
+  color: "d93f0b"
+  description: A main journey is wrong
+- name: severity:minor
+  color: "fbca04"
+  description: A rough edge that does not block the journey
+- name: env:production
+  color: "333333"
+  description: Seen on https://nicelist.co
