@@ -66,7 +66,15 @@ resource "aws_iam_role_policy" "github_deploy" {
           "${aws_s3_bucket.tfstate[0].arn}/*",
           aws_s3_bucket.images.arn,
           "${aws_s3_bucket.images.arn}/*",
+          "arn:aws:s3:::${var.project_name}-*",
+          "arn:aws:s3:::${var.project_name}-*/*",
         ]
+      },
+      {
+        Sid      = "ProjectEvents"
+        Effect   = "Allow"
+        Action   = ["events:*"]
+        Resource = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:rule/${var.project_name}-*"
       },
       {
         Sid      = "ProjectDynamoTables"
