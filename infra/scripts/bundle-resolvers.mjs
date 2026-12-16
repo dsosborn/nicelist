@@ -5,8 +5,10 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const domainStart = fs.readFileSync(path.join(root, "domain/rules.mjs"), "utf8");
 const exportAt = domainStart.lastIndexOf("\nexport {");
-const domain = (exportAt === -1 ? domainStart : domainStart.slice(0, exportAt))
-  .replace(/^export /gm, "");
+const domain = (exportAt === -1 ? domainStart : domainStart.slice(0, exportAt)).replace(
+  /^export /gm,
+  "",
+);
 
 const preamble = `
 const PREFIX = "\${name_prefix}";
@@ -33,21 +35,117 @@ function profileName(ctx) {
 }
 `;
 
+const CODE_LIMIT = 32768;
+
+function chunksOf(source) {
+  const chunks = [];
+  let i = 0;
+  while (i < source.length) {
+    while (i < source.length && /\s/.test(source[i])) i += 1;
+    if (i >= source.length) break;
+    const header = source.slice(i);
+    const match = header.match(/^(?:function|const)\s+([A-Za-z0-9_]+)/);
+    if (!match) {
+      const next = source.indexOf("\n", i);
+      i = next === -1 ? source.length : next + 1;
+      continue;
+    }
+    const name = match[1];
+    let j = i;
+    let depth = 0;
+    let started = false;
+    let quote = null;
+    while (j < source.length) {
+      const char = source[j];
+      if (quote) {
+        if (char === "\\") {
+          j += 2;
+          continue;
+        }
+        if (char === quote) quote = null;
+        j += 1;
+        continue;
+      }
+      if (char === '"' || char === "'" || char === "`") {
+        quote = char;
+        j += 1;
+        continue;
+      }
+      if (char === "{") {
+        depth += 1;
+        started = true;
+      } else if (char === "}") {
+        depth -= 1;
+        if (started && depth === 0) {
+          j += 1;
+          if (source[j] === ";") j += 1;
+          break;
+        }
+      } else if (char === ";" && !started) {
+        j += 1;
+        break;
+      }
+      j += 1;
+    }
+    chunks.push({ name, kind: header.startsWith("const") ? "const" : "function", code: source.slice(i, j).trim() });
+    i = j;
+  }
+  return chunks;
+}
+
+function referenced(code, names) {
+  const found = [];
+  for (const name of names) {
+    if (new RegExp(`\\b${name}\\b`).test(code)) found.push(name);
+  }
+  return found;
+}
+
+function keptChunks(library, body) {
+  const names = library.map((chunk) => chunk.name);
+  const byName = new Map(library.map((chunk) => [chunk.name, chunk]));
+  const keep = new Set();
+  const queue = referenced(body, names);
+  while (queue.length) {
+    const name = queue.pop();
+    if (keep.has(name)) continue;
+    keep.add(name);
+    const chunk = byName.get(name);
+    if (!chunk) continue;
+    for (const dep of referenced(chunk.code, names)) {
+      if (!keep.has(dep)) queue.push(dep);
+    }
+  }
+  return library.filter((chunk) => keep.has(chunk.name));
+}
+
+const library = chunksOf(domain).concat(chunksOf(preamble));
 const srcDir = path.join(root, "resolver-src");
 const outDir = path.join(root, "resolvers/built");
 fs.mkdirSync(outDir, { recursive: true });
 
+const sizes = [];
 for (const file of fs.readdirSync(srcDir)) {
   if (!file.endsWith(".js")) continue;
   const source = fs.readFileSync(path.join(srcDir, file), "utf8");
   const imports = [];
-  const body = [];
+  const bodyLines = [];
   for (const line of source.split("\n")) {
     if (line.startsWith("import ")) imports.push(line);
-    else body.push(line);
+    else bodyLines.push(line);
   }
-  const bundled = `${imports.join("\n")}\n${domain}\n${preamble}\n${body.join("\n")}`;
+  const body = bodyLines.join("\n").trim();
+  const used = keptChunks(library, body);
+  const consts = used.filter((chunk) => chunk.kind === "const").map((chunk) => chunk.code);
+  const functions = used.filter((chunk) => chunk.kind === "function").map((chunk) => chunk.code);
+  const bundled = [imports.join("\n"), ...consts, ...functions, body].filter(Boolean).join("\n\n") + "\n";
+  if (bundled.length > CODE_LIMIT) {
+    throw new Error(`${file} is ${bundled.length} characters; AppSync allows ${CODE_LIMIT}`);
+  }
   fs.writeFileSync(path.join(outDir, file), bundled);
+  sizes.push([bundled.length, file]);
 }
 
-console.log("bundled", fs.readdirSync(outDir).length, "resolvers");
+sizes.sort((a, b) => b[0] - a[0]);
+console.log("bundled", sizes.length, "resolvers");
+for (const [size, file] of sizes.slice(0, 5)) console.log(size, file);

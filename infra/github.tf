@@ -4,6 +4,14 @@ variable "github_repository" {
   default     = "dsosborn/nicelist"
 }
 
+# GitHub Actions uses immutable OIDC subject claims for this repository.
+# Keep the owner/name pattern as well so a claim-format change does not lock CI out.
+variable "github_oidc_sub_prefix" {
+  description = "Immutable GitHub OIDC subject prefix, without the ref suffix"
+  type        = string
+  default     = "repo:dsosborn@12370564/nicelist@1445185156"
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
   count = local.is_prod && var.github_repository != "" ? 1 : 0
 
@@ -29,7 +37,10 @@ resource "aws_iam_role" "github_deploy" {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
         }
         StringLike = {
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:*"
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${var.github_repository}:*",
+            "${var.github_oidc_sub_prefix}:*",
+          ]
         }
       }
     }]

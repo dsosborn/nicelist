@@ -48,7 +48,6 @@
     "putRating": "ratings",
     "adjustAggregate": "ratings",
     "putSuggestionRating": "ratings",
-    "saveSuggestionRating": "ratings",
     "queryPokes": "pokes",
     "pokeWrite": "pokes",
     "batchPokes": "pokes",
