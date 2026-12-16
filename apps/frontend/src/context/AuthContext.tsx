@@ -97,7 +97,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (!completingRedirect) {
-      void checkAuth();
+      queueMicrotask(() => {
+        void checkAuth();
+      });
     }
 
     return unsubscribe;
