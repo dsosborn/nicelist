@@ -89,8 +89,15 @@ resource "aws_iam_role_policy" "github_deploy" {
       {
         Sid      = "ProjectSsm"
         Effect   = "Allow"
-        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:PutParameter", "ssm:DescribeParameters", "ssm:ListTagsForResource"]
+        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:PutParameter", "ssm:ListTagsForResource"]
         Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}*"
+      },
+      {
+        # DescribeParameters does not accept a parameter ARN.
+        Sid      = "DescribeSsm"
+        Effect   = "Allow"
+        Action   = ["ssm:DescribeParameters"]
+        Resource = "*"
       },
       {
         Sid    = "ManagedStackServices"
