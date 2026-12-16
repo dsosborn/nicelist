@@ -60,3 +60,43 @@ resource "aws_cloudwatch_log_group" "ideas" {
   name              = "/aws/lambda/${aws_lambda_function.ideas.function_name}"
   retention_in_days = 14
 }
+
+data "archive_file" "product" {
+  type        = "zip"
+  source_dir  = "${path.module}/lambda/product"
+  output_path = "${path.module}/lambda/product.zip"
+}
+
+resource "aws_iam_role" "product" {
+  name = "${local.name_prefix}-product"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "product_logs" {
+  role       = aws_iam_role.product.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_lambda_function" "product" {
+  function_name    = "${local.name_prefix}-product"
+  role             = aws_iam_role.product.arn
+  runtime          = "nodejs20.x"
+  handler          = "index.handler"
+  filename         = data.archive_file.product.output_path
+  source_code_hash = data.archive_file.product.output_base64sha256
+  timeout          = 8
+  memory_size      = 256
+}
+
+resource "aws_cloudwatch_log_group" "product" {
+  name              = "/aws/lambda/${aws_lambda_function.product.function_name}"
+  retention_in_days = 14
+}

@@ -30,6 +30,10 @@ export function request(ctx) {
     quantity: gift.quantity,
     timingPhrase: gift.timingPhrase,
     membershipPhrase: gift.membershipPhrase,
+    color: gift.color,
+    size: gift.size,
+    variants: gift.variants,
+    image: gift.image,
     createdAt: now,
   });
   return {

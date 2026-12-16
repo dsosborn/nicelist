@@ -55,6 +55,18 @@ test("Visibility, timing, and membership radio groups move by arrow keys and sho
   ).toBeVisible();
 });
 
+test("avatar picker moves by arrow keys and shows the choice in words", async ({
+  page,
+}) => {
+  await page.goto(storyUrl("forms-avatarpicker--keyboard"));
+  const gift = page.getByRole("radio", { name: "Gift" });
+  await gift.focus();
+  await page.keyboard.press("ArrowDown");
+
+  await expect(page.getByRole("radio", { name: "Tree" })).toBeChecked();
+  await expect(page.getByText("Tree (Selected)")).toBeVisible();
+});
+
 test("List menu and More details disclosure open and close by keyboard and fit a phone at 200% zoom without horizontal scroll", async ({
   page,
 }) => {
@@ -64,6 +76,7 @@ test("List menu and More details disclosure open and close by keyboard and fit a
     document.documentElement.style.zoom = "2";
   });
 
+  await page.getByRole("button", { name: "Add gift" }).click();
   const moreBtn = page.getByRole("button", { name: "More details" });
   await moreBtn.focus();
   await page.keyboard.press("Enter");

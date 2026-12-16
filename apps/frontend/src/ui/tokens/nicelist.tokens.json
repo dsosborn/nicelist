@@ -1,0 +1,210 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "background": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.964706, 0.945098, 0.917647],
+        "hex": "#f6f1ea"
+      }
+    },
+    "surface": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 1, 1],
+        "hex": "#ffffff"
+      }
+    },
+    "foreground": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.109804, 0.078431, 0.062745],
+        "hex": "#1c1410"
+      }
+    },
+    "border": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.894118, 0.85098, 0.811765],
+        "hex": "#e4d9cf"
+      }
+    },
+    "borderStrong": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.796078, 0.733333, 0.682353],
+        "hex": "#cbbbae"
+      }
+    },
+    "muted": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.360784, 0.294118, 0.25098],
+        "hex": "#5c4b40"
+      }
+    },
+    "accent": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.541176, 0.415686, 0.321569],
+        "hex": "#8a6a52"
+      }
+    },
+    "link": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.109804, 0.078431, 0.062745],
+        "hex": "#1c1410"
+      }
+    },
+    "solidBg": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.109804, 0.078431, 0.062745],
+        "hex": "#1c1410"
+      }
+    },
+    "solidFg": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 1, 1],
+        "hex": "#ffffff"
+      }
+    },
+    "error": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.541176, 0.231373, 0.141176],
+        "hex": "#8a3b24"
+      }
+    },
+    "overlay": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.109804, 0.062745, 0.031373],
+        "alpha": 0.45,
+        "hex": "#1c1008"
+      }
+    },
+    "statusOpen": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.247059, 0.317647, 0.188235],
+        "hex": "#3f5130"
+      }
+    },
+    "statusTaken": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.541176, 0.352941, 0.168627],
+        "hex": "#8a5a2b"
+      }
+    },
+    "statusBought": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.478431, 0.27451, 0.211765],
+        "hex": "#7a4636"
+      }
+    },
+    "focus": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.109804, 0.078431, 0.062745],
+        "hex": "#1c1410"
+      }
+    }
+  },
+  "font": {
+    "family": {
+      "$type": "fontFamily",
+      "$value": [
+        "system-ui",
+        "-apple-system",
+        "BlinkMacSystemFont",
+        "Segoe UI",
+        "Roboto",
+        "Arial",
+        "sans-serif"
+      ]
+    },
+    "bodySize": {
+      "$type": "dimension",
+      "$value": { "value": 1, "unit": "rem" }
+    },
+    "titleSize": {
+      "$type": "dimension",
+      "$value": { "value": 2.5, "unit": "rem" }
+    },
+    "titleWeight": {
+      "$type": "fontWeight",
+      "$value": 500
+    },
+    "statusWeight": {
+      "$type": "fontWeight",
+      "$value": 600
+    }
+  },
+  "space": {
+    "xs": {
+      "$type": "dimension",
+      "$value": { "value": 0.25, "unit": "rem" }
+    },
+    "sm": {
+      "$type": "dimension",
+      "$value": { "value": 0.5, "unit": "rem" }
+    },
+    "md": {
+      "$type": "dimension",
+      "$value": { "value": 0.75, "unit": "rem" }
+    },
+    "lg": {
+      "$type": "dimension",
+      "$value": { "value": 1, "unit": "rem" }
+    },
+    "xl": {
+      "$type": "dimension",
+      "$value": { "value": 1.25, "unit": "rem" }
+    }
+  },
+  "radius": {
+    "control": {
+      "$type": "dimension",
+      "$value": { "value": 12, "unit": "px" }
+    },
+    "card": {
+      "$type": "dimension",
+      "$value": { "value": 18, "unit": "px" }
+    },
+    "pill": {
+      "$type": "dimension",
+      "$value": { "value": 999, "unit": "px" }
+    }
+  },
+  "hit": {
+    "min": {
+      "$type": "dimension",
+      "$value": { "value": 24, "unit": "px" }
+    },
+    "primary": {
+      "$type": "dimension",
+      "$value": { "value": 44, "unit": "px" }
+    }
+  }
+}

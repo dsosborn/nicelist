@@ -22,6 +22,16 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   await page.getByLabel("Password").fill("Winter2026");
   await page.getByRole("button", { name: "Sign in" }).click();
 
+  const picture = page.getByRole("dialog", { name: "Choose a picture" });
+  await expect(picture).toBeVisible();
+  await picture.getByRole("radio", { name: "Gift" }).click();
+  await picture.getByRole("button", { name: "Use this picture" }).click();
+  await expect(picture).toBeHidden();
+  await expect(page.locator("[data-avatar='gift']").first()).toBeVisible();
+
+  await expect(page).toHaveURL(/\/list$/);
+  await page.getByLabel("List name").fill("Christmas");
+  await page.getByRole("button", { name: "Create gift list" }).click();
   await expect(page).toHaveURL(/\/list\?id=/);
   await expect(
     page.getByText(
@@ -30,6 +40,7 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   ).toBeVisible();
 
   // Add an Amazon product and an experience
+  await page.getByRole("button", { name: "Add gift" }).click();
   await page
     .getByLabel("Product link")
     .fill("https://www.amazon.com/dp/B00SWEATER?size=M");
@@ -88,9 +99,11 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   ).toBeVisible();
 
   // 5. Friend opens Shopping list, adds Ada and a purchased private planned gift
-  await page.getByRole("link", { name: "Shopping list" }).click();
+  await page.getByRole("link", { name: "Shopping Lists" }).click();
+  await page.getByRole("link", { name: "Christmas 2026" }).click();
   await expect(page.getByRole("heading", { name: "Christmas 2026" })).toBeVisible();
   await page.getByRole("button", { name: `Add ${adaList.recipientName}` }).click();
+  await page.getByRole("button", { name: "Add planned gift" }).click();
   await page.getByLabel("Title").fill("Blackhawks tickets");
   await page.getByRole("button", { name: "Add planned gift" }).click();
   await expect(page.getByText("Blackhawks tickets · still to buy")).toBeVisible();
@@ -113,6 +126,7 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   await expect(page.locator("body")).not.toContainText("Blackhawks tickets");
 
   // 7. Ada reveals the list: first screen is the summary without names, then purchased status and anonymous rating of suggestion
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Reveal" }).click();
   await page
     .getByRole("alertdialog")
@@ -212,6 +226,7 @@ test("friends-only link redirects signed-out visitor to sign-in, child-safe view
   await page.getByRole("button", { name: "Add child" }).click();
   await expect(page.getByRole("heading", { name: "Leo", exact: true })).toBeVisible();
 
+  await page.getByRole("button", { name: "Add gift" }).click();
   await page.getByRole("button", { name: "Custom gift" }).click();
   await page.getByLabel("Title").fill("Wooden train set");
   await page.getByRole("button", { name: "Add gift" }).click();
@@ -226,6 +241,7 @@ test("friends-only link redirects signed-out visitor to sign-in, child-safe view
   await expect(page.getByText("Taken by Ada")).toBeVisible();
 
   // Switch to child-safe view: claim details and ideas disappear locally
+  await page.getByRole("button", { name: "Settings" }).click();
   await page
     .getByRole("button", { name: "Show the view a child would see" })
     .click();

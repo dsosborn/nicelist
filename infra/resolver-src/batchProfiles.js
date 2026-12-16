@@ -25,6 +25,11 @@ export function request(ctx) {
   (ctx.stash.pokes || []).forEach((poke) => {
     ids = addId(ids, poke.senderId);
   });
+  if (ctx.stash.shape === "friends") {
+    (ctx.stash.rows || []).forEach((row) => {
+      ids = addId(ids, row.otherId);
+    });
+  }
   const trimmed = ids.slice(0, 50);
   if (!trimmed.length) {
     ctx.stash.profiles = {};
@@ -41,7 +46,12 @@ export function response(ctx) {
   const rows = (data[tbl("profiles")] || []).filter((item) => item);
   const map = {};
   rows.forEach((row) => {
-    if (row.userId && row.displayName) map[row.userId] = row.displayName;
+    if (row.userId && row.displayName) {
+      map[row.userId] = {
+        displayName: row.displayName,
+        avatarId: row.avatarId || null,
+      };
+    }
   });
   ctx.stash.profiles = map;
   if (ctx.info.fieldName === "myLists") {

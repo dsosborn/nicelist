@@ -17,6 +17,7 @@ test("paste fill, hidden contribution, thank-you names, next season, and claim m
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/list\?id=/);
 
+  await page.getByRole("button", { name: "Add gift" }).click();
   await page.getByLabel("Product link").fill("https://shop.example/mug?size=M");
   await page.getByLabel("Product link").blur();
   await page.getByRole("button", { name: "More details" }).click();
@@ -25,6 +26,7 @@ test("paste fill, hidden contribution, thank-you names, next season, and claim m
   await page.getByRole("button", { name: "Add gift" }).click();
   await expect(page.getByRole("img", { name: "Oak mug" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Add gift" }).click();
   await page.getByRole("button", { name: "Custom gift" }).click();
   await page.getByLabel("Title").fill("Trip");
   await page.getByLabel("Goal amount").fill("40");
@@ -69,13 +71,15 @@ test("paste fill, hidden contribution, thank-you names, next season, and claim m
   await expect(page.locator("body")).not.toContainText("$10.00");
   await expect(page.getByText("Goal $40.00")).toBeVisible();
 
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Reveal" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Reveal" }).click();
   await expect(page.locator("body")).not.toContainText("Purchased by Sam");
   await page.getByRole("button", { name: "See which gifts were purchased" }).click();
   await expect(page.getByText("Purchased by Sam")).toBeVisible();
 
-  await page.getByRole("link", { name: "Shopping list" }).click();
+  await page.getByRole("link", { name: "Shopping Lists" }).click();
+  await page.getByRole("link", { name: "Christmas 2026" }).click();
   await page.getByLabel("Person with no account").fill("Grandpa");
   await page.getByRole("button", { name: "Add name" }).click();
   await expect(page.getByRole("heading", { name: "Grandpa" })).toBeVisible();

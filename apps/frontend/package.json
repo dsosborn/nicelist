@@ -11,6 +11,7 @@
     "test:ct": "playwright test -c playwright.ct.config.ts",
     "test:e2e": "playwright test",
     "test:smoke": "playwright test -c playwright.smoke.config.ts",
+    "tokens": "node scripts/generate-tokens.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build -o storybook-static"
   },
@@ -25,6 +26,8 @@
   "devDependencies": {
     "@babel/core": "^8.1.0",
     "@playwright/test": "^1.65.0",
+    "@storybook/addon-a11y": "10.6.6",
+    "@storybook/addon-docs": "10.6.6",
     "@storybook/react-vite": "^10.6.6",
     "@stylexjs/babel-plugin": "^0.19.1",
     "@stylexjs/postcss-plugin": "^0.19.1",

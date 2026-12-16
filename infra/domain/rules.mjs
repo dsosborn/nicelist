@@ -19,6 +19,18 @@ const DEFAULT_YEAR = 2026;
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const BANDS = { UNDER_25: 1, MID: 1, OVER_75: 1 };
+const AVATARS = {
+  gift: 1,
+  tree: 1,
+  stocking: 1,
+  wreath: 1,
+  candle: 1,
+  ornament: 1,
+  cocoa: 1,
+  star: 1,
+  mitten: 1,
+  holly: 1,
+};
 
 function digitAt(value, index) {
   if (value.length <= index) return -1;
@@ -113,6 +125,12 @@ function validateDisplayName(name) {
   return { error: null, value: value };
 }
 
+function validateAvatarId(id) {
+  const value = clean(id);
+  if (!AVATARS[value]) return { error: "Choose a picture." };
+  return { error: null, value: value };
+}
+
 function validateListName(name) {
   const value = clean(name);
   if (!value) return { error: "A list needs a name." };
@@ -179,6 +197,10 @@ function validateGiftInput(input) {
       goalCents: goalCents,
       timingPhrase: kind === "EXPERIENCE" ? input.timingPhrase : null,
       membershipPhrase: kind === "MEMBERSHIP" ? input.membershipPhrase : null,
+      color: clipChoice(input.color),
+      size: clipChoice(input.size),
+      variants: cleanVariants(input.variants),
+      image: clipImage(input.image),
     },
   };
 }
@@ -256,6 +278,30 @@ function shoppingActiveYear(rows, profile) {
   return year;
 }
 
+function clipImage(value) {
+  const text = clean(value);
+  if (!text || text.length > 2048) return null;
+  if (text.toLowerCase().indexOf("https://") !== 0) return null;
+  return text;
+}
+
+function clipChoice(value) {
+  const text = clean(value);
+  if (!text) return null;
+  return text.substring(0, 80);
+}
+
+function cleanVariants(input) {
+  if (!input || !input.length) return [];
+  return input.reduce((acc, row) => {
+    if (!row || acc.length >= 24) return acc;
+    const color = clipChoice(row.color);
+    const size = clipChoice(row.size);
+    if (!color && !size) return acc;
+    return acc.concat([{ color: color, size: size }]);
+  }, []);
+}
+
 function validateShopperNote(note) {
   const value = clean(note);
   if (value.length > LIMITS.shopperNote) return { error: "That note is too long." };
@@ -317,6 +363,10 @@ function giftFields(gift) {
     quantity: gift.quantity,
     timingPhrase: gift.timingPhrase || null,
     membershipPhrase: gift.membershipPhrase || null,
+    color: gift.color || null,
+    size: gift.size || null,
+    variants: gift.variants && gift.variants.length ? gift.variants : [],
+    image: gift.image || null,
     createdAt: gift.createdAt || null,
   };
 }
@@ -390,9 +440,24 @@ function claimsForGift(claims, giftId) {
   return sortBySlot(rows);
 }
 
+function profileRecord(profiles, userId) {
+  if (!profiles || !userId || profiles[userId] == null || profiles[userId] === "") return null;
+  const row = profiles[userId];
+  if (typeof row === "string") return { displayName: row, avatarId: null };
+  if (!row.displayName) return null;
+  return { displayName: row.displayName, avatarId: row.avatarId || null };
+}
+
 function nameFromProfiles(profiles, userId, fallback) {
-  if (profiles && userId && profiles[userId]) return profiles[userId];
+  const row = profileRecord(profiles, userId);
+  if (row) return row.displayName;
   return fallback || null;
+}
+
+function avatarFromProfiles(profiles, userId) {
+  const row = profileRecord(profiles, userId);
+  if (row && row.avatarId) return row.avatarId;
+  return null;
 }
 
 function ownerGiftView(gift, claims, showSlots, extra) {
@@ -433,6 +498,7 @@ function shopperGiftView(gift, claims, shopperId, tag, onlyMine, profiles, contr
         index: row.slot,
         status: row.status,
         shopperName: resolvedName,
+        avatarId: row.status === "OPEN" ? null : avatarFromProfiles(profiles, row.shopperId),
         shopperNote: row.status === "OPEN" ? null : row.shopperNote || null,
         claimId: row.claimId || null,
         mine: mine,
@@ -495,6 +561,7 @@ function visiblePokes(pokes, gifts, profiles) {
     .map((row) => ({
       id: row.id || row.sk || pokeKey(row.senderId, row.band),
       senderName: nameFromProfiles(profiles, row.senderId, row.senderName) || "A friend",
+      avatarId: avatarFromProfiles(profiles, row.senderId),
       band: row.band,
       createdAt: row.createdAt || null,
     }));
@@ -586,6 +653,7 @@ function shapeMyList(list, gifts, claims, userId, tag, pokes, profiles, contribu
   summary.managers = managerIdsOf(list).map((managerId) => ({
     userId: managerId,
     displayName: nameFromProfiles(profiles, managerId, managerId === list.ownerId ? list.recipientName : "Co-manager") || "Adult",
+    avatarId: avatarFromProfiles(profiles, managerId),
   }));
   return summary;
 }
@@ -598,6 +666,7 @@ function shapeGuestList(list, gifts, claims, tag, profiles, contributions) {
   return {
     name: list.name,
     recipientName: recipientName,
+    recipientAvatarId: list.isChild ? null : avatarFromProfiles(profiles, list.recipientId),
     gifts: (gifts || []).map((row) => guestGiftView(row, claims, tag, contributions)),
     commissionDisclosure: true,
   };
@@ -621,6 +690,7 @@ function shapeShopperList(list, gifts, claims, userId, friendIds, tag, pokes, pr
     id: list.id,
     name: list.name,
     recipientName: recipientName,
+    recipientAvatarId: list.isChild ? null : avatarFromProfiles(profiles, list.recipientId),
     visibility: list.visibility,
     revealed: !!list.revealedAt,
     gifts: sortOpenFirst(out),
@@ -712,16 +782,21 @@ function normalizeTitle(title) {
   return clean(title).toLowerCase();
 }
 
-function personOf(row) {
-  return { userId: row.otherId, displayName: row.name || "Someone" };
+function personOf(row, profiles) {
+  return {
+    userId: row.otherId,
+    displayName: nameFromProfiles(profiles, row.otherId, row.name || "Someone") || "Someone",
+    avatarId: avatarFromProfiles(profiles, row.otherId),
+  };
 }
 
-function shapeFriends(rows) {
+function shapeFriends(rows, profiles) {
   const list = rows || [];
+  const asPerson = (row) => personOf(row, profiles);
   return {
-    friends: list.filter((row) => row.sk.indexOf("FRIEND#") === 0).map(personOf),
-    incoming: list.filter((row) => row.sk.indexOf("FRIEND_IN#") === 0).map(personOf),
-    outgoing: list.filter((row) => row.sk.indexOf("FRIEND_OUT#") === 0).map(personOf),
+    friends: list.filter((row) => row.sk.indexOf("FRIEND#") === 0).map(asPerson),
+    incoming: list.filter((row) => row.sk.indexOf("FRIEND_IN#") === 0).map(asPerson),
+    outgoing: list.filter((row) => row.sk.indexOf("FRIEND_OUT#") === 0).map(asPerson),
   };
 }
 
@@ -775,13 +850,46 @@ function seasonHistory(rows, year) {
   return sortAgainFirst(Object.keys(byId).map((key) => byId[key]));
 }
 
-function shapeShopping(rows, claimedGifts, year) {
-  const active = year || shoppingActiveYear(rows);
+function rowListId(row) {
+  if (row.listId) return row.listId;
+  if (!row.sk || row.sk === "LIST") return "primary";
+  if (row.sk.indexOf("LIST#") === 0) {
+    const rest = row.sk.substring(5);
+    const year = leadingInt(rest);
+    if (year > 1900 && "" + year === rest) return "primary";
+    return rest;
+  }
+  return "primary";
+}
+
+function shapeShoppingSummaries(rows) {
+  const named = [];
+  const seen = {};
+  (rows || []).forEach((row) => {
+    if (row.sk !== "LIST" && !(typeof row.sk === "string" && row.sk.indexOf("LIST#") === 0)) return;
+    const id = rowListId(row);
+    if (seen[id]) return;
+    seen[id] = true;
+    named.push({
+      id: id,
+      name: row.name || (id === "primary" ? "Christmas 2026" : "Shopping list"),
+    });
+  });
+  if (!named.length) return [{ id: "primary", name: "Christmas 2026" }];
+  return named;
+}
+
+function shapeShopping(rows, claimedGifts, selector) {
+  const byList = typeof selector === "string";
+  const id = byList ? selector || "primary" : "primary";
+  const active = typeof selector === "number" ? selector : shoppingActiveYear(rows);
+  const useYear = !byList || id === "primary";
   const listName = "Christmas " + active;
-  const base = (rows || []).reduce(
+  const scoped = (rows || []).filter((row) => rowListId(row) === (byList ? id : "primary"));
+  const base = scoped.reduce(
     (acc, row) => {
       const isList = row.sk === "LIST" || (row.sk && row.sk.indexOf("LIST#") === 0);
-      if (isList && rowYear(row.sk) === active) {
+      if (isList && (!useYear || rowYear(row.sk) === active)) {
         return {
           name: row.name || acc.name,
           people: acc.people,
@@ -807,7 +915,7 @@ function shapeShopping(rows, claimedGifts, year) {
           totalCents: acc.totalCents,
         };
       }
-      if (row.sk.indexOf("PLAN#") === 0 && rowYear(row.sk) === active) {
+      if (row.sk.indexOf("PLAN#") === 0 && (!useYear || rowYear(row.sk) === active)) {
         const price = typeof row.price === "number" ? row.price : 0;
         return {
           name: acc.name,
@@ -824,6 +932,10 @@ function shapeShopping(rows, claimedGifts, year) {
               notes: row.notes || null,
               timingPhrase: row.timingPhrase || null,
               membershipPhrase: row.membershipPhrase || null,
+              color: row.color || null,
+              size: row.size || null,
+              variants: row.variants && row.variants.length ? row.variants : [],
+              image: row.image || null,
               purchased: !!row.purchased,
               againNextYear: !!row.againNextYear,
             },
@@ -832,7 +944,7 @@ function shapeShopping(rows, claimedGifts, year) {
           totalCents: acc.totalCents + price,
         };
       }
-      if (row.sk.indexOf("AGAIN#") === 0 && row.on && rowYear(row.sk) === active) {
+      if (row.sk.indexOf("AGAIN#") === 0 && row.on && (!useYear || rowYear(row.sk) === active)) {
         return {
           name: acc.name,
           people: acc.people,
@@ -851,15 +963,20 @@ function shapeShopping(rows, claimedGifts, year) {
       totalCents: 0,
     },
   );
+  base.id = id;
   const extra = (claimedGifts || []).reduce(
     (sum, item) => sum + (typeof item.price === "number" ? item.price : 0),
     0,
   );
   base.totalCents = base.totalCents + extra;
   base.year = active;
+  if (!useYear) {
+    base.history = [];
+    base.lastYearTotalCents = 0;
+    return base;
+  }
   const previous = active - 1;
-  const history = seasonHistory(rows, previous);
-  base.history = history;
+  base.history = seasonHistory(rows, previous);
   const planTotal = (rows || []).reduce((sum, row) => {
     if (row.sk.indexOf("PLAN#") !== 0 || rowYear(row.sk) !== previous) return sum;
     return sum + (typeof row.price === "number" ? row.price : 0);
@@ -958,6 +1075,8 @@ export {
   canView,
   canShop,
   openListError,
+  AVATARS,
+  validateAvatarId,
   validateDisplayName,
   validateListName,
   validateGiftInput,
@@ -1000,6 +1119,7 @@ export {
   friendIdsOf,
   shapeShopping,
   seasonHistory,
+  shapeShoppingSummaries,
   shapeReceived,
   chunk,
   displayNameFrom,

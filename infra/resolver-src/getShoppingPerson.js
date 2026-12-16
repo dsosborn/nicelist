@@ -1,11 +1,16 @@
 import { util } from "@aws-appsync/utils";
 
 export function request(ctx) {
+  const listId = ctx.args.shoppingListId || "primary";
+  const sk =
+    !listId || listId === "primary"
+      ? "PERSON#" + ctx.args.personId
+      : "PERSON#" + listId + "#" + ctx.args.personId;
   return {
     operation: "GetItem",
     key: util.dynamodb.toMapValues({
       shopperId: ctx.stash.userId,
-      sk: "PERSON#" + ctx.args.personId,
+      sk: sk,
     }),
   };
 }

@@ -83,7 +83,7 @@ function ConfirmForm() {
         </button>
         <button
           type="button"
-          {...stylex.props(styles.button)}
+          {...stylex.props(styles.quiet)}
           onClick={async () => {
             try {
               await resendCode(email);

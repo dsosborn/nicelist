@@ -34,7 +34,7 @@ export default function Home() {
             Sign in
           </Link>
         </header>
-        <div {...stylex.props(homeStyles.heroBody)}>
+        <div id="main" {...stylex.props(homeStyles.heroBody)}>
           <div {...stylex.props(homeStyles.copy)}>
             <h1 {...stylex.props(homeStyles.title)}>
               Give your people what they want.

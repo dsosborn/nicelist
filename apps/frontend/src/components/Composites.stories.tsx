@@ -1,6 +1,4 @@
 import { useState } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { app } from "@/app/appStyles";
 import { BuyDialog } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
@@ -11,6 +9,10 @@ import {
   VisibilityRadio,
 } from "@/components/PhraseRadio";
 import { ShopperPokeSection } from "@/components/ShopperPokeSection";
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { Container } from "@/ui/Container";
+import { Status } from "@/ui/Status";
 import type {
   MembershipPhrase,
   ShopperGift,
@@ -40,6 +42,10 @@ const sampleGift: ShopperGift = {
   quantity: 1,
   timingPhrase: null,
   membershipPhrase: null,
+  color: "Navy",
+  size: "M",
+  variants: [{ color: "Navy", size: "M" }],
+  image: "https://cdn.example/sweater.jpg",
   createdAt: "2026-11-01T00:00:00.000Z",
   openCount: 0,
   slots: [
@@ -47,6 +53,7 @@ const sampleGift: ShopperGift = {
       index: 1,
       status: "RESERVED",
       shopperName: "Sam",
+      avatarId: null,
       shopperNote: "getting the blue one",
       claimId: "claim-1",
       mine: true,
@@ -60,17 +67,11 @@ export const DidYouBuyItDialog = {
     const [status, setStatus] = useState<"RESERVED" | "PURCHASED">("RESERVED");
     const [note, setNote] = useState("");
     return (
-      <div {...stylex.props(app.page)}>
+      <Container>
         <p data-testid="gift-status">
           Status: {status === "PURCHASED" ? "Purchased" : "Reserved"}
         </p>
-        <button
-          type="button"
-          {...stylex.props(app.button)}
-          onClick={() => setOpen(true)}
-        >
-          Did you buy it?
-        </button>
+        <Button onClick={() => setOpen(true)}>Did you buy it?</Button>
         {open ? (
           <BuyDialog
             gift={sampleGift}
@@ -83,7 +84,7 @@ export const DidYouBuyItDialog = {
             onClose={() => setOpen(false)}
           />
         ) : null}
-      </div>
+      </Container>
     );
   },
 };
@@ -92,7 +93,7 @@ export const DestructiveConfirmDialog = {
   render: function RenderConfirmDialog() {
     const [deleted, setDeleted] = useState(false);
     return (
-      <div {...stylex.props(app.page)}>
+      <Container>
         <p data-testid="delete-state">{deleted ? "Deleted" : "Kept"}</p>
         <ConfirmDialog
           title="Delete this gift?"
@@ -100,11 +101,9 @@ export const DestructiveConfirmDialog = {
           confirmLabel="Delete gift"
           onConfirm={() => setDeleted(true)}
         >
-          <button type="button" {...stylex.props(app.quiet)}>
-            Delete gift
-          </button>
+          <Button variant="quiet">Delete gift</Button>
         </ConfirmDialog>
-      </div>
+      </Container>
     );
   },
 };
@@ -115,11 +114,11 @@ export const SentenceRadios = {
     const [timing, setTiming] = useState<TimingPhrase>("ANYTIME");
     const [membership, setMembership] = useState<MembershipPhrase>("ANNUAL");
     return (
-      <div {...stylex.props(app.page)}>
+      <Container>
         <VisibilityRadio value={visibility} onChange={setVisibility} />
         <TimingRadio value={timing} onChange={setTiming} />
         <MembershipRadio value={membership} onChange={setMembership} />
-      </div>
+      </Container>
     );
   },
 };
@@ -127,8 +126,9 @@ export const SentenceRadios = {
 export const SwitchListMenu = {
   render: function RenderListMenu() {
     return (
-      <div {...stylex.props(app.page)}>
+      <Container>
         <ListMenu
+          currentId="l1"
           lists={[
             {
               id: "l1",
@@ -156,7 +156,7 @@ export const SwitchListMenu = {
             },
           ]}
         />
-      </div>
+      </Container>
     );
   },
 };
@@ -164,9 +164,9 @@ export const SwitchListMenu = {
 export const AddGiftDisclosure = {
   render: function RenderGiftForm() {
     return (
-      <div {...stylex.props(app.page)}>
+      <Container>
         <GiftForm onAdd={async () => {}} />
-      </div>
+      </Container>
     );
   },
 };
@@ -174,16 +174,14 @@ export const AddGiftDisclosure = {
 export const PokesAndStatusWords = {
   render: function RenderPokes() {
     return (
-      <div {...stylex.props(app.page)}>
-        <div {...stylex.props(app.card)}>
+      <Container>
+        <Card>
           <strong>The navy sweater at the shop on Oak</strong>
           <p>Oak Street Menswear, size 10, the blue one</p>
-          <p {...stylex.props(app.statusOpen)}>Available</p>
-          <p {...stylex.props(app.statusTaken)}>
-            Taken by Sam — getting the blue one
-          </p>
-          <p {...stylex.props(app.statusBought)}>Bought by Jo</p>
-        </div>
+          <Status tone="open">Available</Status>
+          <Status tone="taken">Taken by Sam — getting the blue one</Status>
+          <Status tone="bought">Bought by Jo</Status>
+        </Card>
         <ShopperPokeSection
           listId="l1"
           recipientName="Sam"
@@ -192,13 +190,14 @@ export const PokesAndStatusWords = {
             {
               id: "p1",
               senderName: "Ada",
+              avatarId: null,
               band: "UNDER_25",
               createdAt: "2026-11-05T00:00:00Z",
             },
           ]}
           onPoked={async () => {}}
         />
-      </div>
+      </Container>
     );
   },
 };

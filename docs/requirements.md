@@ -224,6 +224,7 @@ Contrast, names, zoom, and the one-column layout are part of the styles and the 
 - The confirm screen can resend a verification code.
 - Email lookup is case-insensitive. The display-name attribute, and the app client’s permission to read and write it, are added before real people sign up.
 - Each account has a display name, taken from Google’s name when present and editable afterward. The name is stored on a profile row. Shopper views read that row. Shoppers are shown by that name, not by a user id.
+- The first time a signed-in person has no illustration, they choose one from a fixed set before they continue. Email and Google both hit this, because the profile row is created on the first authenticated call, not on the Cognito form. The choice is an id, not an image. They can change the illustration later, the same way they can change the display name. A child and a name with no account keep initials. They have no profile. The illustration appears wherever that person’s name is already shown. A guest does not see a shopper’s illustration. The owner’s own list does not show a shopper’s illustration before reveal.
 - A person who signs in from a list link, including with Google, returns to that list. Sign-in does not drop them on a dashboard.
 - Password sign-in uses Amplify’s SRP flow. The app client leaves `USER_PASSWORD_AUTH` off.
 
@@ -378,6 +379,10 @@ These are real follow-ups. They are out of the current release.
 - Drag-and-drop item order and priority.
 - Group lists, such as one list for a household rather than a person.
 - A directory for browsing public lists, plus search across people and lists. Lists are found through friends and through a link the owner shares.
+
+### Avatars
+
+A person can upload a photo that replaces the illustration they chose. The photo is stored in S3, with gift images. Friends and shoppers see the photo where they already see the illustration. Until a photo is set, the illustration stays. The privacy note names the photo when this ships. The trial does not accept an upload.
 
 ### Taste profile
 

@@ -4,7 +4,8 @@ import * as stylex from "@stylexjs/stylex";
 import { AgentTools } from "@/components/AgentTools";
 import { TagManager } from "@/components/TagManager";
 import { AuthProvider } from "@/context/AuthContext";
-import { colors } from "@/styles/tokens.stylex";
+import { SkipNav } from "@/ui/SkipNav";
+import { colors, font } from "@/ui/tokens.stylex";
 import "./globals.css";
 
 const styles = stylex.create({
@@ -17,7 +18,8 @@ const styles = stylex.create({
   body: {
     color: colors.foreground,
     backgroundColor: colors.background,
-    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
+    fontFamily: font.family,
+    fontSize: font.bodySize,
     WebkitFontSmoothing: "antialiased",
     MozOsxFontSmoothing: "grayscale",
   },
@@ -40,6 +42,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={html.className} style={html.style}>
       <body className={body.className} style={body.style}>
+        <SkipNav />
         <AuthProvider>
           <Suspense fallback={null}>
             <AgentTools />

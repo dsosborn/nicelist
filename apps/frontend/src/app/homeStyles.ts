@@ -1,14 +1,14 @@
 import * as stylex from "@stylexjs/stylex";
-import { homeColors } from "./homeTokens.stylex";
+import { colors, font } from "@/ui/tokens.stylex";
 
 const HOVER = "@media (hover: hover) and (pointer: fine)";
 const NARROW = "@media (max-width: 800px)";
 
 export const homeStyles = stylex.create({
   page: {
-    backgroundColor: "#f6f1ea",
-    color: "#1c1410",
-    fontFamily: "var(--font-geist-sans), sans-serif",
+    backgroundColor: colors.background,
+    color: colors.foreground,
+    fontFamily: font.family,
   },
   hero: {
     position: "relative",
@@ -19,7 +19,7 @@ export const homeStyles = stylex.create({
     },
     flexDirection: "column",
     color: "#fff",
-    backgroundColor: "#f6f1ea",
+    backgroundColor: colors.background,
   },
   photo: {
     position: {
@@ -118,7 +118,7 @@ export const homeStyles = stylex.create({
     textWrap: "balance",
     color: {
       default: "#fff",
-      [NARROW]: "#1c1410",
+      [NARROW]: colors.foreground,
     },
   },
   field: {
@@ -129,7 +129,7 @@ export const homeStyles = stylex.create({
     padding: 8,
     paddingLeft: 22,
     borderRadius: 18,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     boxShadow: "0 18px 50px rgba(28, 16, 8, 0.28)",
   },
   label: {
@@ -148,7 +148,7 @@ export const homeStyles = stylex.create({
     flex: 1,
     borderWidth: 0,
     backgroundColor: "transparent",
-    color: "#1c1410",
+    color: colors.foreground,
     fontFamily: "inherit",
     fontSize: 17,
     lineHeight: "24px",
@@ -163,23 +163,24 @@ export const homeStyles = stylex.create({
     paddingInline: 18,
     borderWidth: 0,
     borderRadius: 12,
-    backgroundColor: {
-      default: "#1c1410",
-      [HOVER]: {
-        ":hover": "#3a2a22",
-      },
-    },
-    color: "#fff",
+    backgroundColor: colors.solidBg,
+    color: colors.solidFg,
     fontFamily: "inherit",
     fontSize: 15,
     fontWeight: 600,
     cursor: "pointer",
+    opacity: {
+      default: 1,
+      [HOVER]: {
+        ":hover": 0.92,
+      },
+    },
   },
   error: {
     marginTop: -12,
     color: {
       default: "#fff",
-      [NARROW]: "#8a3b24",
+      [NARROW]: colors.error,
     },
     fontSize: 14,
   },
@@ -204,15 +205,15 @@ export const homeStyles = stylex.create({
       [HOVER]: {
         ":hover": "rgba(255, 255, 255, 0.24)",
       },
-      [NARROW]: "#fff",
+      [NARROW]: colors.surface,
     },
     color: {
       default: "#fff",
-      [NARROW]: "#1c1410",
+      [NARROW]: colors.foreground,
     },
     borderColor: {
       default: "rgba(255, 255, 255, 0.34)",
-      [NARROW]: "#e4d9cf",
+      [NARROW]: colors.border,
     },
     fontFamily: "inherit",
     fontSize: 14,
@@ -233,7 +234,7 @@ export const homeStyles = stylex.create({
     fontWeight: 600,
     letterSpacing: "0.14em",
     textTransform: "uppercase",
-    color: "#8a6a52",
+    color: colors.accent,
   },
   benefitsTitle: {
     maxWidth: 640,
@@ -263,7 +264,7 @@ export const homeStyles = stylex.create({
     fontSize: 13,
     fontWeight: 600,
     letterSpacing: "0.08em",
-    color: "#8a6a52",
+    color: colors.accent,
   },
   itemTitle: {
     marginTop: 12,
@@ -276,7 +277,7 @@ export const homeStyles = stylex.create({
     maxWidth: 320,
     fontSize: 16,
     lineHeight: 1.5,
-    color: "#5c4b40",
+    color: colors.muted,
   },
   cta: {
     display: "flex",
@@ -294,16 +295,11 @@ export const homeStyles = stylex.create({
     fontWeight: 500,
   },
   primary: {
-    backgroundColor: {
-      default: homeColors.textPrimary,
-      [HOVER]: {
-        ":hover": homeColors.buttonPrimaryHover,
-      },
-    },
-    color: homeColors.background,
+    backgroundColor: colors.solidBg,
+    color: colors.solidFg,
   },
   secondary: {
     backgroundColor: "transparent",
-    borderColor: homeColors.buttonSecondaryBorder,
+    borderColor: colors.border,
   },
 });

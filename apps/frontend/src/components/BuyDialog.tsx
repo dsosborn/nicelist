@@ -1,12 +1,115 @@
 "use client";
 
-import { Dialog } from "radix-ui";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/ui/Button";
+import { Dialog, DialogDismiss } from "@/ui/Dialog";
+import { Field } from "@/ui/Field";
+import { Input } from "@/ui/Input";
+import { Row } from "@/ui/Row";
+import { readProduct, type ShopperGift } from "@/lib/api";
+import { variantLine, viewOnLabel, type ProductMeta } from "@/lib/productPage";
 import * as stylex from "@stylexjs/stylex";
-import { app } from "@/app/appStyles";
-import type { ShopperGift } from "@/lib/api";
+import { ui } from "@/ui/styles";
+import { colors, radius } from "@/ui/tokens.stylex";
 
 export function giftTitle(gift: { title: string | null; url: string | null }) {
-  return gift.title || gift.url || "Gift";
+  const title = gift.title?.trim();
+  if (title && !/^https?:\/\//i.test(title)) return title;
+  return "Gift";
+}
+
+export function GiftLink({ url }: { url: string }) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer" {...stylex.props(ui.nav)}>
+      {viewOnLabel(url)}
+    </a>
+  );
+}
+
+const preview = stylex.create({
+  layout: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "0.85rem",
+  },
+  copy: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: "0.15rem",
+    minWidth: 0,
+  },
+  image: {
+    width: "4.5rem",
+    height: "4.5rem",
+    objectFit: "cover",
+    borderRadius: radius.control,
+    backgroundColor: colors.background,
+    flexShrink: 0,
+  },
+});
+
+function httpsImage(value: string | null | undefined) {
+  if (!value || !value.startsWith("https://")) return null;
+  return value;
+}
+
+export function GiftDetails({
+  gift,
+  onProduct,
+}: {
+  gift: {
+    title: string | null;
+    url: string | null;
+    color?: string | null;
+    size?: string | null;
+    image?: string | null;
+    imageUrl?: string | null;
+  };
+  onProduct?: (meta: ProductMeta) => void;
+}) {
+  const [live, setLive] = useState<ProductMeta | null>(null);
+  const onProductRef = useRef(onProduct);
+  const reported = useRef(false);
+  useEffect(() => {
+    onProductRef.current = onProduct;
+  }, [onProduct]);
+  useEffect(() => {
+    const stored = httpsImage(gift.image) || httpsImage(gift.imageUrl);
+    const titled = Boolean(gift.title && !/^https?:\/\//i.test(gift.title));
+    if ((stored && titled) || !gift.url) return;
+    let cancel = false;
+    readProduct(gift.url)
+      .then((meta) => {
+        if (cancel) return;
+        setLive(meta);
+        if (reported.current || (!meta.image && !meta.title)) return;
+        reported.current = true;
+        onProductRef.current?.(meta);
+      })
+      .catch(() => {});
+    return () => {
+      cancel = true;
+    };
+  }, [gift.url, gift.image, gift.imageUrl, gift.title]);
+  const image = httpsImage(gift.image) || httpsImage(gift.imageUrl) || httpsImage(live?.image);
+  const title =
+    gift.title && !/^https?:\/\//i.test(gift.title) ? gift.title : live?.title || gift.title;
+  const detail = variantLine(gift);
+  return (
+    <div {...stylex.props(preview.layout)}>
+      {image ? (
+        // Gift images are already on CloudFront. The static export does not optimize them.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={image} alt={title || ""} {...stylex.props(preview.image)} />
+      ) : null}
+      <div {...stylex.props(preview.copy)}>
+        <strong>{giftTitle({ title, url: gift.url })}</strong>
+        {detail ? <p>{detail}</p> : null}
+        {gift.url ? <GiftLink url={gift.url} /> : null}
+      </div>
+    </div>
+  );
 }
 
 export function BuyDialog({
@@ -24,53 +127,33 @@ export function BuyDialog({
 }) {
   const link = gift.url;
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
+      title="Did you buy it?"
+      description={`${giftTitle(gift)} stays reserved until you answer.`}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay {...stylex.props(app.overlay)} />
-        <Dialog.Content {...stylex.props(app.dialog)}>
-          <Dialog.Title>Did you buy it?</Dialog.Title>
-          <Dialog.Description>
-            {giftTitle(gift)} stays reserved until you answer.
-          </Dialog.Description>
-          <label htmlFor="shopper-note">Note for other shoppers</label>
-          <input
-            id="shopper-note"
-            placeholder="getting the blue one"
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            {...stylex.props(app.input)}
-          />
-          <div {...stylex.props(app.row)}>
-            {link ? (
-              <a
-                href={link}
-                target="_blank"
-                rel="noreferrer"
-                {...stylex.props(app.button)}
-              >
-                Buy
-              </a>
-            ) : null}
-            <button
-              type="button"
-              {...stylex.props(app.button)}
-              onClick={() => onAnswer(true)}
-            >
-              Yes
-            </button>
-            <Dialog.Close asChild>
-              <button type="button" {...stylex.props(app.quiet)}>
-                Not yet
-              </button>
-            </Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <Field label="Note for other shoppers">
+        <Input
+          id="shopper-note"
+          placeholder="getting the blue one"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </Field>
+      <Row>
+        {link ? (
+          <Button href={link} target="_blank" rel="noreferrer">
+            Buy
+          </Button>
+        ) : null}
+        <Button onClick={() => onAnswer(true)}>Yes</Button>
+        <DialogDismiss>
+          <Button variant="quiet">Not yet</Button>
+        </DialogDismiss>
+      </Row>
+    </Dialog>
   );
 }

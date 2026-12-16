@@ -1,24 +1,38 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { variantLine, viewOnLabel } from "@/lib/productPage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ShopperPokeSection } from "@/components/ShopperPokeSection";
-import { app } from "@/app/appStyles";
+import { Alert } from "@/ui/Alert";
+import { Avatar } from "@/ui/Avatar";
+import { Button } from "@/ui/Button";
+import { Card } from "@/ui/Card";
+import { Container } from "@/ui/Container";
+import { Heading } from "@/ui/Heading";
+import { Input } from "@/ui/Input";
+import { Row } from "@/ui/Row";
+import { Stack } from "@/ui/Stack";
+import { ui } from "@/ui/styles";
 import {
   addPlannedGift,
   addShoppingPerson,
   askForShoppingIdeas,
+  createShoppingList,
   deletePlannedGift,
   deleteShoppingList,
   dollars,
   fetchFriends,
   fetchMyLists,
   fetchShoppingList,
+  fetchShoppingLists,
   fetchShoppingPerson,
   membershipCopy,
   releaseGift,
@@ -44,9 +58,75 @@ import {
 export default function ShoppingPage() {
   return (
     <ProtectedRoute>
-      <AppHeader />
-      <ShoppingBody />
+      <AppHeader  />
+      <Suspense fallback={null}>
+        <ShoppingGate />
+      </Suspense>
     </ProtectedRoute>
+  );
+}
+
+function ShoppingGate() {
+  const id = useSearchParams().get("id");
+  return id ? <ShoppingBody shoppingListId={id} /> : <ShoppingListsIndex />;
+}
+
+function ShoppingListsIndex() {
+  const router = useRouter();
+  const [lists, setLists] = useState<{ id: string; name: string }[]>([]);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchShoppingLists()
+      .then(setLists)
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "Could not load shopping lists."),
+      );
+  }, []);
+
+  return (
+    <Container as="main">
+      <p {...stylex.props(ui.kicker)}>Shopping</p>
+      <Heading>Shopping lists</Heading>
+      <p {...stylex.props(ui.lede)}>
+        A shopping list stays private. The people on it cannot see what you are planning.
+      </p>
+      {error ? <Alert>{error}</Alert> : null}
+      {lists.length === 0 ? <p {...stylex.props(ui.lede)}>You don&apos;t have a shopping list yet.</p> : null}
+      <Stack>
+        {lists.map((item) => (
+          <Link key={item.id} href={`/shopping?id=${item.id}`} {...stylex.props(ui.surfaceLink)}>
+            {item.name}
+          </Link>
+        ))}
+      </Stack>
+      <form
+        {...stylex.props(ui.wishField)}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setError("");
+          try {
+            const created = await createShoppingList(name.trim() || "Shopping list");
+            router.push(`/shopping?id=${created.id}`);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not create that list.");
+          }
+        }}
+      >
+        <label htmlFor="shopping-list-name" {...stylex.props(ui.hidden)}>
+          Shopping list name
+        </label>
+        <input
+          id="shopping-list-name"
+          placeholder="Shopping list name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          {...stylex.props(ui.wishInput)}
+        />
+        <Button type="submit">Create shopping list</Button>
+      </form>
+    </Container>
   );
 }
 
@@ -56,7 +136,7 @@ type PersonGiftState = {
   myPokes: Poke[];
 };
 
-function ShoppingBody() {
+function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
   const [list, setList] = useState<ShoppingList | null>(null);
   const [friends, setFriends] = useState<FriendsView | null>(null);
   const [children, setChildren] = useState<ListSummary[]>([]);
@@ -65,12 +145,12 @@ function ShoppingBody() {
   const [personName, setPersonName] = useState("");
   const [error, setError] = useState("");
 
-  async function loadPeopleGifts(people: ShoppingList["people"]) {
+  const loadPeopleGifts = useCallback(async (people: ShoppingList["people"]) => {
     const entries = await Promise.all(
       people
         .filter((person) => person.refId)
         .map(async (person) => {
-          const result = await fetchShoppingPerson(person.id);
+          const result = await fetchShoppingPerson(person.id, shoppingListId);
           return [
             person.id,
             {
@@ -82,17 +162,17 @@ function ShoppingBody() {
         }),
     );
     return Object.fromEntries(entries);
-  }
+  }, [shoppingListId]);
 
   async function reload() {
-    const next = await fetchShoppingList();
+    const next = await fetchShoppingList(shoppingListId);
     setList(next);
     setName(next.name);
     setGifts(await loadPeopleGifts(next.people));
   }
 
   useEffect(() => {
-    Promise.all([fetchShoppingList(), fetchFriends(), fetchMyLists()])
+    Promise.all([fetchShoppingList(shoppingListId), fetchFriends(), fetchMyLists()])
       .then(async ([shopping, friendView, lists]) => {
         setList(shopping);
         setName(shopping.name);
@@ -107,20 +187,20 @@ function ShoppingBody() {
             : "Could not load the shopping list.",
         ),
       );
-  }, []);
+  }, [loadPeopleGifts, shoppingListId]);
 
   if (error) {
     return (
-      <main {...stylex.props(app.page)}>
-        <p role="alert" {...stylex.props(app.error)}>{error}</p>
-      </main>
+      <Container as="main" >
+        <Alert role="alert" >{error}</Alert>
+      </Container>
     );
   }
   if (!list) {
     return (
-      <main {...stylex.props(app.page)}>
+      <Container as="main" >
         <p>Loading…</p>
-      </main>
+      </Container>
     );
   }
 
@@ -138,33 +218,36 @@ function ShoppingBody() {
   const totalCents = list.totalCents + claimedWishlistCents;
 
   return (
-    <main {...stylex.props(app.page)}>
-      <h1 {...stylex.props(app.title)}>{list.name}</h1>
-      <form
-        {...stylex.props(app.row)}
+    <Container as="main" >
+      <p {...stylex.props(ui.kicker)}>Shopping</p>
+      <Row>
+        <Heading >{list.name}</Heading>
+        <Link href="/shopping" {...stylex.props(ui.nav)}>All shopping lists</Link>
+      </Row>
+      <Row as="form"
+        
         onSubmit={async (event) => {
           event.preventDefault();
-          setList(await renameShoppingList(name));
+          setList(await renameShoppingList(name, shoppingListId));
         }}
       >
         <label htmlFor="shopping-name">Shopping list name</label>
-        <input
+        <Input
           id="shopping-name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          {...stylex.props(app.input)}
-        />
-        <button type="submit" {...stylex.props(app.quiet)}>
+          
+         />
+        <Button variant="quiet" type="submit" >
           Rename
-        </button>
-      </form>
+        </Button>
+      </Row>
       <p>Total {dollars(totalCents)}</p>
       {list.lastYearTotalCents ? (
         <p>Last year {dollars(list.lastYearTotalCents)}</p>
       ) : null}
-      <button
+      <Button
         type="button"
-        {...stylex.props(app.button)}
         onClick={async () => {
           const next = await startNextSeason();
           setList(next);
@@ -173,7 +256,7 @@ function ShoppingBody() {
         }}
       >
         Start next season
-      </button>
+      </Button>
       {list.history.length ? (
         <section>
           <h2>Last year</h2>
@@ -183,82 +266,85 @@ function ShoppingBody() {
                 <span>{item.title}</span>
                 {item.price != null ? <span> {dollars(item.price)}</span> : null}
                 {item.againNextYear ? <span> Again</span> : null}
-                <button
+                <Button
+                  variant="quiet"
                   type="button"
-                  {...stylex.props(app.quiet)}
                   onClick={async () => {
                     await addPlannedGift(item.personId, {
                       kind: "CUSTOM",
                       title: item.title ?? undefined,
                       price: item.price,
-                    });
+                    }, shoppingListId);
                     await reload();
                   }}
                 >
                   Copy into this year
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         </section>
       ) : null}
-      <form
-        {...stylex.props(app.row)}
+      <Row as="form"
         onSubmit={async (event) => {
           event.preventDefault();
           if (!personName.trim()) return;
-          await addShoppingPerson(personName, "NAME");
+          await addShoppingPerson(personName, "NAME", undefined, shoppingListId);
           setPersonName("");
           await reload();
         }}
       >
-        <input
+        <Input
           aria-label="Person with no account"
           placeholder="Add someone, such as Grandpa"
           value={personName}
           onChange={(event) => setPersonName(event.target.value)}
-          {...stylex.props(app.input)}
-        />
-        <button type="submit" {...stylex.props(app.quiet)}>
+          
+         />
+        <Button variant="quiet" type="submit" >
           Add name
-        </button>
-      </form>
-      <div {...stylex.props(app.row)}>
+        </Button>
+      </Row>
+      <Row >
         {friends?.friends.map((friend) => (
-          <button
+          <Button variant="quiet"
             key={friend.userId}
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               await addShoppingPerson(
                 friend.displayName,
                 "FRIEND",
                 friend.userId,
+                shoppingListId,
               );
               await reload();
             }}
           >
+            <Avatar name={friend.displayName} avatarId={friend.avatarId} labelled={false} />
             Add {friend.displayName}
-          </button>
+          </Button>
         ))}
         {children.map((child) => (
-          <button
+          <Button variant="quiet"
             key={child.id}
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               await addShoppingPerson(
                 child.recipientName,
                 "CHILD",
                 child.recipientId,
+                shoppingListId,
               );
               await reload();
             }}
           >
+            <Avatar name={child.recipientName} labelled={false} />
             Add {child.recipientName}
-          </button>
+          </Button>
         ))}
-      </div>
+      </Row>
       {list.people.map((person) => {
         const personGifts = gifts[person.id]?.gifts ?? [];
         const personListId = gifts[person.id]?.listId ?? null;
@@ -272,35 +358,36 @@ function ShoppingBody() {
         ]);
         const wishlistBands = thinBands(personGifts.map((g) => g.price));
         return (
-          <section key={person.id} {...stylex.props(app.card)}>
+          <Card as="section" key={person.id} >
             <h2>{person.name}</h2>
-            <form
-              {...stylex.props(app.row)}
+            <Row as="form"
+              
               onSubmit={async (event) => {
                 event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                await setStandingNote(person.id, String(form.get("note") || ""));
+                const form = new FormData(event.currentTarget as HTMLFormElement);
+                await setStandingNote(person.id, String(form.get("note") || ""), shoppingListId);
                 await reload();
               }}
             >
-              <input
+              <Input
                 name="note"
                 aria-label={`Note for ${person.name}`}
                 defaultValue={person.standingNote || ""}
                 placeholder="Size, color to avoid, where to ship"
-                {...stylex.props(app.input)}
-              />
-              <button type="submit" {...stylex.props(app.quiet)}>
+                
+               />
+              <Button variant="quiet" type="submit" >
                 Save note
-              </button>
-            </form>
+              </Button>
+            </Row>
             <PersonGifts
               personId={person.id}
               listId={personListId || ""}
+              shoppingListId={shoppingListId}
               gifts={personGifts}
               again={list.againClaimIds}
               onChange={reload}
-            />
+             />
             {person.kind === "FRIEND" && personListId && wishlistBands.length > 0 ? (
               <ShopperPokeSection
                 listId={personListId}
@@ -308,31 +395,33 @@ function ShoppingBody() {
                 bands={wishlistBands}
                 myPokes={personPokes}
                 onPoked={reload}
-              />
+               />
             ) : null}
             <PlannedGifts
               personId={person.id}
+              shoppingListId={shoppingListId}
               gifts={planned}
               onChange={reload}
-            />
+             />
             {bands.length > 0 ? (
               <ShoppingIdeas
                 personId={person.id}
+                shoppingListId={shoppingListId}
                 bands={bands}
                 onAdded={reload}
-              />
+               />
             ) : null}
-            <button
+            <Button variant="quiet"
               type="button"
-              {...stylex.props(app.quiet)}
+              
               onClick={async () => {
-                await removeShoppingPerson(person.id);
+                await removeShoppingPerson(person.id, shoppingListId);
                 await reload();
               }}
             >
               Remove {person.name}
-            </button>
-          </section>
+            </Button>
+          </Card>
         );
       })}
       <ConfirmDialog
@@ -340,27 +429,29 @@ function ShoppingBody() {
         description="This removes the people and private planned gifts. It does not release wishlist claims."
         confirmLabel="Delete shopping list"
         onConfirm={async () => {
-          await deleteShoppingList();
-          await reload();
+          await deleteShoppingList(shoppingListId);
+          window.location.assign("/shopping");
         }}
       >
-        <button type="button" {...stylex.props(app.quiet)}>
+        <Button variant="quiet" type="button" >
           Delete shopping list
-        </button>
+        </Button>
       </ConfirmDialog>
-    </main>
+    </Container>
   );
 }
 
 function PersonGifts({
   personId,
   listId,
+  shoppingListId,
   gifts,
   again,
   onChange,
 }: {
   personId: string;
   listId: string;
+  shoppingListId: string;
   gifts: ShopperGift[];
   again: string[];
   onChange: () => Promise<void>;
@@ -373,9 +464,10 @@ function PersonGifts({
         gift.slots
           .filter((slot) => slot.status === "OPEN" || slot.mine)
           .map((slot) => (
-            <div key={`${gift.id}-${slot.index}`} {...stylex.props(app.row)}>
+            <Row key={`${gift.id}-${slot.index}`} >
               <span>
                 {giftTitle(gift)}
+                {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}
                 {gift.price != null ? ` · ${dollars(gift.price)}` : ""} ·{" "}
                 {slot.status === "OPEN"
                   ? "Available"
@@ -384,9 +476,9 @@ function PersonGifts({
                     : "Reserved"}
               </span>
               {slot.status === "OPEN" ? (
-                <button
+                <Button variant="solid"
                   type="button"
-                  {...stylex.props(app.button)}
+                  
                   onClick={async () => {
                     const updated = await reserveGift(listId, gift.id);
                     setPending(updated);
@@ -394,45 +486,45 @@ function PersonGifts({
                   }}
                 >
                   {"I'll get this"}
-                </button>
+                </Button>
               ) : null}
               {slot.mine && slot.status === "RESERVED" ? (
-                <button
+                <Button variant="solid"
                   type="button"
-                  {...stylex.props(app.button)}
+                  
                   onClick={() => setPending(gift)}
                 >
                   Did you buy it?
-                </button>
+                </Button>
               ) : null}
               {slot.mine && slot.status === "PURCHASED" ? (
-                <button
+                <Button variant="quiet"
                   type="button"
-                  {...stylex.props(app.quiet)}
+                  
                   onClick={async () => {
                     await setPurchased(listId, gift.id, slot.index, false);
                     await onChange();
                   }}
                 >
                   Undo purchased
-                </button>
+                </Button>
               ) : null}
               {slot.mine && slot.status !== "OPEN" ? (
-                <button
+                <Button variant="quiet"
                   type="button"
-                  {...stylex.props(app.quiet)}
+                  
                   onClick={async () => {
                     await releaseGift(listId, gift.id, slot.index);
                     await onChange();
                   }}
                 >
                   Release
-                </button>
+                </Button>
               ) : null}
               {slot.mine && slot.status === "PURCHASED" && slot.claimId ? (
-                <button
+                <Button variant="quiet"
                   type="button"
-                  {...stylex.props(app.quiet)}
+                  
                   onClick={async () => {
                     await setAgainNextYear(
                       slot.claimId || "",
@@ -440,6 +532,7 @@ function PersonGifts({
                       !again.includes(slot.claimId || ""),
                       gift.title ?? undefined,
                       gift.price,
+                      shoppingListId,
                     );
                     await onChange();
                   }}
@@ -447,9 +540,9 @@ function PersonGifts({
                   {again.includes(slot.claimId)
                     ? "Saved for next year"
                     : "Again next year"}
-                </button>
+                </Button>
               ) : null}
-            </div>
+            </Row>
           )),
       )}
       {pending ? (
@@ -472,7 +565,7 @@ function PersonGifts({
             setPending(null);
             await onChange();
           }}
-        />
+         />
       ) : null}
     </>
   );
@@ -480,19 +573,24 @@ function PersonGifts({
 
 function PlannedGifts({
   personId,
+  shoppingListId,
   gifts,
   onChange,
 }: {
   personId: string;
+  shoppingListId: string;
   gifts: ShoppingList["plannedGifts"];
   onChange: () => Promise<void>;
 }) {
+  const [error, setError] = useState("");
   return (
-    <div {...stylex.props(app.stack)}>
+    <Stack >
+      {error ? <Alert>{error}</Alert> : null}
       {gifts.map((gift) => (
-        <div key={gift.id} {...stylex.props(app.row)}>
+        <Row key={gift.id} >
           <span>
-            {giftTitle(gift)}{" "}
+            {giftTitle(gift)}
+            {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}{" "}
             {gift.purchased ? "· purchased" : "· still to buy"}{" "}
             {gift.price != null ? dollars(gift.price) : ""}
             {gift.timingPhrase ? ` · ${timingCopy[gift.timingPhrase]}` : ""}
@@ -501,56 +599,61 @@ function PlannedGifts({
               : ""}
           </span>
           {gift.url ? (
-            <a
+            <Button variant="quiet"
               href={gift.url}
               target="_blank"
               rel="noreferrer"
-              {...stylex.props(app.quiet)}
+              
             >
-              Buy
-            </a>
+              {viewOnLabel(gift.url)}
+            </Button>
           ) : null}
-          <button
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
-              await setPlannedPurchased(personId, gift.id, !gift.purchased);
+              await setPlannedPurchased(personId, gift.id, !gift.purchased, shoppingListId);
               await onChange();
             }}
           >
             {gift.purchased ? "Mark not yet" : "Mark purchased"}
-          </button>
-          <button
+          </Button>
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
             onClick={async () => {
-              await deletePlannedGift(personId, gift.id);
-              await onChange();
+              try {
+                await deletePlannedGift(personId, gift.id, shoppingListId);
+                await onChange();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Could not delete that gift.");
+              }
             }}
           >
             Delete
-          </button>
-        </div>
+          </Button>
+        </Row>
       ))}
       <GiftForm
         submitLabel="Add planned gift"
         allowQuantity={false}
         initialKind="CUSTOM"
         onAdd={async (input) => {
-          await addPlannedGift(personId, input);
+          await addPlannedGift(personId, input, shoppingListId);
           await onChange();
         }}
-      />
-    </div>
+       />
+    </Stack>
   );
 }
 
 function ShoppingIdeas({
   personId,
+  shoppingListId,
   bands,
   onAdded,
 }: {
   personId: string;
+  shoppingListId: string;
   bands: PriceBand[];
   onAdded: () => Promise<void>;
 }) {
@@ -562,34 +665,34 @@ function ShoppingIdeas({
     OVER_75: "over $75",
   };
   return (
-    <div {...stylex.props(app.stack)}>
-      <div {...stylex.props(app.row)}>
+    <Stack >
+      <Row >
         {bands.map((band) => (
-          <button
+          <Button variant="quiet"
             key={band}
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
-              const result = await askForShoppingIdeas(personId, band);
+              const result = await askForShoppingIdeas(personId, band, shoppingListId);
               setIdeas(result.ideas);
               setMessage(result.message || "");
             }}
           >
             Ideas {labels[band]}
-          </button>
+          </Button>
         ))}
-      </div>
+      </Row>
       {message ? <p>{message}</p> : null}
       {ideas.map((idea) => (
-        <div key={idea.title} {...stylex.props(app.stack)}>
+        <Stack key={idea.title} >
           <p>
             {idea.title} · {dollars(idea.price)}
           </p>
           <p>{idea.reason}</p>
           {idea.ratingLine ? <p>{idea.ratingLine}</p> : null}
-          <button
+          <Button variant="quiet"
             type="button"
-            {...stylex.props(app.quiet)}
+            
             onClick={async () => {
               await addPlannedGift(personId, {
                 kind: idea.kind === "PRODUCT" ? "CUSTOM" : idea.kind,
@@ -597,14 +700,14 @@ function ShoppingIdeas({
                 price: idea.price,
                 timingPhrase: idea.timingPhrase,
                 membershipPhrase: idea.membershipPhrase,
-              });
+              }, shoppingListId);
               await onAdded();
             }}
           >
             Add this idea
-          </button>
-        </div>
+          </Button>
+        </Stack>
       ))}
-    </div>
+    </Stack>
   );
 }

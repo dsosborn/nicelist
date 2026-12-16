@@ -146,6 +146,44 @@ resource "aws_appsync_datasource" "ideas" {
   }
 }
 
+resource "aws_appsync_datasource" "product" {
+  api_id           = aws_appsync_graphql_api.main.id
+  name             = "ProductLambda"
+  type             = "AWS_LAMBDA"
+  service_role_arn = aws_iam_role.appsync_product.arn
+
+  lambda_config {
+    function_arn = aws_lambda_function.product.arn
+  }
+}
+
+resource "aws_iam_role" "appsync_product" {
+  name = "${local.name_prefix}-appsync-product"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "appsync.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "appsync_product" {
+  name = "appsync-product"
+  role = aws_iam_role.appsync_product.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["lambda:InvokeFunction"]
+      Resource = aws_lambda_function.product.arn
+    }]
+  })
+}
+
 resource "aws_iam_role" "appsync_dynamodb" {
   name = "${local.name_prefix}-appsync-dynamodb"
 
@@ -245,6 +283,7 @@ locals {
     notify        = aws_appsync_datasource.notify.name
     preview       = aws_appsync_datasource.preview.name
     payments      = aws_appsync_datasource.payments.name
+    product       = aws_appsync_datasource.product.name
   }
 }
 
