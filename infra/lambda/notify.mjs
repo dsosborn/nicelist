@@ -1,6 +1,6 @@
 import { BatchGetItemCommand, DynamoDBClient, QueryCommand, UpdateCommand } from "@aws-sdk/client-dynamodb";
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
-import { claimMail, claimMailUserIds, friendMail, pokeMail, stillOpenMail } from "./mail.mjs";
+import { claimMail, claimMailUserIds, digestAudience, friendMail, pokeMail, stillOpenMail } from "./mail.mjs";
 
 const dynamo = new DynamoDBClient({});
 const ses = new SESClient({});
@@ -41,7 +41,11 @@ async function emailsFor(userIds) {
     const rows = (result.Responses && result.Responses[table]) || [];
     rows.forEach((row) => {
       if (row.email && row.email.S && row.userId && row.userId.S) {
-        out.push({ userId: row.userId.S, email: row.email.S });
+        out.push({
+          userId: row.userId.S,
+          email: row.email.S,
+          qa: !!(row.qa && row.qa.BOOL),
+        });
       }
     });
   }
@@ -140,8 +144,7 @@ async function digest() {
       origin(),
       row.shareToken && row.shareToken.S,
     );
-    for (const person of people) {
-      if (person.userId === recipientId) continue;
+    for (const person of digestAudience(people, recipientId)) {
       await send(person.email, message);
     }
     await dynamo.send(

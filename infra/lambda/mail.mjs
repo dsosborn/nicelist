@@ -36,6 +36,12 @@ export function stillOpenMail(listName, openCount, origin, token) {
   };
 }
 
+export function digestAudience(people, recipientId) {
+  return (people || []).filter(
+    (person) => person && person.userId && person.userId !== recipientId && !person.qa,
+  );
+}
+
 export function claimMailUserIds(list, friendIds, actorId) {
   if (!list) return [];
   const recipient = list.recipientId;
