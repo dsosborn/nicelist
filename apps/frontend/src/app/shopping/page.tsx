@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
@@ -145,7 +145,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
   const [personName, setPersonName] = useState("");
   const [error, setError] = useState("");
 
-  async function loadPeopleGifts(people: ShoppingList["people"]) {
+  const loadPeopleGifts = useCallback(async (people: ShoppingList["people"]) => {
     const entries = await Promise.all(
       people
         .filter((person) => person.refId)
@@ -162,7 +162,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
         }),
     );
     return Object.fromEntries(entries);
-  }
+  }, [shoppingListId]);
 
   async function reload() {
     const next = await fetchShoppingList(shoppingListId);
@@ -187,7 +187,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
             : "Could not load the shopping list.",
         ),
       );
-  }, []);
+  }, [loadPeopleGifts, shoppingListId]);
 
   if (error) {
     return (

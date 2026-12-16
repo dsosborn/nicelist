@@ -70,7 +70,9 @@ export function GiftDetails({
   const [live, setLive] = useState<ProductMeta | null>(null);
   const onProductRef = useRef(onProduct);
   const reported = useRef(false);
-  onProductRef.current = onProduct;
+  useEffect(() => {
+    onProductRef.current = onProduct;
+  }, [onProduct]);
   useEffect(() => {
     const stored = httpsImage(gift.image);
     const titled = Boolean(gift.title && !/^https?:\/\//i.test(gift.title));
@@ -95,7 +97,11 @@ export function GiftDetails({
   const detail = variantLine(gift);
   return (
     <div {...stylex.props(preview.layout)}>
-      {image ? <img src={image} alt="" {...stylex.props(preview.image)} /> : null}
+      {image ? (
+        // Gift images are already on CloudFront. The static export does not optimize them.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={image} alt="" {...stylex.props(preview.image)} />
+      ) : null}
       <div {...stylex.props(preview.copy)}>
         <strong>{giftTitle({ title, url: gift.url })}</strong>
         {detail ? <p>{detail}</p> : null}
