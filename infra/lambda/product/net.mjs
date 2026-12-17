@@ -1,5 +1,9 @@
 import { lookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import { BlockList, isIP } from "node:net";
+import { Readable } from "node:stream";
+import zlib from "node:zlib";
 
 const BLOCKED = new BlockList();
 [
@@ -17,6 +21,12 @@ BLOCKED.addSubnet("::", 96, "ipv6");
 BLOCKED.addSubnet("fc00::", 7, "ipv6");
 BLOCKED.addSubnet("fe80::", 10, "ipv6");
 BLOCKED.addSubnet("ff00::", 8, "ipv6");
+// Prefixes that embed an IPv4 address, or that are no longer global unicast.
+BLOCKED.addSubnet("64:ff9b::", 96, "ipv6");
+BLOCKED.addSubnet("64:ff9b:1::", 48, "ipv6");
+BLOCKED.addSubnet("2002::", 16, "ipv6");
+BLOCKED.addSubnet("2001::", 32, "ipv6");
+BLOCKED.addSubnet("fec0::", 10, "ipv6");
 
 const NAMED_HOSTS = new Set(["localhost", "metadata", "metadata.google.internal"]);
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -126,6 +136,144 @@ function cancelBody(response) {
   }
 }
 
+function addressFamily(record) {
+  if (record.family === 6 || record.family === "IPv6") return 6;
+  return isIP(record.address) === 6 ? 6 : 4;
+}
+
+// Node dials whatever this lookup returns and does not consult DNS again.
+// The request URL keeps the original host, so TLS SNI and the Host header stay put.
+function pinnedLookup(addresses) {
+  const records = addresses.map((record) => ({ address: record.address, family: addressFamily(record) }));
+  return function lookup(hostname, options, callback) {
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    const family = Number(options && options.family) || 0;
+    const matched = family === 4 || family === 6 ? records.filter((record) => record.family === family) : records;
+    if (!matched.length) {
+      const error = new Error(`No validated ${family === 6 ? "IPv6" : "IPv4"} address`);
+      error.code = "ENOTFOUND";
+      callback(error);
+      return;
+    }
+    if (options && options.all) {
+      callback(
+        null,
+        matched.map((record) => ({ address: record.address, family: record.family })),
+      );
+      return;
+    }
+    callback(null, matched[0].address, matched[0].family);
+  };
+}
+
+function serverName(url) {
+  const host = url.hostname.replace(/^\[|\]$/g, "").split("%")[0];
+  if (!host || isIP(host)) return undefined;
+  return host;
+}
+
+function requestHeaders(headers) {
+  const result = { "accept-encoding": "gzip, deflate, br" };
+  for (const [key, value] of Object.entries(headers || {})) {
+    if (key.toLowerCase() === "host") continue;
+    result[key] = value;
+  }
+  return result;
+}
+
+function contentEncoding(incoming) {
+  const raw = incoming.headers["content-encoding"];
+  const value = Array.isArray(raw) ? raw.join(",") : String(raw || "");
+  return value.trim().toLowerCase();
+}
+
+function decodedBody(incoming) {
+  const encoding = contentEncoding(incoming);
+  if (!encoding || encoding === "identity") return incoming;
+  const decoder =
+    encoding === "gzip" || encoding === "x-gzip"
+      ? zlib.createGunzip()
+      : encoding === "deflate"
+        ? zlib.createInflate()
+        : encoding === "br"
+          ? zlib.createBrotliDecompress()
+          : null;
+  if (!decoder) {
+    incoming.destroy();
+    const failed = new Readable({
+      read() {
+        this.destroy(new Error("unsupported content-encoding"));
+      },
+    });
+    return failed;
+  }
+  const stream = incoming.pipe(decoder);
+  stream.on("error", () => {});
+  return stream;
+}
+
+function responseFromIncoming(incoming) {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(incoming.headers)) {
+    if (Array.isArray(value)) value.forEach((item) => headers.append(key, item));
+    else if (value != null) headers.append(key, String(value));
+  }
+  const status = incoming.statusCode || 0;
+  const redirect = status >= 300 && status < 400;
+  let stream = incoming;
+  if (!redirect && contentEncoding(incoming)) {
+    stream = decodedBody(incoming);
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+  }
+  return new Response(Readable.toWeb(stream), { status, headers });
+}
+
+function requestPinned(url, { headers, signal, addresses }) {
+  const lib = url.protocol === "https:" ? https : http;
+  const agent = new lib.Agent({ keepAlive: false, maxSockets: 1 });
+  const failAgent = () => {
+    try {
+      agent.destroy();
+    } catch {
+      // destroy() throws once the agent is already closed.
+    }
+  };
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      failAgent();
+      reject(error);
+    };
+    const name = serverName(url);
+    const req = lib.request(
+      url,
+      {
+        method: "GET",
+        headers: requestHeaders(headers),
+        lookup: pinnedLookup(addresses),
+        ...(name ? { servername: name } : {}),
+        agent,
+        signal,
+      },
+      (incoming) => {
+        if (settled) return;
+        settled = true;
+        incoming.on("close", failAgent);
+        incoming.on("error", failAgent);
+        resolve(responseFromIncoming(incoming));
+      },
+    );
+    req.on("error", fail);
+    req.end();
+  });
+}
+
 export async function sendPublic(raw, options = {}) {
   const {
     schemes = ["https:"],
@@ -139,15 +287,29 @@ export async function sendPublic(raw, options = {}) {
   } = options;
   let current = parsePublicUrl(raw, schemes, { webPorts });
   if (!current) return null;
+  // A stand-in fetch is how tests avoid the network. The real client dials only
+  // the addresses resolvePublic accepted, on this hop and on every redirect.
+  const transport = fetchImpl === globalThis.fetch ? requestPinned : fetchImpl;
   try {
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
       if (onUrl) onUrl(current);
-      if (!(await resolvePublic(current.hostname, lookupImpl))) return null;
-      const response = await fetchImpl(current, {
-        redirect: "manual",
-        headers,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const addresses = await resolvePublic(current.hostname, lookupImpl);
+      if (!addresses) return null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      if (typeof timer.unref === "function") timer.unref();
+      let response;
+      try {
+        response = await transport(current, {
+          redirect: "manual",
+          headers,
+          signal: controller.signal,
+          addresses,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!response) return null;
       if (response.status >= 300 && response.status < 400) {
         cancelBody(response);
         if (hop === maxRedirects) return null;
