@@ -38,9 +38,9 @@ export default function PrivacyPage() {
             title, a price, and an image. The image is stored by Nicelist. If the
             fetch fails, the link you pasted is kept. For an Amazon link,
             Nicelist reads only the title. It does not fetch or store an
-            Amazon image or price. The gift shows a placeholder picture, and
-            a price appears only if the person who made the list typed it
-            themselves. A public link preview can
+            Amazon image or price. The gift shows a placeholder picture and
+            sends shoppers to Amazon for the price, with a budget tier if the
+            person who made the list picked one. A public link preview can
             show the list name and up to two gift titles. A friends-only or
             private list, and a link that does not match a list, shows only the
             name Nicelist.
@@ -85,8 +85,8 @@ export default function PrivacyPage() {
             read the product page you are viewing when you click it and send the
             title, the full URL, the price, the product image, and the selected
             size, color, or variant to Nicelist. Nicelist stores a copy of the
-            image. On an Amazon page the extension reads only the title, the
-            full URL, and the selected variant, and never the price or image.
+            image. On an Amazon page the extension reads only the full URL,
+            and never the title, price, image, or variant.
             The extension shows the owner view only, so it
             cannot reveal who reserved or bought a gift.
           </p>

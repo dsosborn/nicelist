@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { GiftDetails } from "@/components/BuyDialog";
+import { GiftImage } from "@/components/GiftImage";
 
 vi.mock("@/lib/api", () => ({
   readProduct: vi.fn(),
@@ -64,6 +65,17 @@ describe("gift preview", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByTestId("gift-placeholder")).toBeTruthy();
     expect(screen.getByText("Electric kettle")).toBeTruthy();
+  });
+
+  it("lets an owner photo replace the Amazon placeholder but never an Amazon-hosted image", () => {
+    const url = "https://www.amazon.com/dp/B0KETTLE";
+    const { container, rerender } = render(
+      <GiftImage url={url} photoUrl="https://nicelist.co/photos/kettle.jpg" title="Electric kettle" />,
+    );
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://nicelist.co/photos/kettle.jpg");
+    rerender(<GiftImage url={url} photoUrl="https://m.media-amazon.com/images/I/kettle.jpg" />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByTestId("gift-placeholder")).toBeTruthy();
   });
 
   it("does not fetch the product page for a titled Amazon gift", () => {

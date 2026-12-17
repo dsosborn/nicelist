@@ -6,19 +6,45 @@ import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Collapsible } from "@/ui/Collapsible";
 import { Input } from "@/ui/Input";
+import { NativeSelect } from "@/ui/NativeSelect";
 import { Row } from "@/ui/Row";
 import { MembershipRadio, TimingRadio } from "@/components/PhraseRadio";
 import { isAmazonUrl } from "@/lib/amazon";
+import { bandCopy } from "@/lib/api";
 import type {
   GiftInput,
   GiftKind,
   MembershipPhrase,
+  PriceBand,
   ProductPreview,
   TimingPhrase,
 } from "@/lib/api";
 
-export const AMAZON_PRICE_HINT =
-  "Amazon prices aren't copied. Add one yourself if you'd like shoppers to see it.";
+export function BandSelect({
+  value,
+  onChange,
+}: {
+  value: PriceBand | "";
+  onChange: (value: PriceBand | "") => void;
+}) {
+  return (
+    <Row as="label">
+      <span>Budget tier</span>
+      <NativeSelect
+        aria-label="Budget tier"
+        value={value}
+        onChange={(event) => onChange(event.target.value as PriceBand | "")}
+      >
+        <option value="">Not set</option>
+        {(Object.keys(bandCopy) as PriceBand[]).map((band) => (
+          <option key={band} value={band}>
+            {bandCopy[band]}
+          </option>
+        ))}
+      </NativeSelect>
+    </Row>
+  );
+}
 
 const kinds: { id: GiftKind; label: string }[] = [
   { id: "PRODUCT", label: "Product link" },
@@ -31,6 +57,7 @@ export function GiftForm({
   onAdd,
   submitLabel = "Add gift",
   allowQuantity = true,
+  allowBand = true,
   initialKind = "PRODUCT",
   onPreview,
   initialUrl = "",
@@ -38,6 +65,7 @@ export function GiftForm({
   onAdd: (input: GiftInput) => Promise<void>;
   submitLabel?: string;
   allowQuantity?: boolean;
+  allowBand?: boolean;
   initialKind?: GiftKind;
   onPreview?: (url: string) => Promise<ProductPreview>;
   initialUrl?: string;
@@ -48,6 +76,7 @@ export function GiftForm({
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [price, setPrice] = useState("");
+  const [band, setBand] = useState<PriceBand | "">("");
   const [priceTouched, setPriceTouched] = useState(false);
   const [prefilled, setPrefilled] = useState(false);
   const latestUrl = useRef(initialUrl.trim());
@@ -98,8 +127,9 @@ export function GiftForm({
             imageUrl: isAmazonUrl(trimmedUrl) ? null : imageUrl,
             notes: notes.trim(),
             quantity: allowQuantity ? quantity : 1,
-            price: price ? Math.round(Number(price) * 100) : null,
+            price: price && !isAmazonUrl(trimmedUrl) ? Math.round(Number(price) * 100) : null,
             priceSource: !price ? null : priceTouched ? "OWNER" : prefilled ? "PAGE" : null,
+            priceBand: band || null,
             goalCents: kind === "CUSTOM" && goal ? Math.round(Number(goal) * 100) : null,
             timingPhrase: kind === "EXPERIENCE" ? timing : null,
             membershipPhrase: kind === "MEMBERSHIP" ? membership : null,
@@ -109,6 +139,7 @@ export function GiftForm({
           setImageUrl(null);
           setNotes("");
           setPrice("");
+          setBand("");
           setPriceTouched(false);
           setPrefilled(false);
           latestUrl.current = "";
@@ -222,17 +253,19 @@ export function GiftForm({
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
         />
-        <Input
-          aria-label="Price"
-          placeholder="Price"
-          inputMode="decimal"
-          value={price}
-          onChange={(event) => {
-            setPrice(event.target.value);
-            setPriceTouched(true);
-          }}
-        />
-        {amazon ? <p>{AMAZON_PRICE_HINT}</p> : null}
+        {amazon ? null : (
+          <Input
+            aria-label="Price"
+            placeholder="Price"
+            inputMode="decimal"
+            value={price}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              setPriceTouched(true);
+            }}
+          />
+        )}
+        {allowBand ? <BandSelect value={band} onChange={setBand} /> : null}
         {allowQuantity ? (
           showQuantity || quantity !== 1 ? (
             <Row as="label">

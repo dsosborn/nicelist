@@ -591,6 +591,7 @@ this.profileMap(),
             price: vars.price !== undefined ? vars.price : current.price,
             priceSource:
               vars.priceSource ?? (vars.price === undefined || vars.price === null ? current.priceSource : null),
+            priceBand: vars.priceBand !== undefined ? vars.priceBand : current.priceBand,
             imageUrl: current.imageUrl,
             image: current.image,
             quantity: vars.quantity !== undefined && vars.quantity !== null ? vars.quantity : current.quantity,
@@ -602,10 +603,6 @@ this.profileMap(),
           const newIds = Array.from({ length: 10 }, () => this.nextId("claim"));
           const change = claimQuantityChange(existingClaims, parsed.value.quantity, current.id, newIds);
           if (change.error) return fail(change.error);
-          if (isAmazonUrl(parsed.value.url) && parsed.value.price == null && current.priceSource === "OWNER") {
-            parsed.value.price = current.price;
-            parsed.value.priceSource = "OWNER";
-          }
           Object.assign(current, parsed.value);
           const removeSks = new Set(change.remove.map((r: Row) => r.sk));
           this.claims[list.id] = (this.claims[list.id] || [])

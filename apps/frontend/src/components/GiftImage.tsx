@@ -31,21 +31,25 @@ export function httpsImage(value: string | null | undefined) {
   return value;
 }
 
-// Amazon's terms don't allow copying its images, so an Amazon gift never shows a page image and
-// gets a placeholder instead. Other gifts without an image render nothing.
+// Amazon's terms don't allow copying or hotlinking its images, so an Amazon gift never shows a page
+// image and gets a placeholder instead. Other gifts without an image render nothing.
+// photoUrl is the slot for a photo the owner uploads themselves. Nothing sets it yet, and once it
+// exists it wins over the placeholder.
 export function GiftImage({
   url,
   image,
   imageUrl,
+  photoUrl,
   title,
 }: {
   url: string | null | undefined;
   image?: string | null;
   imageUrl?: string | null;
+  photoUrl?: string | null;
   title?: string | null;
 }) {
   const amazon = isAmazonUrl(url);
-  const source = amazon ? null : httpsImage(image) || httpsImage(imageUrl);
+  const source = httpsImage(photoUrl) || (amazon ? null : httpsImage(image) || httpsImage(imageUrl));
   if (source) {
     return (
       // Gift images are already on CloudFront. The static export does not optimize them.

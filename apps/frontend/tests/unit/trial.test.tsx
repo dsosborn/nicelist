@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import {
   bandCopy,
   dollars,
+  giftBand,
+  giftPriceText,
   membershipCopy,
   thinBands,
   timingCopy,
@@ -45,8 +47,34 @@ describe("trial copy and helpers", () => {
   });
 
   it("identifies thin price bands and ignores unpriced gifts", () => {
-    expect(thinBands([null, undefined, 1000, 1500, 2000])).toEqual(["MID", "OVER_75"]);
-    expect(thinBands([1000, 1500])).toContain("UNDER_25");
+    const priced = (price: number | null | undefined) => ({ price });
+    expect(thinBands([null, undefined, 1000, 1500, 2000].map(priced))).toEqual(["MID", "OVER_75"]);
+    expect(thinBands([1000, 1500].map(priced))).toContain("UNDER_25");
+  });
+
+  it("counts an owner-picked tier, even on a gift with no price", () => {
+    const amazon = { price: null, priceBand: "MID" as const };
+    expect(thinBands([amazon, amazon, amazon])).toEqual(["UNDER_25", "OVER_75"]);
+    expect(giftBand({ price: 1000, priceBand: "OVER_75" })).toBe("OVER_75");
+    expect(giftBand({ price: 1000 })).toBe("UNDER_25");
+  });
+
+  it("sends Amazon shoppers to Amazon for the price and shows the owner's tier", () => {
+    const amazon = "https://www.amazon.com/dp/B0KETTLE";
+    expect(giftPriceText({ url: amazon, price: null })).toBe("See price on Amazon");
+    expect(giftPriceText({ url: amazon, price: null, priceBand: "MID" })).toBe(
+      "See price on Amazon · budget from $25 to $75",
+    );
+    expect(giftPriceText({ url: "https://shop.example/mug", price: 1842 })).toBe("$18.42");
+    expect(giftPriceText({ url: "https://shop.example/mug", price: null })).toBeNull();
+  });
+
+  it("adds the as-of time to an Amazon API price only after an hour", () => {
+    const amazon = "https://www.amazon.com/dp/B0KETTLE";
+    const now = Date.parse("2026-12-17T12:00:00.000Z");
+    const fresh = { url: amazon, price: 2599, priceAsOf: "2026-12-17T11:30:00.000Z" };
+    expect(giftPriceText(fresh, now)).toBe("$25.99");
+    expect(giftPriceText({ ...fresh, priceAsOf: "2026-12-17T10:59:00.000Z" }, now)).toMatch(/^\$25\.99 \(as of .+\)$/);
   });
 
   it("formats the reveal summary without shopper names", () => {
@@ -78,6 +106,7 @@ describe("trial copy and helpers", () => {
           contributors: null,
           price: 4000,
           priceSource: null,
+          priceBand: null,
           notes: null,
           quantity: 2,
           timingPhrase: null,

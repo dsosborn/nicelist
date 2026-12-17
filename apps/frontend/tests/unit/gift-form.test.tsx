@@ -19,7 +19,7 @@ async function openForm(onPreview: (url: string) => Promise<typeof preview>) {
 }
 
 describe("gift form", () => {
-  it("does not fill the price or show an image for an Amazon link, and shows the hint", async () => {
+  it("hides the price field and shows no image for an Amazon link", async () => {
     const onPreview = vi.fn().mockResolvedValue(preview);
     const { user, container } = await openForm(onPreview);
     await user.type(screen.getByLabelText("Product link"), "https://www.amazon.com/dp/B0KETTLE");
@@ -27,27 +27,37 @@ describe("gift form", () => {
     await waitFor(() => expect(onPreview).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "More details" }));
     await waitFor(() => expect((screen.getAllByLabelText("Title")[0] as HTMLInputElement).value).toBe("Electric kettle"));
-    expect((screen.getByLabelText("Price") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByLabelText("Price")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
-    expect(
-      screen.getByText("Amazon prices aren't copied. Add one yourself if you'd like shoppers to see it."),
-    ).toBeTruthy();
   });
 
-  it("sends the price as the owner's when they type it on an Amazon link", async () => {
+  it("sends the budget tier the owner picked and no price for an Amazon link", async () => {
     const { user, onAdd } = await openForm(vi.fn().mockResolvedValue(preview));
     await user.type(screen.getByLabelText("Product link"), "https://www.amazon.com/dp/B0KETTLE");
     await user.tab();
     await user.click(screen.getByRole("button", { name: "More details" }));
-    await user.type(screen.getByLabelText("Price"), "25");
+    await user.selectOptions(screen.getByLabelText("Budget tier"), "MID");
     await user.click(screen.getAllByRole("button", { name: "Add gift" }).at(-1)!);
     await waitFor(() => expect(onAdd).toHaveBeenCalled());
     expect(onAdd.mock.calls[0][0]).toMatchObject({
       url: "https://www.amazon.com/dp/B0KETTLE",
-      price: 2500,
-      priceSource: "OWNER",
+      price: null,
+      priceSource: null,
+      priceBand: "MID",
       imageUrl: null,
     });
+  });
+
+  it("does not send a price typed before the link turned out to be Amazon", async () => {
+    const { user, onAdd } = await openForm(vi.fn().mockResolvedValue(preview));
+    await user.type(screen.getByLabelText("Product link"), "https://shop.example.com/kettle");
+    await user.click(screen.getByRole("button", { name: "More details" }));
+    await user.type(screen.getByLabelText("Price"), "25");
+    await user.clear(screen.getByLabelText("Product link"));
+    await user.type(screen.getByLabelText("Product link"), "https://www.amazon.com/dp/B0KETTLE");
+    await user.click(screen.getAllByRole("button", { name: "Add gift" }).at(-1)!);
+    await waitFor(() => expect(onAdd).toHaveBeenCalled());
+    expect(onAdd.mock.calls[0][0]).toMatchObject({ price: null, priceBand: null });
   });
 
   it("fills the price from another shop and submits it as a page price", async () => {
@@ -62,6 +72,7 @@ describe("gift form", () => {
     expect(onAdd.mock.calls[0][0]).toMatchObject({
       price: 3500,
       priceSource: "PAGE",
+      priceBand: null,
       imageUrl: "https://images.example/kettle.jpg",
     });
   });

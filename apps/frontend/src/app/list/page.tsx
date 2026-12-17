@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { AMAZON_PRICE_HINT, GiftForm } from "@/components/GiftForm";
+import { BandSelect, GiftForm } from "@/components/GiftForm";
 import { ListRail, ListWorkspace } from "@/components/ListRail";
 import {
   MembershipRadio,
@@ -44,6 +44,7 @@ import {
   deleteGift,
   deleteList,
   dismissPoke,
+  bandOf,
   dollars,
   fetchGuestList,
   fetchMyList,
@@ -68,6 +69,7 @@ import {
   setPurchased,
   startContribution,
   startPayoutOnboarding,
+  giftPriceText,
   thinBands,
   watchList,
   timingCopy,
@@ -274,7 +276,7 @@ function OwnView({
   }
 
   const showClaims = !childSafe && (list.managing || !!list.revealedAt);
-  const bands = thinBands(list.gifts.map((gift) => gift.price));
+  const bands = thinBands(list.gifts);
 
   return (
     <ListWorkspace
@@ -464,9 +466,9 @@ function OwnView({
 
 const previewSaves = new Set<string>();
 
-function priceText(gift: { url: string | null; price: number | null }) {
-  const amount = dollars(gift.price ?? 0);
-  return isAmazonUrl(gift.url) ? `${amount} · set by the list owner` : amount;
+function PriceLine({ gift }: { gift: Parameters<typeof giftPriceText>[0] }) {
+  const text = giftPriceText(gift);
+  return text ? <p>{text}</p> : null;
 }
 
 function saveGiftPreview(
@@ -512,6 +514,9 @@ function OwnerGiftCard({
   const [price, setPrice] = useState(
     gift.price != null ? (gift.price / 100).toFixed(2) : "",
   );
+  const [band, setBand] = useState<PriceBand | "">(
+    gift.priceBand && gift.priceBand !== bandOf(gift.price) ? gift.priceBand : "",
+  );
   const [quantity, setQuantity] = useState(gift.quantity);
   const [timing, setTiming] = useState<TimingPhrase>(
     gift.timingPhrase || "ANYTIME",
@@ -532,6 +537,7 @@ function OwnerGiftCard({
     imageUrl: gift.imageUrl,
     price: gift.price,
     priceSource: gift.priceSource,
+    priceBand: gift.priceBand,
     goalCents: gift.goalCents,
     notes: gift.notes,
     quantity: gift.quantity,
@@ -558,7 +564,7 @@ function OwnerGiftCard({
         }
       />
       {gift.notes ? <p>{gift.notes}</p> : null}
-      {gift.price != null ? <p>{priceText(gift)}</p> : null}
+      <PriceLine gift={gift} />
       {gift.goalCents ? <p>Goal {dollars(gift.goalCents)}</p> : null}
       {showClaims && list.revealedAt && gift.contributedCents ? (
         <section>
@@ -690,7 +696,8 @@ function OwnerGiftCard({
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
-            const priceCents = price ? Math.round(Number(price) * 100) : null;
+            const priceCents =
+              price && !isAmazonUrl(url) ? Math.round(Number(price) * 100) : null;
             try {
               await updateGift(list.id, gift.id, {
                 title,
@@ -700,6 +707,7 @@ function OwnerGiftCard({
                 price: priceCents,
                 priceSource:
                   priceCents == null ? null : priceCents === gift.price ? gift.priceSource : "OWNER",
+                priceBand: band || null,
                 timingPhrase: gift.kind === "EXPERIENCE" ? timing : null,
                 membershipPhrase:
                   gift.kind === "MEMBERSHIP" ? membership : null,
@@ -734,15 +742,16 @@ function OwnerGiftCard({
             placeholder="Notes"
             
            />
-          <Input
-            aria-label="Edit price"
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
-            placeholder="Price"
-            
-           />
-          {isAmazonUrl(url) ? <p>{AMAZON_PRICE_HINT}</p> : null}
+          {isAmazonUrl(url) ? null : (
+            <Input
+              aria-label="Edit price"
+              inputMode="decimal"
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+              placeholder="Price"
+            />
+          )}
+          <BandSelect value={band} onChange={setBand} />
           <Row as="label" >
             <span>Quantity</span>
             <Input
@@ -1230,7 +1239,7 @@ function ShareView({
 
   const shopperThinBands =
     signedIn && shop
-      ? thinBands(shop.gifts.map((gift) => gift.price))
+      ? thinBands(shop.gifts)
       : [];
 
   return (
@@ -1256,7 +1265,7 @@ function ShareView({
           <Card as="li" id={`gift-${gift.id}`} key={gift.id} >
             <GiftDetails gift={gift} />
             {gift.notes ? <p>{gift.notes}</p> : null}
-            {gift.price != null ? <p>{priceText(gift)}</p> : null}
+            <PriceLine gift={gift} />
             {gift.goalCents ? (
               <p>
                 Goal {dollars(gift.goalCents)}

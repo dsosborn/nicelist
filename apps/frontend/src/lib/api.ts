@@ -114,6 +114,7 @@ export type GiftInput = {
   imageUrl?: string | null;
   price?: number | null;
   priceSource?: PriceSource | null;
+  priceBand?: PriceBand | null;
   goalCents?: number | null;
   notes?: string;
   quantity?: number;
@@ -139,7 +140,7 @@ const summaryFields = `
 const contributorFields = `id displayName amountCents mine`;
 
 const ownerGiftFields = `
-  id listId kind title url imageUrl price priceSource goalCents notes quantity timingPhrase membershipPhrase image createdAt
+  id listId kind title url imageUrl price priceSource priceBand goalCents notes quantity timingPhrase membershipPhrase image createdAt
   slots { index status shopperName }
   shopperSlots { index status shopperName avatarId shopperNote claimId mine }
   openCount contributedCents netCents
@@ -279,6 +280,7 @@ function giftVars(input: GiftInput) {
     goalCents: input.goalCents ?? null,
     price: input.price ?? null,
     priceSource: input.price != null ? (input.priceSource ?? null) : null,
+    priceBand: input.priceBand ?? null,
     notes: input.notes ?? null,
     quantity: input.quantity ?? null,
     timingPhrase: input.timingPhrase ?? null,
@@ -294,6 +296,7 @@ const giftArgs = `
   $imageUrl: String
   $price: Int
   $priceSource: PriceSource
+  $priceBand: PriceBand
   $goalCents: Int
   $notes: String
   $quantity: Int
@@ -309,6 +312,7 @@ const giftPass = `
   imageUrl: $imageUrl
   price: $price
   priceSource: $priceSource
+  priceBand: $priceBand
   goalCents: $goalCents
   notes: $notes
   quantity: $quantity
@@ -378,8 +382,8 @@ export async function updateGift(
   input: Omit<GiftInput, "kind"> & { kind?: GiftKind },
 ) {
   const data = await gql<{ updateGift: OwnerGift }>(
-    `mutation ($listId: ID!, $id: ID!, $title: String, $url: String, $imageUrl: String, $price: Int, $priceSource: PriceSource, $goalCents: Int, $notes: String, $quantity: Int, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase, $image: String) {
-      updateGift(listId: $listId, id: $id, title: $title, url: $url, imageUrl: $imageUrl, price: $price, priceSource: $priceSource, goalCents: $goalCents, notes: $notes, quantity: $quantity, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase, image: $image) {
+    `mutation ($listId: ID!, $id: ID!, $title: String, $url: String, $imageUrl: String, $price: Int, $priceSource: PriceSource, $priceBand: PriceBand, $goalCents: Int, $notes: String, $quantity: Int, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase, $image: String) {
+      updateGift(listId: $listId, id: $id, title: $title, url: $url, imageUrl: $imageUrl, price: $price, priceSource: $priceSource, priceBand: $priceBand, goalCents: $goalCents, notes: $notes, quantity: $quantity, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase, image: $image) {
         ${ownerGiftFields}
       }
     }`,
@@ -391,6 +395,7 @@ export async function updateGift(
       imageUrl: input.imageUrl ?? null,
       price: input.price ?? null,
       priceSource: input.price != null ? (input.priceSource ?? null) : null,
+      priceBand: input.priceBand,
       goalCents: input.goalCents ?? null,
       notes: input.notes ?? null,
       quantity: input.quantity ?? null,
@@ -410,7 +415,7 @@ export async function deleteGift(listId: string, id: string) {
 }
 
 const shopperGiftFields = `
-  id listId kind title url imageUrl price priceSource goalCents notes quantity timingPhrase membershipPhrase image createdAt
+  id listId kind title url imageUrl price priceSource priceBand goalCents notes quantity timingPhrase membershipPhrase image createdAt
   openCount contributedCents netCents
   contributors { ${contributorFields} }
   slots { index status shopperName avatarId shopperNote claimId mine }
@@ -421,7 +426,7 @@ export async function fetchGuestList(token: string) {
     `query ($token: String!) {
       guestList(token: $token) {
         name recipientName recipientAvatarId commissionDisclosure
-        gifts { id kind title url imageUrl price priceSource goalCents notes quantity timingPhrase membershipPhrase image createdAt openCount reservedCount purchasedCount contributedCents }
+        gifts { id kind title url imageUrl price priceSource priceBand goalCents notes quantity timingPhrase membershipPhrase image createdAt openCount reservedCount purchasedCount contributedCents }
       }
     }`,
     { token },
@@ -846,10 +851,16 @@ export function bandOf(price: number | null | undefined): PriceBand | null {
   return "OVER_75";
 }
 
-export function thinBands(prices: Array<number | null | undefined>) {
+type Priced = { price?: number | null; priceBand?: PriceBand | null };
+
+export function giftBand(gift: Priced) {
+  return gift.priceBand ?? bandOf(gift.price);
+}
+
+export function thinBands(gifts: Priced[]) {
   const counts: Record<PriceBand, number> = { UNDER_25: 0, MID: 0, OVER_75: 0 };
-  for (const price of prices) {
-    const band = bandOf(price);
+  for (const gift of gifts) {
+    const band = giftBand(gift);
     if (band) counts[band] += 1;
   }
   return (Object.keys(counts) as PriceBand[]).filter((band) => counts[band] < 3);
@@ -884,3 +895,20 @@ export const bandCopy: Record<PriceBand, string> = {
   MID: "from $25 to $75",
   OVER_75: "over $75",
 };
+
+const AS_OF_AFTER_MS = 60 * 60 * 1000;
+
+// Amazon gifts never show an exact price, so the shopper is sent to Amazon, with the owner's budget
+// tier if they picked one. An API-sourced price (priceAsOf) must carry its time once it is an hour old.
+export function giftPriceText(
+  gift: Priced & { url: string | null; priceAsOf?: string | null },
+  now = Date.now(),
+) {
+  if (!isAmazonUrl(gift.url)) return gift.price != null ? dollars(gift.price) : null;
+  const stale = gift.priceAsOf && now - Date.parse(gift.priceAsOf) > AS_OF_AFTER_MS;
+  const price =
+    gift.price == null
+      ? "See price on Amazon"
+      : `${dollars(gift.price)}${stale ? ` (as of ${new Date(gift.priceAsOf!).toLocaleString()})` : ""}`;
+  return gift.priceBand ? `${price} · budget ${bandCopy[gift.priceBand]}` : price;
+}
