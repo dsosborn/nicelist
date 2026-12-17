@@ -22,7 +22,7 @@ export async function resolve(specifier, context, next) {
 `),
 );
 globalThis.__s3Sends = [];
-const { handler: preview } = await import("./preview.mjs");
+const { previewEvent } = await import("./preview.mjs");
 
 test("product parser keeps the requested page and reads json-ld without a canonical link", () => {
   const html = `<html><head>
@@ -102,19 +102,21 @@ const oakHtml = `<html><head>
 </head></html>`;
 
 async function withStubbedFetch(responder, run) {
-  const realFetch = globalThis.fetch;
   const calls = [];
-  globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    return responder(String(url));
-  };
+  const preview = (event) =>
+    previewEvent(event, {
+      fetchImpl: async (url) => {
+        calls.push(String(url));
+        return responder(String(url));
+      },
+      lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+    });
   process.env.IMAGE_BUCKET = "bucket";
   process.env.IMAGE_BASE_URL = "https://nicelist.co";
   globalThis.__s3Sends.length = 0;
   try {
-    await run(calls);
+    await run(calls, preview);
   } finally {
-    globalThis.fetch = realFetch;
     delete process.env.IMAGE_BUCKET;
     delete process.env.IMAGE_BASE_URL;
   }
@@ -122,13 +124,13 @@ async function withStubbedFetch(responder, run) {
 
 const htmlResponse = (body) =>
   new Response(body, { status: 200, headers: { "content-type": "text/html" } });
-const imageResponse = () =>
-  new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/jpeg" } });
+const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+const imageResponse = () => new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg" } });
 
 test("the preview Lambda keeps only the title for an Amazon link and never writes to S3", async () => {
   await withStubbedFetch(
     () => htmlResponse(productHtml),
-    async (calls) => {
+    async (calls, preview) => {
       const result = await preview({ action: "preview", url: "https://www.amazon.com/dp/B0KETTLE" });
       assert.equal(result.title, "Kettle");
       assert.equal(result.price, null);
@@ -144,16 +146,19 @@ test("the preview Lambda keeps only the title for an Amazon link and never write
 test("the preview Lambda still copies a non-Amazon image but refuses an Amazon CDN image", async () => {
   await withStubbedFetch(
     (url) => (url.endsWith("/mug") ? htmlResponse(oakHtml) : imageResponse()),
-    async () => {
+    async (_calls, preview) => {
       const result = await preview({ action: "preview", url: "https://shop.example.com/mug" });
       assert.equal(result.price, 1800);
       assert.equal(result.imageUrl.indexOf("https://nicelist.co/gifts/"), 0);
+      assert.equal(result.imageUrl.slice(-4), ".jpg");
       assert.equal(globalThis.__s3Sends.length, 1);
+      assert.equal(globalThis.__s3Sends[0].input.ContentType, "image/jpeg");
+      assert.equal(globalThis.__s3Sends[0].input.Key.slice(-4), ".jpg");
     },
   );
   await withStubbedFetch(
     () => htmlResponse(productHtml),
-    async () => {
+    async (_calls, preview) => {
       const result = await preview({ action: "preview", url: "https://shop.example.com/kettle" });
       assert.equal(result.title, "Kettle");
       assert.equal(result.imageUrl, null);
@@ -165,7 +170,7 @@ test("the preview Lambda still copies a non-Amazon image but refuses an Amazon C
 test("the preview Lambda copy action skips Amazon images and Amazon pages", async () => {
   await withStubbedFetch(
     () => imageResponse(),
-    async (calls) => {
+    async (calls, preview) => {
       assert.deepEqual(
         await preview({ action: "copy", url: "https://m.media-amazon.com/images/I/kettle.jpg" }),
         { imageUrl: null },
@@ -178,6 +183,46 @@ test("the preview Lambda copy action skips Amazon images and Amazon pages", asyn
       assert.equal(globalThis.__s3Sends.length, 0);
       const copied = await preview({ action: "copy", url: "https://cdn.example.com/x.jpg", pageUrl: "https://shop.example.com/x" });
       assert.equal(copied.imageUrl.indexOf("https://nicelist.co/gifts/"), 0);
+      assert.equal(copied.imageUrl.slice(-4), ".jpg");
+      assert.equal(globalThis.__s3Sends[0].input.ContentType, "image/jpeg");
+    },
+  );
+});
+
+test("the preview Lambda does not store an SVG or follow an image redirect to the metadata address", async () => {
+  const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
+  await withStubbedFetch(
+    () => new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml" } }),
+    async (calls, preview) => {
+      assert.deepEqual(
+        await preview({ action: "copy", url: "https://cdn.example.com/x.svg", pageUrl: "https://shop.example.com/x" }),
+        { imageUrl: null },
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(globalThis.__s3Sends.length, 0);
+    },
+  );
+  await withStubbedFetch(
+    () => new Response(svg, { status: 200, headers: { "content-type": "image/jpeg" } }),
+    async (_calls, preview) => {
+      assert.deepEqual(
+        await preview({ action: "copy", url: "https://cdn.example.com/x.jpg", pageUrl: "https://shop.example.com/x" }),
+        { imageUrl: null },
+      );
+      assert.equal(globalThis.__s3Sends.length, 0);
+    },
+  );
+  await withStubbedFetch(
+    () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data/" } }),
+    async (calls, preview) => {
+      assert.deepEqual(
+        await preview({ action: "copy", url: "https://cdn.example.com/x.jpg", pageUrl: "https://shop.example.com/x" }),
+        { imageUrl: null },
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(globalThis.__s3Sends.length, 0);
+      assert.deepEqual(await preview({ url: "http://169.254.169.254/latest/meta-data/" }), emptyPreview());
+      assert.equal(calls.length, 1);
     },
   );
 });

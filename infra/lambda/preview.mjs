@@ -2,70 +2,71 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { isAmazonImageUrl, isAmazonUrl } from "./product/amazon.mjs";
 import { lookupAmazonProduct } from "./product/amazonProvider.mjs";
 import { emptyPreview, parseProductHtml } from "./product-page.mjs";
+import { readLimited, sendPublic } from "./product/net.mjs";
+import { MAX_IMAGE_BYTES, rasterImage } from "./raster.mjs";
 
 const s3 = new S3Client({});
+const MAX_PAGE_BYTES = 500_000;
 
-async function storeImage(imageUrl) {
+function openPublic(raw, deps = {}) {
+  return sendPublic(raw, {
+    schemes: ["http:", "https:"],
+    webPorts: true,
+    headers: { "user-agent": "Nicelist/1.0" },
+    fetchImpl: deps.fetchImpl,
+    lookupImpl: deps.lookupImpl,
+  });
+}
+
+async function storeImage(imageUrl, deps) {
   const bucket = process.env.IMAGE_BUCKET || "";
   const base = process.env.IMAGE_BASE_URL || "";
   if (!bucket || !base || !imageUrl) return null;
-  let response;
-  try {
-    response = await fetch(imageUrl, { redirect: "manual" });
-  } catch {
-    return null;
-  }
-  if (response.status >= 300 && response.status < 400) return null;
-  if (!response.ok) return null;
-  const type = response.headers.get("content-type") || "image/jpeg";
-  if (type.indexOf("image/") !== 0) return null;
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > 4000000) return null;
-  const id = crypto.randomUUID();
-  const key = `gifts/${id}`;
+  const opened = await openPublic(imageUrl, deps);
+  if (!opened) return null;
+  const bytes = await readLimited(opened.response, MAX_IMAGE_BYTES);
+  const image = rasterImage(opened.response.headers.get("content-type"), bytes);
+  if (!image) return null;
+  const key = `gifts/${crypto.randomUUID()}.${image.extension}`;
   await s3.send(
     new PutObjectCommand({
       Bucket: bucket,
       Key: key,
       Body: bytes,
-      ContentType: type,
+      ContentType: image.contentType,
     }),
   );
   return `${base.replace(/\/$/, "")}/${key}`;
 }
 
-export async function handler(event) {
+export async function previewEvent(event, deps = {}) {
   if (event && event.action === "copy") {
     if (isAmazonImageUrl(event.url) || isAmazonUrl(event.pageUrl)) return { imageUrl: null };
     try {
-      const stored = await storeImage(String(event.url || ""));
-      return { imageUrl: stored };
+      return { imageUrl: await storeImage(String(event.url || ""), deps) };
     } catch {
       return { imageUrl: null };
     }
   }
   const url = String((event && event.url) || "");
   if (!url || url.length > 2048) return emptyPreview();
-  let response;
+  let opened;
   try {
-    response = await fetch(url, {
-      redirect: "manual",
-      headers: { "user-agent": "Nicelist/1.0" },
-    });
+    opened = await openPublic(url, deps);
   } catch {
     return emptyPreview();
   }
-  if (response.status >= 300 && response.status < 400) return emptyPreview();
-  if (!response.ok) return emptyPreview();
-  const html = (await response.text()).slice(0, 500000);
-  const parsed = parseProductHtml(html, url);
-  if (isAmazonUrl(url)) {
-    return { ...parsed, ...(await lookupAmazonProduct(url)) };
+  if (!opened) return emptyPreview();
+  const bytes = await readLimited(opened.response, MAX_PAGE_BYTES);
+  const html = bytes ? bytes.subarray(0, MAX_PAGE_BYTES).toString("utf8") : "";
+  const pageUrl = opened.url.href;
+  const parsed = parseProductHtml(html, pageUrl);
+  if (isAmazonUrl(pageUrl)) {
+    return { ...parsed, ...(await lookupAmazonProduct(pageUrl)) };
   }
   if (parsed.imageUrl && !isAmazonImageUrl(parsed.imageUrl)) {
     try {
-      const stored = await storeImage(parsed.imageUrl);
-      parsed.imageUrl = stored;
+      parsed.imageUrl = await storeImage(parsed.imageUrl, deps);
     } catch {
       parsed.imageUrl = null;
     }
@@ -73,4 +74,8 @@ export async function handler(event) {
     parsed.imageUrl = null;
   }
   return parsed;
+}
+
+export async function handler(event) {
+  return previewEvent(event);
 }

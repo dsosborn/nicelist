@@ -1,0 +1,206 @@
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
+
+const BLOCKED = new BlockList();
+[
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.168.0.0", 16],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
+].forEach(([address, prefix]) => BLOCKED.addSubnet(address, prefix, "ipv4"));
+BLOCKED.addSubnet("::", 96, "ipv6");
+BLOCKED.addSubnet("fc00::", 7, "ipv6");
+BLOCKED.addSubnet("fe80::", 10, "ipv6");
+BLOCKED.addSubnet("ff00::", 8, "ipv6");
+
+const NAMED_HOSTS = new Set(["localhost", "metadata", "metadata.google.internal"]);
+const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_REDIRECTS = 3;
+
+function blockedHost(hostname) {
+  const host = String(hostname || "")
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.+$/, "")
+    .toLowerCase();
+  if (!host) return true;
+  return NAMED_HOSTS.has(host) || host.endsWith(".localhost") || host.endsWith(".local");
+}
+
+function ipv6Words(address) {
+  const bare = address.split("%")[0];
+  const halves = bare.split("::");
+  if (halves.length > 2) return null;
+  const parseSide = (side) => {
+    if (!side) return [];
+    const words = [];
+    for (const part of side.split(":")) {
+      if (part.includes(".")) {
+        const nums = part.split(".").map((value) => Number(value));
+        if (nums.length !== 4 || nums.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) {
+          return null;
+        }
+        words.push((nums[0] << 8) | nums[1], (nums[2] << 8) | nums[3]);
+      } else if (/^[0-9a-f]{1,4}$/.test(part)) {
+        words.push(parseInt(part, 16));
+      } else {
+        return null;
+      }
+    }
+    return words;
+  };
+  const left = parseSide(halves[0]);
+  if (!left) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const right = parseSide(halves[1]);
+  if (!right || left.length + right.length > 8) return null;
+  return [...left, ...Array(8 - left.length - right.length).fill(0), ...right];
+}
+
+function zeros(words, count) {
+  return words.slice(0, count).every((word) => word === 0);
+}
+
+export function blockedAddress(address) {
+  const ip = String(address || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .split("%")[0];
+  const family = isIP(ip);
+  if (family === 4) return BLOCKED.check(ip, "ipv4");
+  if (family !== 6) return true;
+  const words = ipv6Words(ip);
+  if (!words) return true;
+  // BlockList treats ::ffff:0:0/96 as every IPv4 address, so mapped addresses are rejected here.
+  if (zeros(words, 5) && words[5] === 0xffff) return true;
+  if (zeros(words, 6)) return true;
+  return BLOCKED.check(ip, "ipv6");
+}
+
+export function parsePublicUrl(raw, schemes, { webPorts = false } = {}) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (!schemes.includes(url.protocol)) return null;
+  if (url.username || url.password) return null;
+  if (webPorts && url.port) return null;
+  if (blockedHost(url.hostname)) return null;
+  const bare = url.hostname.replace(/^\[|\]$/g, "").split("%")[0];
+  if (isIP(bare) && blockedAddress(bare)) return null;
+  return url;
+}
+
+async function resolvePublic(hostname, lookupImpl) {
+  const bare = String(hostname || "")
+    .replace(/^\[|\]$/g, "")
+    .split("%")[0]
+    .replace(/\.+$/, "")
+    .toLowerCase();
+  if (!bare) return null;
+  if (isIP(bare)) return blockedAddress(bare) ? null : [{ address: bare, family: isIP(bare) }];
+  let records;
+  try {
+    records = await lookupImpl(bare, { all: true, verbatim: true });
+  } catch {
+    return null;
+  }
+  const list = Array.isArray(records) ? records : records ? [records] : [];
+  const addresses = list
+    .map((record) => (typeof record === "string" ? { address: record, family: isIP(record) } : record))
+    .filter((record) => record && record.address);
+  if (!addresses.length || addresses.some((record) => blockedAddress(record.address))) return null;
+  return addresses;
+}
+
+function cancelBody(response) {
+  if (response.body && typeof response.body.cancel === "function") {
+    response.body.cancel().catch(() => {});
+  }
+}
+
+export async function sendPublic(raw, options = {}) {
+  const {
+    schemes = ["https:"],
+    webPorts = false,
+    headers = {},
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    maxRedirects = DEFAULT_REDIRECTS,
+    fetchImpl = globalThis.fetch,
+    lookupImpl = lookup,
+    onUrl,
+  } = options;
+  let current = parsePublicUrl(raw, schemes, { webPorts });
+  if (!current) return null;
+  try {
+    for (let hop = 0; hop <= maxRedirects; hop += 1) {
+      if (onUrl) onUrl(current);
+      if (!(await resolvePublic(current.hostname, lookupImpl))) return null;
+      const response = await fetchImpl(current, {
+        redirect: "manual",
+        headers,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (response.status >= 300 && response.status < 400) {
+        cancelBody(response);
+        if (hop === maxRedirects) return null;
+        current = parsePublicUrl(new URL(response.headers.get("location") || "", current).href, schemes, { webPorts });
+        if (!current) return null;
+        continue;
+      }
+      if (!response.ok) {
+        cancelBody(response);
+        return null;
+      }
+      return { url: current, response };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function readLimited(response, maxBytes) {
+  if (!response) return null;
+  const reader = response.body && typeof response.body.getReader === "function" ? response.body.getReader() : null;
+  if (!reader) {
+    try {
+      const encoded =
+        typeof response.arrayBuffer === "function"
+          ? Buffer.from(await response.arrayBuffer())
+          : Buffer.from(typeof response.text === "function" ? await response.text() : "");
+      return encoded.subarray(0, maxBytes + 1);
+    } catch {
+      return null;
+    }
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total <= maxBytes) {
+      const step = await reader.read();
+      if (step.done) break;
+      const chunk = Buffer.from(step.value);
+      const room = maxBytes + 1 - total;
+      if (chunk.length > room) {
+        chunks.push(chunk.subarray(0, room));
+        total += room;
+        break;
+      }
+      chunks.push(chunk);
+      total += chunk.length;
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+  await reader.cancel().catch(() => {});
+  return Buffer.concat(chunks);
+}
