@@ -6,6 +6,7 @@ const LIMITS = {
   imageUrl: 2048,
   notes: 1000,
   shopperNote: 200,
+  fromLabel: 80,
   standingNote: 500,
   name: 80,
   displayName: 80,
@@ -123,6 +124,31 @@ function openListError(list, userId, friendIds) {
   if (list.recipientId === userId) return "You can't claim a gift on your own list.";
   if (list.revealedAt) return "This list is revealed.";
   return null;
+}
+
+function creditLockError(list, userId, friendIds) {
+  if (!list || !canView(list, userId, friendIds)) return "This list wasn't found.";
+  if (list.recipientId === userId) return "You can't change this on your own list.";
+  const locked = seasonLockError(list);
+  if (locked) return locked;
+  if (list.thanksOpenedAt) return "The thank-you list is already open.";
+  return null;
+}
+
+function creditCancelError(reasons, message) {
+  let types = (reasons || []).map((row) => (row && row.type ? row.type : "None"));
+  const text = "" + (message || "");
+  const open = text.lastIndexOf("[");
+  const close = text.lastIndexOf("]");
+  if (!types.length && open !== -1 && close > open) {
+    types = text
+      .substring(open + 1, close)
+      .split(",")
+      .map((part) => part.trim());
+  }
+  if (types[0] === "ConditionalCheckFailed") return "The thank-you list is already open.";
+  if (types[1] === "ConditionalCheckFailed") return "That gift isn't yours to change.";
+  return "Couldn't save that. Try again.";
 }
 
 function validateDisplayName(name) {
@@ -320,6 +346,12 @@ function cleanVariants(input) {
     if (!color && !size) return acc;
     return acc.concat([{ color: color, size: size }]);
   }, []);
+}
+
+function validateFromLabel(label) {
+  const value = clean(label);
+  if (value.length > LIMITS.fromLabel) return { error: "That name is too long." };
+  return { error: null, value: value };
 }
 
 function validateShopperNote(note) {
@@ -546,6 +578,8 @@ function shopperGiftView(gift, claims, shopperId, tag, onlyMine, profiles, contr
         shopperNote: row.status === "OPEN" ? null : row.shopperNote || null,
         claimId: row.claimId || null,
         mine: mine,
+        credit: mine ? row.credit !== false : null,
+        fromLabel: mine ? row.fromLabel || null : null,
       };
       return {
         openCount: acc.openCount + (row.status === "OPEN" ? 1 : 0),
@@ -641,6 +675,7 @@ function listSummary(list, profiles) {
     isChild: !!list.isChild,
     year: listYear(list),
     readOnly: !!list.readOnly,
+    thanksOpenedAt: list.thanksOpenedAt || null,
   };
 }
 
@@ -736,12 +771,173 @@ function shapeShopperList(list, gifts, claims, userId, friendIds, tag, pokes, pr
     recipientAvatarId: list.isChild ? null : avatarFromProfiles(profiles, list.recipientId),
     visibility: list.visibility,
     revealed: !!list.revealedAt,
+    creditLocked: !!list.thanksOpenedAt,
     gifts: sortOpenFirst(out),
     openCount: openCount,
     commissionDisclosure: true,
     myPokes: myPokes,
     canPoke: managerIdsOf(list).some((id) => contains(friendIds, id)) && !canManage(list, userId),
   };
+}
+
+function thanksEligible(list, giverId, friendIds) {
+  if (!giverId) return false;
+  return contains(friendIds, giverId) || canManage(list, giverId);
+}
+
+function thanksGiverIds(list, claims, contributions, friendIds) {
+  const bought = (claims || [])
+    .filter((row) => row.status === "PURCHASED" && row.credit !== false)
+    .map((row) => row.shopperId);
+  const paid = (contributions || [])
+    .filter((row) => row.status === "PAID")
+    .map((row) => row.shopperId);
+  return bought.concat(paid).reduce((acc, id) => {
+    if (!thanksEligible(list, id, friendIds) || contains(acc, id)) return acc;
+    return acc.concat([id]);
+  }, []);
+}
+
+function thanksContributionEvents(gift, contributions) {
+  return paidContributions(gift, contributions).reduce((acc, row) => {
+    if (!row.shopperId) return acc;
+    const amount = typeof row.amountCents === "number" ? row.amountCents : 0;
+    if (!acc.some((item) => item.giverId === row.shopperId)) {
+      return acc.concat([
+        { gift: gift, giverId: row.shopperId, slot: null, label: "", amountCents: amount },
+      ]);
+    }
+    return acc.map((item) =>
+      item.giverId === row.shopperId
+        ? { gift: gift, giverId: item.giverId, slot: null, label: "", amountCents: item.amountCents + amount }
+        : item,
+    );
+  }, []);
+}
+
+function thanksEvents(gifts, claims, contributions) {
+  return (gifts || []).reduce((acc, gift) => {
+    const bought = claimsForGift(claims, gift.id)
+      .filter((row) => row.status === "PURCHASED" && row.credit !== false && row.shopperId)
+      .map((row) => ({
+        gift: gift,
+        giverId: row.shopperId,
+        slot: row.slot,
+        label: clean(row.fromLabel),
+        amountCents: null,
+      }));
+    return acc.concat(bought).concat(thanksContributionEvents(gift, contributions));
+  }, []);
+}
+
+function thanksRows(events) {
+  return events.reduce((acc, item) => {
+    const bought = item.slot ? 1 : 0;
+    const found = acc.find((row) => row.giftId === item.gift.id);
+    if (!found) {
+      return acc.concat([
+        {
+          id: slotKey(item.gift.id, item.slot || 0),
+          giftId: item.gift.id,
+          title: item.gift.title || "A gift",
+          count: 1,
+          amountCents: item.amountCents,
+        },
+      ]);
+    }
+    return acc.map((row) => {
+      if (row.giftId !== item.gift.id) return row;
+      const amount =
+        item.amountCents === null
+          ? row.amountCents
+          : (row.amountCents === null ? 0 : row.amountCents) + item.amountCents;
+      return {
+        id: row.id,
+        giftId: row.giftId,
+        title: row.title,
+        count: row.count + bought,
+        amountCents: amount,
+      };
+    });
+  }, []);
+}
+
+function thanksGiverGroups(list, events, profiles, friendIds) {
+  const giverIds = events.reduce(
+    (acc, item) => (contains(acc, item.giverId) ? acc : acc.concat([item.giverId])),
+    [],
+  );
+  const thanked = list.thankedGroups || [];
+  return giverIds.map((giverId, index) => {
+    const mine = events.filter((item) => item.giverId === giverId);
+    const id = "giver-" + (index + 1);
+    const visible = thanksEligible(list, giverId, friendIds) && !!profileRecord(profiles, giverId);
+    const named = mine.find((item) => item.label);
+    return {
+      id: id,
+      kind: visible ? "GIVER" : "FRIEND",
+      label: visible ? (named ? named.label : nameFromProfiles(profiles, giverId, "A friend")) : "A friend",
+      avatarId: visible ? avatarFromProfiles(profiles, giverId) : null,
+      thanked: contains(thanked, id),
+      rows: thanksRows(mine),
+    };
+  });
+}
+
+function thanksSlotRows(gifts, claims, wanted) {
+  return (gifts || []).reduce((acc, gift) => {
+    const rows = claimsForGift(claims, gift.id)
+      .filter(wanted)
+      .map((row) => ({
+        id: slotKey(gift.id, row.slot),
+        giftId: gift.id,
+        title: gift.title || "A gift",
+        count: 1,
+        amountCents: null,
+      }));
+    return acc.concat(rows);
+  }, []);
+}
+
+function shapeThankYouList(list, gifts, claims, contributions, profiles, friendIds, userId) {
+  if (!list || !list.thanksOpenedAt || !canManage(list, userId)) return null;
+  const events = thanksEvents(gifts, claims, contributions);
+  const surprise = thanksSlotRows(
+    gifts,
+    claims,
+    (row) => row.status === "PURCHASED" && row.credit === false,
+  );
+  const unconfirmed = thanksSlotRows(gifts, claims, (row) => row.status === "RESERVED");
+  const groups = thanksGiverGroups(list, events, profiles, friendIds)
+    .concat(
+      surprise.length
+        ? [
+            {
+              id: "surprise",
+              kind: "SURPRISE",
+              label: "From someone who wanted to stay a surprise",
+              avatarId: null,
+              thanked: null,
+              rows: surprise,
+            },
+          ]
+        : [],
+    )
+    .concat(
+      unconfirmed.length
+        ? [
+            {
+              id: "unconfirmed",
+              kind: "UNCONFIRMED",
+              label: "Reserved, never marked bought",
+              avatarId: null,
+              thanked: null,
+              rows: unconfirmed,
+            },
+          ]
+        : [],
+    );
+  return { listId: list.id, openedAt: list.thanksOpenedAt, groups: groups };
 }
 
 function pickReserve(claims, shopperId) {
@@ -1120,6 +1316,9 @@ export {
   canView,
   canShop,
   openListError,
+  creditLockError,
+  creditCancelError,
+  validateFromLabel,
   AVATARS,
   validateAvatarId,
   validateDisplayName,
@@ -1154,6 +1353,8 @@ export {
   shapeShoppingPerson,
   shapeGuestList,
   shapeShopperList,
+  thanksGiverIds,
+  shapeThankYouList,
   pickReserve,
   claimSlots,
   claimQuantityChange,

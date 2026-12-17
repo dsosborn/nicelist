@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -10,12 +11,15 @@ import {
   canPoke,
   claimMailUserIds,
   claimQuantityChange,
+  creditCancelError,
+  creditLockError,
   deleteWindows,
   displayPrice,
   giftBand,
   guestGiftView,
   ideaContext,
   isThin,
+  listSummary,
   openListError,
   ownerGiftView,
   ownerSeesClaims,
@@ -31,8 +35,11 @@ import {
   shapeReceived,
   shapeShopperList,
   shapeShopping,
+  shapeThankYouList,
   shopperGiftView,
+  thanksGiverIds,
   validateAvatarId,
+  validateFromLabel,
   validateGiftInput,
   visiblePokes,
 } from "./rules.mjs";
@@ -410,6 +417,304 @@ test("shopper and guest payloads carry illustrations without showing a shopper t
   const friends = shapeFriends([{ sk: "FRIEND#sam", otherId: "sam", name: "Old Sam" }], profiles);
   assert.equal(friends.friends[0].displayName, "Sam Renamed");
   assert.equal(friends.friends[0].avatarId, "stocking");
+});
+
+const revealedList = { ...adultList, revealedAt: "2026-12-26T00:00:00.000Z" };
+const openedList = { ...revealedList, thanksOpenedAt: "2026-12-26T01:00:00.000Z" };
+const mug = { id: "mug", kind: "CUSTOM", title: "Mug", quantity: 2 };
+const book = { id: "book", kind: "CUSTOM", title: "Book", quantity: 1 };
+const scarf = { id: "scarf", kind: "CUSTOM", title: "Scarf", quantity: 1 };
+const thanksGifts = [mug, book, scarf];
+const thanksProfiles = {
+  sam: { displayName: "Sam", avatarId: "tree" },
+  jo: { displayName: "Jo", avatarId: "star" },
+  pat: { displayName: "Pat", avatarId: "holly" },
+};
+
+function bought(giftId, slot, shopperId, extra) {
+  return {
+    giftId: giftId,
+    slot: slot,
+    status: "PURCHASED",
+    shopperId: shopperId,
+    shopperName: shopperId.toUpperCase(),
+    claimId: "claim-" + giftId + "-" + slot,
+    ...extra,
+  };
+}
+
+const thanksClaims = [
+  bought("mug", 1, "sam", { fromLabel: "the Smith family" }),
+  bought("mug", 2, "jo", { credit: false }),
+  { giftId: "scarf", slot: 1, status: "RESERVED", shopperId: "lee", shopperName: "Lee", claimId: "claim-scarf-1" },
+  bought("book", 1, "pat"),
+];
+
+function thanks(over) {
+  const args = {
+    list: openedList,
+    gifts: thanksGifts,
+    claims: thanksClaims,
+    contributions: [],
+    profiles: thanksProfiles,
+    friendIds: ["sam", "jo", "pat", "lee"],
+    userId: "ada",
+    ...over,
+  };
+  return shapeThankYouList(
+    args.list,
+    args.gifts,
+    args.claims,
+    args.contributions,
+    args.profiles,
+    args.friendIds,
+    args.userId,
+  );
+}
+
+test("thank-you list groups gifts by giver and honors the from label", () => {
+  const result = thanks({});
+  assert.equal(result.listId, "list-1");
+  assert.equal(result.openedAt, openedList.thanksOpenedAt);
+  const [sam, pat, surprise, unconfirmed] = result.groups;
+  assert.equal(result.groups.length, 4);
+  assert.deepEqual(
+    [sam.kind, sam.label, sam.avatarId, sam.thanked],
+    ["GIVER", "the Smith family", "tree", false],
+  );
+  assert.deepEqual(sam.rows, [{ id: "mug#0001", giftId: "mug", title: "Mug", count: 1, amountCents: null }]);
+  assert.deepEqual([pat.kind, pat.label], ["GIVER", "Pat"]);
+  assert.deepEqual(surprise.rows.map((row) => row.id), ["mug#0002"]);
+  assert.deepEqual(unconfirmed.rows.map((row) => row.id), ["scarf#0001"]);
+});
+
+test("a buyer of several slots gets one row with a count and different buyers get separate groups", () => {
+  const claimsTwo = [bought("mug", 1, "sam"), bought("mug", 2, "sam"), bought("book", 1, "sam")];
+  const same = thanks({ claims: claimsTwo });
+  assert.equal(same.groups.length, 1);
+  assert.deepEqual(
+    same.groups[0].rows.map((row) => [row.giftId, row.count]),
+    [["mug", 2], ["book", 1]],
+  );
+  const split = thanks({ claims: [bought("mug", 1, "sam"), bought("mug", 2, "jo")] });
+  assert.deepEqual(split.groups.map((group) => group.label), ["Sam", "Jo"]);
+  assert.deepEqual(split.groups.map((group) => group.rows.length), [1, 1]);
+});
+
+test("opted-out and reserved claims stay anonymous and are never merged", () => {
+  const claimsOut = [
+    bought("mug", 1, "sam", { credit: false, fromLabel: "the Smith family" }),
+    bought("mug", 2, "sam", { credit: false }),
+    bought("book", 1, "jo", { credit: false }),
+    { giftId: "scarf", slot: 1, status: "RESERVED", shopperId: "lee", shopperName: "Lee", fromLabel: "Lee's crew", claimId: "c-lee" },
+  ];
+  const result = thanks({ claims: claimsOut });
+  const [surprise, unconfirmed] = result.groups;
+  assert.equal(result.groups.length, 2);
+  assert.deepEqual(
+    [surprise.id, surprise.kind, surprise.label, surprise.avatarId, surprise.thanked],
+    ["surprise", "SURPRISE", "From someone who wanted to stay a surprise", null, null],
+  );
+  assert.deepEqual(surprise.rows.map((row) => [row.id, row.count]), [["mug#0001", 1], ["mug#0002", 1], ["book#0001", 1]]);
+  assert.deepEqual(
+    [unconfirmed.id, unconfirmed.kind, unconfirmed.label, unconfirmed.thanked],
+    ["unconfirmed", "UNCONFIRMED", "Reserved, never marked bought", null],
+  );
+  const json = JSON.stringify(result);
+  for (const secret of ["sam", "Sam", "SAM", "jo", "Jo", "lee", "Lee", "Smith", "claim", "c-lee", "tree", "star"]) {
+    assert.equal(json.includes(secret), false, secret);
+  }
+});
+
+test("deleted accounts and people who are no longer friends show as a friend and ignore the label", () => {
+  const noProfile = thanks({ profiles: { jo: thanksProfiles.jo, pat: thanksProfiles.pat } });
+  assert.deepEqual([noProfile.groups[0].kind, noProfile.groups[0].label, noProfile.groups[0].avatarId], ["FRIEND", "A friend", null]);
+  assert.equal(JSON.stringify(noProfile).includes("Smith"), false);
+  const unfriended = thanks({ friendIds: ["jo", "lee"], profiles: { ...thanksProfiles } });
+  assert.deepEqual(unfriended.groups.map((group) => [group.kind, group.label]).slice(0, 2), [
+    ["FRIEND", "A friend"],
+    ["FRIEND", "A friend"],
+  ]);
+  const json = JSON.stringify(unfriended);
+  assert.equal(json.includes("Sam"), false);
+  assert.equal(json.includes("Pat"), false);
+  assert.equal(json.includes("Smith"), false);
+  assert.equal(json.includes("sam"), false);
+  assert.deepEqual(unfriended.groups.map((group) => group.id).slice(0, 2), ["giver-1", "giver-2"]);
+});
+
+test("list managers are named even when they are not the viewer's friends", () => {
+  const child = {
+    ...openedList,
+    id: "kid-list",
+    recipientId: "kid",
+    isChild: true,
+    ownerId: "ada",
+    managerIds: ["ada", "beau"],
+  };
+  const result = thanks({
+    list: child,
+    claims: [bought("mug", 1, "beau")],
+    profiles: { beau: { displayName: "Beau", avatarId: "gift" } },
+    friendIds: [],
+  });
+  assert.deepEqual([result.groups[0].kind, result.groups[0].label], ["GIVER", "Beau"]);
+});
+
+test("the thanked flag comes from the list and surprise or unconfirmed groups have none", () => {
+  const marked = thanks({ list: { ...openedList, thankedGroups: ["giver-2", "surprise"] } });
+  assert.deepEqual(marked.groups.map((group) => group.thanked), [false, true, null, null]);
+  const none = thanks({ list: { ...openedList, thankedGroups: undefined } });
+  assert.equal(none.groups[0].thanked, false);
+});
+
+test("thank-you list is closed until opened and only for list managers", () => {
+  assert.equal(thanks({ list: revealedList }), null);
+  assert.equal(thanks({ userId: "sam" }), null);
+  assert.equal(thanks({ list: null }), null);
+});
+
+test("contributions are summed per contributor per gift using the same name rules", () => {
+  const contributions = [
+    { id: "p1", giftId: "book", status: "PAID", amountCents: 1000, shopperId: "jo", shopperName: "Jo" },
+    { id: "p2", giftId: "book", status: "PAID", amountCents: 500, shopperId: "jo", shopperName: "Jo" },
+    { id: "p3", giftId: "book", status: "REFUNDED", amountCents: 900, shopperId: "jo", shopperName: "Jo" },
+    { id: "p4", giftId: "scarf", status: "PAID", amountCents: 700, shopperId: "stranger", shopperName: "Stranger" },
+  ];
+  const result = thanks({ claims: [bought("mug", 1, "sam")], contributions: contributions });
+  const [sam, jo, stranger] = result.groups;
+  assert.equal(sam.label, "Sam");
+  assert.deepEqual(jo.rows, [{ id: "book#0000", giftId: "book", title: "Book", count: 1, amountCents: 1500 }]);
+  assert.equal(jo.label, "Jo");
+  assert.deepEqual([stranger.kind, stranger.label, stranger.rows[0].amountCents], ["FRIEND", "A friend", 700]);
+  assert.equal(JSON.stringify(result).includes("Stranger"), false);
+  const merged = thanks({
+    claims: [bought("book", 1, "jo")],
+    contributions: contributions.slice(0, 1),
+  });
+  assert.deepEqual(merged.groups[0].rows, [{ id: "book#0001", giftId: "book", title: "Book", count: 1, amountCents: 1000 }]);
+});
+
+test("only people who may be named have their profiles fetched, givers first", () => {
+  const ids = thanksGiverIds(
+    openedList,
+    thanksClaims,
+    [{ status: "PAID", shopperId: "stranger" }, { status: "PAID", shopperId: "pat" }],
+    ["sam", "pat"],
+  );
+  assert.deepEqual(ids, ["sam", "pat"]);
+});
+
+test("a from label is trimmed and limited to 80 characters", () => {
+  assert.deepEqual(validateFromLabel("  the Smith family "), { error: null, value: "the Smith family" });
+  assert.equal(validateFromLabel(undefined).value, "");
+  assert.equal(validateFromLabel("x".repeat(81)).error, "That name is too long.");
+  assert.equal(validateFromLabel("x".repeat(80)).error, null);
+});
+
+test("credit changes stay open after reveal and lock once the owner opens the thank-you list", () => {
+  assert.equal(creditLockError(adultList, "sam", ["ada"]), null);
+  assert.equal(creditLockError(revealedList, "sam", ["ada"]), null);
+  assert.equal(creditLockError(openedList, "sam", ["ada"]), "The thank-you list is already open.");
+  assert.equal(creditLockError(revealedList, "ada", []), "You can't change this on your own list.");
+  assert.equal(creditLockError({ ...revealedList, readOnly: true }, "sam", []), "This season is read-only.");
+  assert.equal(creditLockError({ ...revealedList, visibility: "PRIVATE" }, "sam", ["ada"]), "This list wasn't found.");
+  assert.equal(creditLockError(null, "sam", []), "This list wasn't found.");
+  const child = { ...revealedList, recipientId: "kid", managerIds: ["ada", "beau"] };
+  assert.equal(creditLockError(child, "beau", []), null);
+});
+
+test("a cancelled credit transaction maps to a clear message", () => {
+  assert.equal(
+    creditCancelError([{ type: "ConditionalCheckFailed" }, { type: "None" }], ""),
+    "The thank-you list is already open.",
+  );
+  assert.equal(
+    creditCancelError([{ type: "None" }, { type: "ConditionalCheckFailed" }], ""),
+    "That gift isn't yours to change.",
+  );
+  assert.equal(
+    creditCancelError([], "Transaction cancelled, please refer cancellation reasons for specific reasons [None, ConditionalCheckFailed]"),
+    "That gift isn't yours to change.",
+  );
+  assert.equal(creditCancelError([], "boom"), "Couldn't save that. Try again.");
+});
+
+test("shopper slots show credit and from label only on the caller's own claims", () => {
+  const rows = [
+    bought("mug", 1, "sam", { fromLabel: "the Smith family" }),
+    bought("mug", 2, "jo", { credit: false, fromLabel: "Jo's crew" }),
+  ];
+  const sam = shopperGiftView(mug, rows, "sam", "", false);
+  assert.deepEqual([sam.slots[0].credit, sam.slots[0].fromLabel], [true, "the Smith family"]);
+  assert.deepEqual([sam.slots[1].credit, sam.slots[1].fromLabel], [null, null]);
+  const lee = shopperGiftView(mug, rows, "lee", "", false);
+  assert.equal(JSON.stringify(lee.slots).includes("Smith"), false);
+  assert.equal(JSON.stringify(lee.slots).includes("crew"), false);
+  assert.deepEqual(lee.slots.map((slot) => slot.credit), [null, null]);
+  const jo = shopperGiftView(mug, rows, "jo", "", false);
+  assert.equal(jo.slots[1].credit, false);
+  const open = shopperGiftView(mug, [{ giftId: "mug", slot: 1, status: "OPEN", claimId: "c" }], "jo", "", false);
+  assert.equal(open.slots[0].credit, null);
+});
+
+test("list summaries expose when the thank-you list was opened and shopper lists say whether credit is locked", () => {
+  assert.equal(listSummary(revealedList).thanksOpenedAt, null);
+  assert.equal(listSummary(openedList).thanksOpenedAt, openedList.thanksOpenedAt);
+  const open = shapeShopperList(revealedList, [mug], [], "sam", ["ada"], "");
+  assert.equal(open.creditLocked, false);
+  const locked = shapeShopperList(openedList, [mug], [], "sam", ["ada"], "");
+  assert.equal(locked.creditLocked, true);
+  const mine = shapeMyList(openedList, [mug], [], "ada");
+  assert.equal(mine.thanksOpenedAt, openedList.thanksOpenedAt);
+});
+
+test("owner payload never carries credit, labels, or buyer identities after reveal", () => {
+  const rows = [bought("mug", 1, "sam", { fromLabel: "the Smith family" }), bought("mug", 2, "jo", { credit: false })];
+  const view = shapeMyList(revealedList, [mug], rows, "ada");
+  const json = JSON.stringify(view);
+  for (const secret of ["Sam", "SAM", "Smith", "credit", "fromLabel", "shopperId"]) {
+    assert.equal(json.includes(secret), false, secret);
+  }
+});
+
+test("thank-you resolver pipelines are wired so the claim lock and shaping stay in order", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "../resolver-src/manifest.json"), "utf8"));
+  const open = manifest.pipelines["Mutation.openThankYouList"];
+  assert.ok(open.indexOf("thanksOpen") !== -1);
+  assert.ok(open.indexOf("thanksOpen") < open.indexOf("queryClaims"));
+  assert.equal(open.at(-1), "shapeThanks");
+  assert.equal(manifest.pipelines["Query.thankYouList"].at(-1), "shapeThanks");
+  assert.deepEqual(manifest.pipelines["Mutation.setThanked"], ["getListManage", "thanksMark"]);
+  assert.equal(manifest.pipelines["Mutation.setGiftCredit"].at(-1), "creditWrite");
+  assert.deepEqual(manifest.pipelines["Query.myList"], [
+    "getListManage",
+    "queryGifts",
+    "queryClaims",
+    "queryContributions",
+    "queryPokes",
+    "batchProfiles",
+  ]);
+  for (const name of ["thanksOpen", "thanksMark", "shapeThanks", "creditWrite"]) {
+    assert.ok(manifest.datasources[name], name);
+  }
+});
+
+test("every bundled resolver stays under the AppSync size limit and the pipeline stays thin", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  execFileSync(process.execPath, [path.join(here, "../scripts/bundle-resolvers.mjs")], { stdio: "pipe" });
+  const built = path.join(here, "../resolvers/built");
+  const files = fs.readdirSync(built).filter((file) => file.endsWith(".js"));
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const size = fs.readFileSync(path.join(built, file), "utf8").length;
+    assert.ok(size <= 32768, file + " is " + size + " characters");
+  }
+  const pipeline = fs.readFileSync(path.join(built, "pipeline.js"), "utf8");
+  assert.equal(pipeline.includes("shapeThankYouList"), false);
+  const shapeThanks = fs.readFileSync(path.join(built, "shapeThanks.js"), "utf8");
+  assert.equal(shapeThanks.includes("function shapeThankYouList"), true);
 });
 
 const amazonLegacy = {

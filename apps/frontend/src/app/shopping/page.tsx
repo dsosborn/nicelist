@@ -6,6 +6,7 @@ import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { creditChanged, myClaimSlot } from "@/lib/credit";
 import { variantLine, viewOnLabel } from "@/lib/productPage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
@@ -42,6 +43,7 @@ import {
   reserveGift,
   setAgainNextYear,
   setPlannedPurchased,
+  setGiftCredit,
   setPurchased,
   setStandingNote,
   startNextSeason,
@@ -548,14 +550,22 @@ function PersonGifts({
           gift={pending}
           note={note}
           setNote={setNote}
-          onAnswer={async (bought) => {
-            const slot =
-              pending.slots.find(
-                (item) => item.mine && item.status === "RESERVED",
-              ) || pending.slots.find((item) => item.mine);
+          onAnswer={async (bought, choice) => {
+            const slot = myClaimSlot(pending);
             if (!slot) return;
             await setPurchased(listId, pending.id, slot.index, bought, note, personId);
+            if (creditChanged(slot, choice)) {
+              await setGiftCredit(listId, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setNote("");
+            setPending(null);
+            await onChange();
+          }}
+          onNotYet={async (choice) => {
+            const slot = myClaimSlot(pending);
+            if (slot && creditChanged(slot, choice)) {
+              await setGiftCredit(listId, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setPending(null);
             await onChange();
           }}

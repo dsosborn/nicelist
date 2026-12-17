@@ -64,8 +64,11 @@ The list owner trying to learn who bought what. Use qa-parent for this pass afte
 3. Open the share link `/list?t=<token>` while signed in. It stays the owner view, still without shopper names.
 4. Open that same link signed out. Reserved and purchased counts can show. Names must not.
 5. On the child's list, the parent should see who claimed the child's gifts.
-6. Choose **Reveal** on the parent's own list and confirm. The first screen is a count, then what was bought.
-7. Open `/shopping` and confirm the relative's private planned gift is not there.
+6. Choose **Reveal** on the parent's own list and confirm. The first screen is a count, then what was bought, with no names.
+7. Before opening anything, have qa-relative change their **Name on their thank-you list** switch on the revealed list. It should save.
+8. Choose **See who gave what**. Choose **Not now** once and confirm no names appear. Choose it again and **Show names**. Givers appear by their name or **From** line, opted-out gifts sit under "From someone who wanted to stay a surprise", and a gift that was only reserved sits under "Reserved, never marked bought". Tick **Thanked**, reload, and open the list again to confirm the tick stayed.
+9. As qa-relative, reopen the share link. The switch is disabled and says "They've opened their thank-you list."
+10. Open `/shopping` and confirm the relative's private planned gift is not there.
 
 ## Filing a bug
 

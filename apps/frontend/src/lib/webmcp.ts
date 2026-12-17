@@ -139,7 +139,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_read_list",
         description:
-          "Read a list this adult manages. Their own list omits reservations and purchases until reveal. After reveal, purchased quantities are shown, never buyer names. Reserved slots stay unlabeled.",
+          "Read a list this adult manages. Their own list never includes buyer names. After reveal, purchased quantities are shown without buyer names. Names for thank-you notes come only from nicelist_thank_you_list.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },
@@ -524,6 +524,42 @@ export function buildNicelistTools(options: Options): Tool[] {
             ),
         },
         {
+          name: "nicelist_thank_you_list",
+          description:
+            "After reveal, open the thank-you list for a list this adult manages: who gave what, for thank-you notes. The first call opens it for good, and from then on givers can no longer switch their name off. Opted-out gifts are not named.",
+          inputSchema: {
+            type: "object",
+            properties: { listId: { type: "string" } },
+            required: ["listId"],
+          },
+          annotations: { destructiveHint: true },
+          execute: (input) =>
+            run(() => api.openThankYouList(String(input.listId))),
+        },
+        {
+          name: "nicelist_set_thanked",
+          description:
+            "Mark a giver group on the opened thank-you list as thanked, or clear the mark. Only the owner sees this.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              listId: { type: "string" },
+              groupId: { type: "string" },
+              thanked: { type: "boolean" },
+            },
+            required: ["listId", "groupId", "thanked"],
+          },
+          execute: (input) =>
+            run(async () => {
+              await api.setThanked(
+                String(input.listId),
+                String(input.groupId),
+                Boolean(input.thanked),
+              );
+              return { ok: true };
+            }),
+        },
+        {
           name: "nicelist_rate",
           description: "After reveal, rate a purchased gift from 1 to 5 stars.",
           inputSchema: {
@@ -836,6 +872,32 @@ export function buildNicelistTools(options: Options): Tool[] {
                 Number(input.slot),
                 Boolean(input.purchased),
                 str(input, "note"),
+              ),
+            ),
+        },
+        {
+          name: "nicelist_set_gift_credit",
+          description:
+            "Choose whether the owner's thank-you list names this shopper for a claimed gift, and what name to show. Works before and after reveal until the owner opens the thank-you list.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              listId: { type: "string" },
+              giftId: { type: "string" },
+              slot: { type: "number" },
+              credit: { type: "boolean" },
+              fromLabel: { type: "string" },
+            },
+            required: ["listId", "giftId", "slot", "credit"],
+          },
+          execute: (input) =>
+            run(() =>
+              api.setGiftCredit(
+                String(input.listId),
+                String(input.giftId),
+                Number(input.slot),
+                Boolean(input.credit),
+                str(input, "fromLabel"),
               ),
             ),
         },
