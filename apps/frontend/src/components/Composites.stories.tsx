@@ -38,6 +38,8 @@ const sampleGift: ShopperGift = {
   title: "Navy cable sweater",
   url: "https://www.amazon.com/dp/B00SWEATER?tag=nicelist-20&ascsubtag=claim-1",
   price: 4500,
+  priceSource: null,
+  priceBand: null,
   notes: "Size M, navy",
   quantity: 1,
   timingPhrase: null,

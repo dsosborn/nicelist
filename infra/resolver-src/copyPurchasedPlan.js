@@ -22,7 +22,7 @@ export function request(ctx) {
     attributeValues: util.dynamodb.toMapValues(
       defined({
         title: plan.title || "A gift",
-        price: plan.price,
+        price: displayPrice(plan),
         kind: plan.kind,
       }),
     ),

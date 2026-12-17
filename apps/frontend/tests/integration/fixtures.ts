@@ -28,6 +28,7 @@ import {
   ownerGiftView,
   claimMailUserIds,
 } from "../../../../infra/domain/rules.mjs";
+import { isAmazonUrl } from "../../../../infra/lambda/product/amazon.mjs";
 
 type UserRecord = {
   sub: string;
@@ -535,6 +536,18 @@ this.profileMap(),
           return reply({ removeCoManager: true });
         }
         if (field === "readProduct") {
+          if (String(vars.url || "").includes("shop.example/oak")) {
+            return reply({
+              readProduct: {
+                title: "Oak mug",
+                price: 1800,
+                color: null,
+                size: null,
+                variants: [],
+                image: "https://images.example/mug.jpg",
+              },
+            });
+          }
           return reply({
             readProduct: {
               title: null,
@@ -576,6 +589,11 @@ this.profileMap(),
             url: vars.url !== undefined ? vars.url : current.url,
             notes: vars.notes !== undefined ? vars.notes : current.notes,
             price: vars.price !== undefined ? vars.price : current.price,
+            priceSource:
+              vars.priceSource ?? (vars.price === undefined || vars.price === null ? current.priceSource : null),
+            priceBand: vars.priceBand !== undefined ? vars.priceBand : current.priceBand,
+            imageUrl: current.imageUrl,
+            image: current.image,
             quantity: vars.quantity !== undefined && vars.quantity !== null ? vars.quantity : current.quantity,
             timingPhrase: vars.timingPhrase || current.timingPhrase,
             membershipPhrase: vars.membershipPhrase || current.membershipPhrase,
@@ -1004,11 +1022,12 @@ this.mail.push({
         if (field === "previewProduct") {
           const url = String(vars.url || "");
           const variant = url.includes("size=") ? "size: from the link" : null;
+          const amazon = isAmazonUrl(url);
           return reply({
             previewProduct: {
               title: "Oak mug",
-              price: 1800,
-              imageUrl: "https://images.example/mug.jpg",
+              price: amazon ? null : 1800,
+              imageUrl: amazon ? null : "https://images.example/mug.jpg",
               variantNote: variant,
             },
           });
