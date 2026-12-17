@@ -6,8 +6,10 @@ import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { CreditControl } from "@/components/CreditControl";
 import { GiftForm } from "@/components/GiftForm";
 import { ListRail, ListWorkspace } from "@/components/ListRail";
+import { ThankYouList } from "@/components/ThankYouList";
 import {
   MembershipRadio,
   TimingRadio,
@@ -21,6 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { pickActiveList, rememberActiveList } from "@/lib/activeList";
 import { rememberReturnTo } from "@/lib/returnTo";
 import { trackTrialEvent } from "@/lib/analytics";
+import { creditChanged, myClaimSlot } from "@/lib/credit";
 import { setAgentChildSafe } from "@/lib/webmcp";
 import { Alert } from "@/ui/Alert";
 import { Avatar } from "@/ui/Avatar";
@@ -49,8 +52,10 @@ import {
   fetchMyLists,
   fetchReceivedGifts,
   fetchShopList,
+  fetchThankYouList,
   inviteCoManager,
   membershipCopy,
+  openThankYouList,
   previewProduct,
   rateGift,
   rateSuggestion,
@@ -63,8 +68,10 @@ import {
   reserveGift,
   revealList,
   rotateShareToken,
+  setGiftCredit,
   setListVisibility,
   setPurchased,
+  setThanked,
   startContribution,
   startPayoutOnboarding,
   thinBands,
@@ -82,6 +89,7 @@ import {
   type ReceivedGift,
   type ShopperGift,
   type ShopperList,
+  type ThankYouList as ThankYouData,
   type TimingPhrase,
 } from "@/lib/api";
 
@@ -217,6 +225,8 @@ function OwnView({
   const [received, setReceived] = useState<ReceivedGift[]>([]);
   const [showRevealedGifts, setShowRevealedGifts] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [thanks, setThanks] = useState<ThankYouData | null>(null);
+  const [thanksError, setThanksError] = useState("");
 
   useEffect(() => {
     if (loading) return;
@@ -273,6 +283,8 @@ function OwnView({
   }
 
   const showClaims = !childSafe && (list.managing || !!list.revealedAt);
+  const showThanks = !childSafe && !!list.revealedAt;
+  const shownThanks = showThanks && thanks?.listId === list.id ? thanks : null;
   const bands = thinBands(list.gifts.map((gift) => gift.price));
 
   return (
@@ -400,7 +412,48 @@ function OwnView({
               See which gifts were purchased
             </Button>
           ) : null}
+          {showThanks ? (
+            list.thanksOpenedAt ? (
+              <Button
+                variant="quiet"
+                type="button"
+                onClick={async () => {
+                  setThanksError("");
+                  try {
+                    setThanks(await fetchThankYouList(list.id));
+                  } catch (err) {
+                    setThanksError(err instanceof Error ? err.message : "Could not load the thank-you list.");
+                  }
+                }}
+              >
+                See who gave what
+              </Button>
+            ) : (
+              <ConfirmDialog
+                title="See who gave what?"
+                description="This shows givers' names, for thank-you notes. After you open it, givers can't switch their name off."
+                confirmLabel="Show names"
+                keepLabel="Not now"
+                onConfirm={async () => {
+                  const opened = await openThankYouList(list.id);
+                  setList({ ...list, thanksOpenedAt: opened.openedAt });
+                  setThanks(opened);
+                }}
+              >
+                <Button variant="quiet" type="button">
+                  See who gave what
+                </Button>
+              </ConfirmDialog>
+            )
+          ) : null}
+          {thanksError ? <Alert role="alert">{thanksError}</Alert> : null}
         </Card>
+      ) : null}
+      {shownThanks ? (
+        <ThankYouList
+          data={shownThanks}
+          onSetThanked={(groupId, thanked) => setThanked(list.id, groupId, thanked)}
+        />
       ) : null}
       {!list.revealedAt || showRevealedGifts ? (
         <ul
@@ -663,6 +716,19 @@ function OwnerGiftCard({
                 </Row>
               ))}
           </Row>
+          {gift.shopperSlots
+            ?.filter((slot) => slot.mine && slot.status !== "OPEN")
+            .map((slot) => (
+              <CreditControl
+                key={`${slot.index}:${slot.credit}:${slot.fromLabel}`}
+                slot={slot}
+                locked={!!list.thanksOpenedAt}
+                onSave={async (choice) => {
+                  await setGiftCredit(list.id, gift.id, slot.index, choice.credit, choice.fromLabel);
+                  await onReload();
+                }}
+              />
+            ))}
         </>
       ) : null}
       {editing ? (
@@ -786,11 +852,8 @@ function OwnerGiftCard({
           gift={pending}
           note={shopperNote}
           setNote={setShopperNote}
-          onAnswer={async (bought) => {
-            const slot =
-              pending.slots.find(
-                (item) => item.mine && item.status === "RESERVED",
-              ) || pending.slots.find((item) => item.mine);
+          onAnswer={async (bought, choice) => {
+            const slot = myClaimSlot(pending);
             if (!slot) return;
             await setPurchased(
               list.id,
@@ -799,7 +862,18 @@ function OwnerGiftCard({
               bought,
               shopperNote,
             );
+            if (creditChanged(slot, choice)) {
+              await setGiftCredit(list.id, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setShopperNote("");
+            setPending(null);
+            await onReload();
+          }}
+          onNotYet={async (choice) => {
+            const slot = myClaimSlot(pending);
+            if (slot && creditChanged(slot, choice)) {
+              await setGiftCredit(list.id, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setPending(null);
             await onReload();
           }}
@@ -1391,6 +1465,21 @@ function ShareView({
                     </Row>
                   ))
               : null}
+            {"slots" in gift && shop
+              ? gift.slots
+                  .filter((slot) => slot.mine && slot.status !== "OPEN")
+                  .map((slot) => (
+                    <CreditControl
+                      key={`${slot.index}:${slot.credit}:${slot.fromLabel}`}
+                      slot={slot}
+                      locked={shop.creditLocked}
+                      onSave={async (choice) => {
+                        await setGiftCredit(shop.id, gift.id, slot.index, choice.credit, choice.fromLabel);
+                        setShop(await fetchShopList(token));
+                      }}
+                    />
+                  ))
+              : null}
           </Card>
         ))}
       </ul>
@@ -1408,16 +1497,24 @@ function ShareView({
           gift={pending}
           note={note}
           setNote={setNote}
-          onAnswer={async (bought) => {
-            const slot =
-              pending.slots.find(
-                (item) => item.mine && item.status === "RESERVED",
-              ) || pending.slots.find((item) => item.mine);
+          onAnswer={async (bought, choice) => {
+            const slot = myClaimSlot(pending);
             if (!slot || !shop) return;
             await setPurchased(shop.id, pending.id, slot.index, bought, note);
+            if (creditChanged(slot, choice)) {
+              await setGiftCredit(shop.id, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setNote("");
             setPending(null);
             setShop(await fetchShopList(token));
+          }}
+          onNotYet={async (choice) => {
+            const slot = myClaimSlot(pending);
+            if (slot && shop && creditChanged(slot, choice)) {
+              await setGiftCredit(shop.id, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
+            setPending(null);
+            if (shop) setShop(await fetchShopList(token));
           }}
           onClose={async () => {
             setPending(null);

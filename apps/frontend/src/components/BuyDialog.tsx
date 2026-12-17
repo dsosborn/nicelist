@@ -6,7 +6,9 @@ import { Dialog, DialogDismiss } from "@/ui/Dialog";
 import { Field } from "@/ui/Field";
 import { Input } from "@/ui/Input";
 import { Row } from "@/ui/Row";
+import { Switch } from "@/ui/Switch";
 import { readProduct, type ShopperGift } from "@/lib/api";
+import { creditChoiceOf, myClaimSlot, type CreditChoice } from "@/lib/credit";
 import { variantLine, viewOnLabel, type ProductMeta } from "@/lib/productPage";
 import * as stylex from "@stylexjs/stylex";
 import { ui } from "@/ui/styles";
@@ -117,15 +119,19 @@ export function BuyDialog({
   note,
   setNote,
   onAnswer,
+  onNotYet,
   onClose,
 }: {
   gift: ShopperGift;
   note: string;
   setNote: (value: string) => void;
-  onAnswer: (bought: boolean) => void;
+  onAnswer: (bought: boolean, credit: CreditChoice) => void;
+  onNotYet?: (credit: CreditChoice) => void;
   onClose: () => void;
 }) {
   const link = gift.url;
+  const slot = myClaimSlot(gift);
+  const [credit, setCredit] = useState(() => creditChoiceOf(slot));
   return (
     <Dialog
       open
@@ -143,16 +149,38 @@ export function BuyDialog({
           onChange={(event) => setNote(event.target.value)}
         />
       </Field>
+      <Switch
+        label="Let them know it's from you, for thank-you notes"
+        checked={credit.credit}
+        onCheckedChange={(checked) => setCredit({ ...credit, credit: checked })}
+      />
+      {credit.credit ? (
+        <Field label="From" hint="For example, the Smith family">
+          <Input
+            id="credit-from"
+            maxLength={80}
+            placeholder={slot?.shopperName || "Your name"}
+            value={credit.fromLabel}
+            onChange={(event) => setCredit({ ...credit, fromLabel: event.target.value })}
+          />
+        </Field>
+      ) : null}
       <Row>
         {link ? (
           <Button href={link} target="_blank" rel="noreferrer">
             Buy
           </Button>
         ) : null}
-        <Button onClick={() => onAnswer(true)}>Yes</Button>
-        <DialogDismiss>
-          <Button variant="quiet">Not yet</Button>
-        </DialogDismiss>
+        <Button onClick={() => onAnswer(true, credit)}>Yes</Button>
+        {onNotYet ? (
+          <Button variant="quiet" onClick={() => onNotYet(credit)}>
+            Not yet
+          </Button>
+        ) : (
+          <DialogDismiss>
+            <Button variant="quiet">Not yet</Button>
+          </DialogDismiss>
+        )}
       </Row>
     </Dialog>
   );

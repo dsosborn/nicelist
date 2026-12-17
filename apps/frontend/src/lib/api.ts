@@ -32,6 +32,10 @@ import type {
   ShoppingList,
   ShoppingPerson,
   ShoppingPersonGifts,
+  ThankYouGroup,
+  ThankYouGroupKind,
+  ThankYouList,
+  ThankYouRow,
   TimingPhrase,
   Visibility,
 } from "@/graphql/generated";
@@ -62,6 +66,10 @@ export type {
   ShoppingList,
   ShoppingPerson,
   ShoppingPersonGifts,
+  ThankYouGroup,
+  ThankYouGroupKind,
+  ThankYouList,
+  ThankYouRow,
   TimingPhrase,
   Visibility,
 };
@@ -130,7 +138,7 @@ export type ProductPreview = {
 };
 
 const summaryFields = `
-  id name visibility revealedAt shareToken recipientId recipientName isChild year readOnly
+  id name visibility revealedAt thanksOpenedAt shareToken recipientId recipientName isChild year readOnly
 `;
 
 const contributorFields = `id displayName amountCents mine`;
@@ -138,7 +146,7 @@ const contributorFields = `id displayName amountCents mine`;
 const ownerGiftFields = `
   id listId kind title url imageUrl price goalCents notes quantity timingPhrase membershipPhrase image createdAt
   slots { index status }
-  shopperSlots { index status shopperName avatarId shopperNote claimId mine }
+  shopperSlots { index status shopperName avatarId shopperNote claimId mine credit fromLabel }
   openCount contributedCents netCents
   contributors { ${contributorFields} }
 `;
@@ -397,7 +405,7 @@ const shopperGiftFields = `
   id listId kind title url imageUrl price goalCents notes quantity timingPhrase membershipPhrase image createdAt
   openCount contributedCents netCents
   contributors { ${contributorFields} }
-  slots { index status shopperName avatarId shopperNote claimId mine }
+  slots { index status shopperName avatarId shopperNote claimId mine credit fromLabel }
 `;
 
 export async function fetchGuestList(token: string) {
@@ -418,7 +426,7 @@ export async function fetchShopList(token: string) {
   const data = await gql<{ shopList: ShopperList | null }>(
     `query ($token: String!) {
       shopList(token: $token) {
-        id name recipientName recipientAvatarId visibility revealed openCount commissionDisclosure canPoke
+        id name recipientName recipientAvatarId visibility revealed creditLocked openCount commissionDisclosure canPoke
         myPokes { ${pokeFields} }
         gifts { ${shopperGiftFields} }
       }
@@ -465,6 +473,50 @@ export async function releaseGift(listId: string, giftId: string, slot: number) 
     { listId, giftId, slot },
   );
   return data.releaseGift;
+}
+
+export async function setGiftCredit(
+  listId: string,
+  giftId: string,
+  slot: number,
+  credit: boolean,
+  fromLabel?: string,
+) {
+  const data = await gql<{ setGiftCredit: ShopperGift }>(
+    `mutation ($listId: ID!, $giftId: ID!, $slot: Int!, $credit: Boolean!, $fromLabel: String) {
+      setGiftCredit(listId: $listId, giftId: $giftId, slot: $slot, credit: $credit, fromLabel: $fromLabel) { ${shopperGiftFields} }
+    }`,
+    { listId, giftId, slot, credit, fromLabel: fromLabel?.trim() || null },
+  );
+  return data.setGiftCredit;
+}
+
+const thankYouFields = `
+  listId openedAt
+  groups { id kind label avatarId thanked rows { id giftId title count amountCents } }
+`;
+
+export async function fetchThankYouList(listId: string) {
+  const data = await gql<{ thankYouList: ThankYouList | null }>(
+    `query ($listId: ID!) { thankYouList(listId: $listId) { ${thankYouFields} } }`,
+    { listId },
+  );
+  return data.thankYouList;
+}
+
+export async function openThankYouList(listId: string) {
+  const data = await gql<{ openThankYouList: ThankYouList }>(
+    `mutation ($listId: ID!) { openThankYouList(listId: $listId) { ${thankYouFields} } }`,
+    { listId },
+  );
+  return data.openThankYouList;
+}
+
+export async function setThanked(listId: string, groupId: string, thanked: boolean) {
+  await gql(
+    `mutation ($listId: ID!, $groupId: ID!, $thanked: Boolean!) { setThanked(listId: $listId, groupId: $groupId, thanked: $thanked) }`,
+    { listId, groupId, thanked },
+  );
 }
 
 export async function pokeList(listId: string, band: PriceBand) {

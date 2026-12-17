@@ -29,9 +29,17 @@ export default function PrivacyPage() {
           </p>
           <p>
             Claim details stay hidden from the person the list is for until they
-            choose to reveal it. After reveal they see which gifts were purchased
-            and the buyer&apos;s display name, so they can say thank you. A gift
-            that was only reserved stays unlabeled.
+            choose to reveal it. After reveal they see which gifts were purchased,
+            without names. To write thank-you notes they can then choose to see
+            who gave what. Once they do, each giver is named by display name or
+            by a &quot;from&quot; line the giver chose, but only for current
+            friends and the adults who manage the list. Anyone else shows as a
+            friend. Until the owner opens that list, a giver can switch their
+            name off when they mark a gift bought, or later, and then their gift
+            appears with no name. After the owner opens it, that choice is
+            locked. A gift that was only reserved stays unlabeled. People who
+            chip in toward a gift are named on that list in the same way, with
+            the amount.
           </p>
           <p>
             Pasting a product link asks Nicelist to fetch that exact page for a
