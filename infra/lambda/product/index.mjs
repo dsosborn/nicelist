@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isAmazonUrl } from "./amazon.mjs";
+import { lookupAmazonProduct } from "./amazonProvider.mjs";
 import { emptyProduct, parseProductHtml } from "./productPage.mjs";
 
 const MAX_BYTES = 3_000_000;
@@ -98,7 +99,9 @@ export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl
       if (type && !/html|xml|json/i.test(type)) return emptyProduct();
       const html = await readBody(response);
       const parsed = parseProductHtml(html, current.href);
-      return amazon ? { ...parsed, image: null, price: null } : parsed;
+      if (!amazon) return parsed;
+      const { imageUrl, ...amazonData } = await lookupAmazonProduct(current.href);
+      return { ...parsed, ...amazonData, image: imageUrl };
     }
   } catch {
     return emptyProduct();

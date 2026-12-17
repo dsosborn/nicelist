@@ -133,6 +133,8 @@ test("the preview Lambda keeps only the title for an Amazon link and never write
       assert.equal(result.title, "Kettle");
       assert.equal(result.price, null);
       assert.equal(result.imageUrl, null);
+      assert.equal(result.priceAsOf, null);
+      assert.equal(result.imageExpiresAt, null);
       assert.deepEqual(calls, ["https://www.amazon.com/dp/B0KETTLE"]);
       assert.equal(globalThis.__s3Sends.length, 0);
     },

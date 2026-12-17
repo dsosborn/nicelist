@@ -129,7 +129,9 @@ test("a short link that redirects to Amazon returns the title but no price or im
   assert.equal(seen.length, 2);
   assert.equal(page.title, "Electric kettle");
   assert.equal(page.price, null);
+  assert.equal(page.priceAsOf, null);
   assert.equal(page.image, null);
+  assert.equal(page.imageExpiresAt, null);
 });
 
 test("a redirect from another shop onto Amazon also drops price and image", async () => {
