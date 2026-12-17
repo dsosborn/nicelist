@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import dns from "node:dns";
+import net from "node:net";
 import test from "node:test";
+import zlib from "node:zlib";
 import { blockedAddress, parsePublicUrl, readLimited, sendPublic } from "./product/net.mjs";
 import { MAX_IMAGE_BYTES, isGiftImageId, rasterImage } from "./raster.mjs";
 
@@ -60,9 +63,25 @@ test("blocked addresses cover loopback, private, link-local, multicast, reserved
     "::ffff:808:808",
     "0:0:0:0:0:ffff:7f00:1",
     "[::1]",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::169.254.169.254",
+    "64:ff9b::8.8.8.8",
+    "64:ff9b:1::",
+    "64:ff9b:1::a9fe:a9fe",
+    "2002::",
+    "2002:a9fe:a9fe::",
+    "2002:808:808::",
+    "2001::",
+    "2001:0::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    "fec0::1",
+    "feff::1",
+    "[fec0::1]",
+    "fd00:ec2::254",
+    "[fd00:ec2::254]",
   ];
   blocked.forEach((ip) => assert.equal(blockedAddress(ip), true, ip));
-  ["8.8.8.8", "93.184.216.34", "172.32.0.1", "100.128.0.1", "fec0::1", "2001:4860:4860::8888"].forEach((ip) => {
+  ["8.8.8.8", "93.184.216.34", "172.32.0.1", "100.128.0.1", "2001:4860:4860::8888"].forEach((ip) => {
     assert.equal(blockedAddress(ip), false, ip);
   });
 });
@@ -98,6 +117,13 @@ test("only http and https on the default ports are fetchable", async () => {
     "https://[fe80::1]/",
     "https://[fe90::1]/",
     "https://[ff02::1]/",
+    "https://[64:ff9b::a9fe:a9fe]/",
+    "https://[64:ff9b::169.254.169.254]/",
+    "https://[64:ff9b:1::a9fe:a9fe]/",
+    "https://[2002:a9fe:a9fe::]/",
+    "https://[2001:0::1]/",
+    "https://[fec0::1]/",
+    "https://[fd00:ec2::254]/",
     "https://224.0.0.1/",
     "https://localhost/item",
     "https://printer.local/item",
@@ -147,6 +173,11 @@ test("does not fetch a name that resolves to a blocked address", async () => {
     "::ffff:169.254.169.254",
     "::ffff:7f00:1",
     "fe80::1",
+    "64:ff9b::a9fe:a9fe",
+    "2002:a9fe:a9fe::",
+    "2001:0::1",
+    "fec0::1",
+    "fd00:ec2::254",
   ];
   for (const address of blocked) {
     const { calls, fetchImpl } = tracked(() => ok("secret"));
@@ -220,6 +251,191 @@ test("re-checks every redirect and stops after three", async () => {
   assert.equal(seen.length, 4);
 });
 
+const REBIND = "169.254.169.254";
+
+function httpRaw(status, headers, body = Buffer.alloc(0)) {
+  const payload = Buffer.isBuffer(body) ? body : Buffer.from(body);
+  const lines = [`HTTP/1.1 ${status}`, ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`)];
+  lines.push(`Content-Length: ${payload.length}`, "Connection: close", "", "");
+  return Buffer.concat([Buffer.from(`${lines.join("\r\n")}`), payload]);
+}
+
+// Replaces the TCP connect Node would perform. The lookup invoked here is the
+// one the socket will dial: the system resolver answers with a link-local address,
+// so a client that resolves again at connect time connects to REBIND.
+async function withRebindingConnect(run) {
+  const systemLookups = [];
+  const dials = [];
+  const requests = [];
+  const originalLookup = dns.lookup;
+  const originalConnect = net.Socket.prototype.connect;
+  dns.lookup = (hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "function" ? {} : options || {};
+    systemLookups.push(String(hostname));
+    if (opts.all) cb(null, [{ address: REBIND, family: 4 }]);
+    else cb(null, REBIND, 4);
+  };
+  let responseFor = null;
+  net.Socket.prototype.connect = function connect(args) {
+    const options = Array.isArray(args) ? args[0] : args;
+    const socket = this;
+    const lookup = typeof options.lookup === "function" ? options.lookup : dns.lookup;
+    lookup(options.host, { all: true, verbatim: true }, (err, addresses) => {
+      const list = Array.isArray(addresses) ? addresses : [];
+      dials.push({
+        host: options.host,
+        servername: options.servername,
+        port: options.port,
+        addresses: list.map((item) => item.address),
+        families: list.map((item) => item.family),
+      });
+      socket.on("error", () => {});
+      if (err || options.port === 443) {
+        const error = new Error("connect stopped");
+        error.code = "ECONNREFUSED";
+        process.nextTick(() => socket.destroy(error));
+        return;
+      }
+      const chunks = [];
+      socket.write = (chunk, encoding, done) => {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding));
+        const text = Buffer.concat(chunks).toString("latin1");
+        if (!text.includes("\r\n\r\n") || socket._answered) {
+          if (done) done();
+          return true;
+        }
+        socket._answered = true;
+        requests.push(text.split("\r\n"));
+        const raw = responseFor ? responseFor(requests.length, text) : httpRaw("400 Bad Request", {});
+        process.nextTick(() => {
+          socket.push(raw);
+          socket.push(null);
+        });
+        if (done) done();
+        return true;
+      };
+      process.nextTick(() => {
+        socket.emit("connect");
+        socket.emit("ready");
+      });
+    });
+    return socket;
+  };
+  try {
+    return await run({
+      dials,
+      systemLookups,
+      requests,
+      respond(fn) {
+        responseFor = fn;
+      },
+    });
+  } finally {
+    dns.lookup = originalLookup;
+    net.Socket.prototype.connect = originalConnect;
+  }
+}
+
+test("dials only the addresses validated for that hop when connect-time DNS rebinds", async () => {
+  const calls = new Map();
+  const lookupImpl = async (hostname) => {
+    const host = String(hostname || "")
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.+$/, "")
+      .toLowerCase();
+    const seen = (calls.get(host) || 0) + 1;
+    calls.set(host, seen);
+    if (seen > 1) return [{ address: REBIND, family: 4 }];
+    if (host === "shop.example") {
+      return [
+        { address: "93.184.216.34", family: 4 },
+        { address: "203.0.113.8", family: 4 },
+      ];
+    }
+    if (host === "cdn.example") return [{ address: "203.0.113.10", family: 4 }];
+    return [{ address: REBIND, family: 4 }];
+  };
+  const probed = await withRebindingConnect(async ({ dials, systemLookups, requests, respond }) => {
+    respond((index) =>
+      index === 1
+        ? httpRaw("302 Found", { Location: "http://cdn.example/a.jpg" })
+        : httpRaw("200 OK", { "Content-Type": "text/plain" }, "ok"),
+    );
+    const opened = await sendPublic("http://shop.example/start", {
+      schemes: ["http:", "https:"],
+      webPorts: true,
+      lookupImpl,
+      timeoutMs: 1000,
+    });
+    const body = await readLimited(opened.response, 10);
+    return { dials, systemLookups, requests, body: body.toString(), url: opened.url.href };
+  });
+  assert.deepEqual(
+    probed.dials.map((dial) => dial.addresses),
+    [
+      ["93.184.216.34", "203.0.113.8"],
+      ["203.0.113.10"],
+    ],
+  );
+  assert.deepEqual(probed.systemLookups, []);
+  assert.equal(probed.dials[0].host, "shop.example");
+  assert.equal(probed.dials[1].host, "cdn.example");
+  assert.ok(probed.requests[0].some((line) => line.toLowerCase() === "host: shop.example"));
+  assert.ok(probed.requests[1].some((line) => line.toLowerCase() === "host: cdn.example"));
+  assert.equal(probed.body, "ok");
+  assert.equal(probed.url, "http://cdn.example/a.jpg");
+});
+
+test("keeps the original hostname for TLS SNI while dialing the validated address", async () => {
+  const probed = await withRebindingConnect(async ({ dials, systemLookups }) => {
+    await sendPublic("https://shop.example/a", {
+      lookupImpl: async () => [{ address: "2001:4860:4860::8888", family: 6 }],
+      timeoutMs: 1000,
+    });
+    return { dials, systemLookups };
+  });
+  assert.equal(probed.dials.length, 1);
+  assert.deepEqual(probed.dials[0].addresses, ["2001:4860:4860::8888"]);
+  assert.deepEqual(probed.dials[0].families, [6]);
+  assert.equal(probed.dials[0].servername, "shop.example");
+  assert.equal(probed.dials[0].host, "shop.example");
+  assert.equal(probed.dials[0].port, 443);
+  assert.deepEqual(probed.systemLookups, []);
+});
+
+test("decodes a gzip body from the pinned connection", async () => {
+  const payload = zlib.gzipSync(Buffer.from("hello"));
+  const opened = await withRebindingConnect(async ({ respond }) => {
+    respond(() => httpRaw("200 OK", { "Content-Type": "text/html", "Content-Encoding": "gzip" }, payload));
+    return sendPublic("http://shop.example/page", {
+      schemes: ["http:"],
+      lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+      timeoutMs: 1000,
+    });
+  });
+  const bytes = await readLimited(opened.response, 20);
+  assert.equal(bytes.toString(), "hello");
+  assert.equal(opened.response.headers.get("content-encoding"), null);
+});
+
+test("the request timeout stops once response headers have arrived", async () => {
+  let signal;
+  const fetchImpl = async (_url, options) => {
+    signal = options.signal;
+    return ok("body");
+  };
+  const opened = await sendPublic("https://shop.example/a", {
+    fetchImpl,
+    lookupImpl: publicLookup,
+    timeoutMs: 30,
+  });
+  assert.equal(signal.aborted, false);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(signal.aborted, false);
+  assert.equal((await readLimited(opened.response, 10)).toString(), "body");
+});
+
 test("readLimited keeps one extra byte and then stops", async () => {
   const bytes = await readLimited(new Response(Buffer.alloc(50_000, 7)), 1000);
   assert.equal(bytes.length, 1001);
@@ -258,6 +474,9 @@ const SVG = Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert
 test("raster images are accepted only when the header and the magic bytes agree", () => {
   assert.deepEqual(rasterImage("image/jpeg", JPEG), { contentType: "image/jpeg", extension: "jpg" });
   assert.deepEqual(rasterImage("image/jpeg; charset=binary", JPEG), { contentType: "image/jpeg", extension: "jpg" });
+  assert.deepEqual(rasterImage("image/jpg", JPEG), { contentType: "image/jpeg", extension: "jpg" });
+  assert.deepEqual(rasterImage("image/jpg; charset=binary", JPEG), { contentType: "image/jpeg", extension: "jpg" });
+  assert.equal(rasterImage("image/jpg", PNG), null);
   assert.deepEqual(rasterImage("Image/PNG", PNG), { contentType: "image/png", extension: "png" });
   assert.deepEqual(rasterImage("image/gif", GIF), { contentType: "image/gif", extension: "gif" });
   assert.deepEqual(rasterImage("image/gif", Buffer.from("GIF87a")), { contentType: "image/gif", extension: "gif" });

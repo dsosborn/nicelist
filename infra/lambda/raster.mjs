@@ -54,9 +54,15 @@ function mediaType(header) {
   return String(header || "").split(";")[0].trim().toLowerCase();
 }
 
+function canonicalType(contentType) {
+  const type = mediaType(contentType);
+  if (type === "image/jpg") return "image/jpeg";
+  return type;
+}
+
 export function rasterImage(contentType, bytes) {
   if (!bytes || bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
-  const match = RASTERS.find((item) => item.contentType === mediaType(contentType));
+  const match = RASTERS.find((item) => item.contentType === canonicalType(contentType));
   if (!match || !match.match(bytes)) return null;
   return { contentType: match.contentType, extension: match.extension };
 }
