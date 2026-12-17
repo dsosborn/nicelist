@@ -55,6 +55,7 @@ describe("trial copy and helpers", () => {
       name: "Christmas",
       visibility: "PUBLIC",
       revealedAt: "2026-12-26T00:00:00Z",
+      thanksOpenedAt: null,
       shareToken: "tok",
       recipientId: "u1",
       recipientName: "Ada",
