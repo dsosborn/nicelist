@@ -267,6 +267,7 @@ async function withRebindingConnect(run) {
   const systemLookups = [];
   const dials = [];
   const requests = [];
+  const sockets = [];
   const originalLookup = dns.lookup;
   const originalConnect = net.Socket.prototype.connect;
   dns.lookup = (hostname, options, callback) => {
@@ -307,11 +308,15 @@ async function withRebindingConnect(run) {
         }
         socket._answered = true;
         requests.push(text.split("\r\n"));
-        const raw = responseFor ? responseFor(requests.length, text) : httpRaw("400 Bad Request", {});
-        process.nextTick(() => {
-          socket.push(raw);
-          socket.push(null);
-        });
+        sockets.push(socket);
+        // A null return leaves the socket open so the test can push the reply.
+        const raw = responseFor ? responseFor(requests.length, text, socket) : httpRaw("400 Bad Request", {});
+        if (raw) {
+          process.nextTick(() => {
+            socket.push(raw);
+            socket.push(null);
+          });
+        }
         if (done) done();
         return true;
       };
@@ -327,6 +332,7 @@ async function withRebindingConnect(run) {
       dials,
       systemLookups,
       requests,
+      sockets,
       respond(fn) {
         responseFor = fn;
       },
@@ -419,7 +425,7 @@ test("decodes a gzip body from the pinned connection", async () => {
   assert.equal(opened.response.headers.get("content-encoding"), null);
 });
 
-test("the request timeout stops once response headers have arrived", async () => {
+test("the connect abort timer stops once response headers have arrived", async () => {
   let signal;
   const fetchImpl = async (_url, options) => {
     signal = options.signal;
@@ -434,6 +440,170 @@ test("the request timeout stops once response headers have arrived", async () =>
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(signal.aborted, false);
   assert.equal((await readLimited(opened.response, 10)).toString(), "body");
+});
+
+function openPinned(raw, extra = {}) {
+  return sendPublic(raw, {
+    schemes: ["http:"],
+    webPorts: true,
+    lookupImpl: publicLookup,
+    timeoutMs: 1000,
+    ...extra,
+  });
+}
+
+function keepAliveHead(status, extra = []) {
+  return Buffer.from([`HTTP/1.1 ${status}`, "Connection: keep-alive", ...extra, "", ""].join("\r\n"));
+}
+
+function flushedGzip(bytes) {
+  return new Promise((resolve, reject) => {
+    const gzip = zlib.createGzip();
+    const parts = [];
+    gzip.on("data", (chunk) => parts.push(chunk));
+    gzip.on("error", reject);
+    gzip.write(bytes);
+    gzip.flush(zlib.constants.Z_SYNC_FLUSH, () => resolve(Buffer.concat(parts)));
+  });
+}
+
+test("204, 205, and 304 responses do not throw and release the socket", async () => {
+  const result = await withRebindingConnect(async ({ respond, sockets }) => {
+    const plan = [];
+    respond((_count, _text, socket) => {
+      const next = plan.shift();
+      return next(socket);
+    });
+    const manual = (status, extra = []) => (socket) => {
+      process.nextTick(() => socket.push(keepAliveHead(status, extra)));
+      return null;
+    };
+    plan.push(manual("204 No Content"));
+    const noContent = await openPinned("http://shop.example/empty");
+    plan.push(manual("205 Reset Content"));
+    const reset = await openPinned("http://shop.example/reset");
+    plan.push(manual("304 Not Modified", ["Location: http://cdn.example/landed"]));
+    plan.push(() => httpRaw("200 OK", { "Content-Type": "text/plain" }, "landed"));
+    const followed = await openPinned("http://shop.example/cached");
+    plan.push((socket) => {
+      process.nextTick(() => {
+        socket.push(
+          Buffer.from("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"),
+        );
+      });
+      return null;
+    });
+    const started = Date.now();
+    const upgrade = await openPinned("http://shop.example/switch", { timeoutMs: 1000 });
+    return {
+      noContent,
+      reset,
+      followed,
+      upgrade,
+      upgradeMs: Date.now() - started,
+      sockets: sockets.map((socket) => socket.destroyed),
+    };
+  });
+  assert.equal(result.noContent.response.status, 204);
+  assert.equal(result.noContent.response.body, null);
+  assert.equal((await readLimited(result.noContent.response, 10)).length, 0);
+  assert.equal(result.reset.response.status, 205);
+  assert.equal(result.reset.response.body, null);
+  assert.equal((await readLimited(result.reset.response, 10)).length, 0);
+  assert.equal(result.followed.url.href, "http://cdn.example/landed");
+  assert.equal((await readLimited(result.followed.response, 20)).toString(), "landed");
+  assert.equal(result.upgrade, null);
+  assert.ok(result.upgradeMs < 500, `upgrade waited ${result.upgradeMs}ms`);
+  assert.deepEqual(result.sockets.slice(0, 3), [true, true, true]);
+  assert.equal(result.sockets.at(-1), true);
+});
+
+test("canceling a compressed body destroys the upstream socket", async () => {
+  const partial = await flushedGzip(Buffer.alloc(64_000, 7));
+  let socket;
+  const opened = await withRebindingConnect(async ({ respond }) => {
+    respond((_count, _text, sock) => {
+      socket = sock;
+      process.nextTick(() => {
+        const header = Buffer.from(
+          "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n",
+        );
+        const size = partial.length.toString(16);
+        sock.push(Buffer.concat([header, Buffer.from(`${size}\r\n`), partial, Buffer.from("\r\n")]));
+      });
+      return null;
+    });
+    return openPinned("http://shop.example/bomb");
+  });
+  assert.equal(socket.destroyed, false);
+  const bytes = await readLimited(opened.response, 1000);
+  assert.equal(bytes.length, 1001);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(socket.destroyed, true);
+});
+
+test("an upstream socket error fails the decoded body", async () => {
+  const partial = await flushedGzip(Buffer.alloc(64_000, 7));
+  let socket;
+  const opened = await withRebindingConnect(async ({ respond }) => {
+    respond((_count, _text, sock) => {
+      socket = sock;
+      process.nextTick(() => {
+        const header = Buffer.from(
+          "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n",
+        );
+        const size = partial.length.toString(16);
+        sock.push(Buffer.concat([header, Buffer.from(`${size}\r\n`), partial, Buffer.from("\r\n")]));
+      });
+      return null;
+    });
+    return openPinned("http://shop.example/bomb");
+  });
+  const started = Date.now();
+  const pending = readLimited(opened.response, 1_000_000);
+  socket.destroy(Object.assign(new Error("reset"), { code: "ECONNRESET" }));
+  assert.equal(await pending, null);
+  assert.ok(Date.now() - started < 500, "decoded body kept reading after the socket died");
+  assert.equal(socket.destroyed, true);
+});
+
+test("a slow-drip body is aborted when the body deadline elapses", { timeout: 3000 }, async () => {
+  let socket;
+  let drip;
+  let pushed = 0;
+  const opened = await withRebindingConnect(async ({ respond }) => {
+    respond((_count, _text, sock) => {
+      socket = sock;
+      process.nextTick(() => {
+        sock.push(
+          Buffer.from(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\nConnection: keep-alive\r\n\r\n",
+          ),
+        );
+        drip = setInterval(() => {
+          if (sock.destroyed) {
+            clearInterval(drip);
+            return;
+          }
+          pushed += 1;
+          sock.push(Buffer.from("1\r\nx\r\n"));
+        }, 40);
+        sock.on("close", () => clearInterval(drip));
+      });
+      return null;
+    });
+    return openPinned("http://shop.example/drip", { timeoutMs: 300 });
+  });
+  const started = Date.now();
+  try {
+    const bytes = await readLimited(opened.response, 1_000_000);
+    assert.equal(bytes, null);
+    assert.equal(socket.destroyed, true);
+    assert.ok(pushed >= 1, `origin pushed ${pushed} chunks before the deadline`);
+    assert.ok(Date.now() - started < 1000, `body read lasted ${Date.now() - started}ms`);
+  } finally {
+    clearInterval(drip);
+  }
 });
 
 test("readLimited keeps one extra byte and then stops", async () => {
