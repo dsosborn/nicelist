@@ -679,10 +679,75 @@ function listSummary(list, profiles) {
   };
 }
 
-function shapeShoppingPerson(personId, listId, gifts, claims, userId, tag, pokes, profiles, contributions) {
+function personKindOf(person) {
+  if (!person) return "";
+  return person.personKind || person.kind || "";
+}
+
+function listComesBefore(a, b) {
+  const aOld = a.readOnly ? 1 : 0;
+  const bOld = b.readOnly ? 1 : 0;
+  if (aOld !== bOld) return aOld < bOld;
+  if (listYear(a) !== listYear(b)) return listYear(a) > listYear(b);
+  const aMade = a.createdAt || "";
+  const bMade = b.createdAt || "";
+  if (aMade !== bMade) return aMade < bMade;
+  return a.id < b.id;
+}
+
+function orderShoppingLists(lists) {
+  const ranked = lists.map((list) => ({
+    list: list,
+    rank: lists.filter((other) => listComesBefore(other, list)).length,
+  }));
+  return lists.map((unused, position) => ranked.filter((row) => row.rank === position)[0].list);
+}
+
+function shoppingListsFor(items, person, userId, friendIds) {
+  const kind = personKindOf(person);
+  if (!userId || (kind !== "FRIEND" && kind !== "CHILD")) return [];
+  const eligible = (items || []).filter((list) => {
+    if (kind === "CHILD") return canManage(list, userId);
+    return canShop(list, userId, friendIds);
+  });
+  return orderShoppingLists(eligible);
+}
+
+function shoppingPersonEdges(kind, refId) {
+  if (kind === "FRIEND") return ["FRIEND#" + refId];
+  if (kind === "CHILD") return ["CHILD#" + refId, "COMANAGER#" + refId];
+  return [];
+}
+
+function shoppingPersonAllowed(kind, refId, rows) {
+  if (kind !== "FRIEND" && kind !== "CHILD") return true;
+  if (!refId) return false;
+  const edges = shoppingPersonEdges(kind, refId);
+  return (rows || []).some((row) => contains(edges, row.sk));
+}
+
+function pickShoppingList(lists, listId) {
+  if (listId) return lists.filter((list) => list.id === listId)[0] || null;
+  return lists[0] || null;
+}
+
+function shoppingPersonLists(lists) {
+  return (lists || []).map((list) => ({
+    id: list.id,
+    name: list.name,
+    revealed: !!list.revealedAt,
+    readOnly: !!list.readOnly,
+  }));
+}
+
+function shapeShoppingPerson(personId, listId, gifts, claims, userId, tag, pokes, profiles, contributions, lists) {
   const out = (gifts || [])
     .map((row) => shopperGiftView(row, claims, userId, tag, true, profiles, contributions))
-    .filter((gift) => gift);
+    .filter((gift) => gift)
+    .map((gift) => {
+      if (!gift.listId && listId) gift.listId = listId;
+      return gift;
+    });
   const openCount = out.reduce((sum, gift) => sum + gift.openCount, 0);
   const myPokes = visiblePokes(
     (pokes || []).filter((row) => row.senderId === userId),
@@ -692,6 +757,7 @@ function shapeShoppingPerson(personId, listId, gifts, claims, userId, tag, pokes
   return {
     personId: personId,
     listId: listId || null,
+    lists: shoppingPersonLists(lists),
     gifts: out,
     openCount: openCount,
     myPokes: myPokes,
@@ -1350,6 +1416,13 @@ export {
   pickPoke,
   listSummary,
   shapeMyList,
+  personKindOf,
+  orderShoppingLists,
+  shoppingListsFor,
+  shoppingPersonEdges,
+  shoppingPersonAllowed,
+  pickShoppingList,
+  shoppingPersonLists,
   shapeShoppingPerson,
   shapeGuestList,
   shapeShopperList,

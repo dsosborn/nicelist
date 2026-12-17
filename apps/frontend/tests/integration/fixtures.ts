@@ -10,6 +10,7 @@ import {
   openListError,
   pickPoke,
   pickReserve,
+  pickShoppingList,
   ratingDelta,
   shapeFriends,
   shapeGuestList,
@@ -20,6 +21,8 @@ import {
   shapeShoppingSummaries,
   shapeShoppingPerson,
   shapeThankYouList,
+  shoppingListsFor,
+  shoppingPersonAllowed,
   shopperGiftView,
   slotKey,
   validateAvatarId,
@@ -133,6 +136,45 @@ export class TrialFixtureWorld {
       });
     }
     return record;
+  }
+
+  seedWishlist(
+    ownerSub: string,
+    name: string,
+    titles: string[],
+    options: { visibility?: string; createdAt?: string } = {},
+  ) {
+    const listId = this.nextId("list");
+    this.lists.push({
+      id: listId,
+      ownerId: ownerSub,
+      recipientId: ownerSub,
+      recipientName: this.profiles[ownerSub] || "Someone",
+      isChild: false,
+      name,
+      visibility: options.visibility || "PUBLIC",
+      shareToken: this.nextId("tok"),
+      createdAt: options.createdAt || new Date().toISOString(),
+      managerIds: [ownerSub],
+      year: 2026,
+      readOnly: false,
+    });
+    this.gifts[listId] = [];
+    this.claims[listId] = [];
+    for (const title of titles) {
+      const giftId = this.nextId("gift");
+      this.gifts[listId].push({
+        id: giftId,
+        listId,
+        kind: "CUSTOM",
+        title,
+        quantity: 1,
+        price: 2000,
+        createdAt: "2026-11-02T00:00:00.000Z",
+      });
+      this.claims[listId].push(...claimSlots(giftId, 1, [this.nextId("claim")]));
+    }
+    return listId;
   }
 
   makeFriends(subA: string, subB: string) {
@@ -926,6 +968,14 @@ this.mail.push({
           const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
           const id = this.nextId("sp");
           const listId = vars.shoppingListId || "primary";
+          const edges = (this.rels[userId!] || []).concat(
+            this.lists
+              .filter((l) => l.isChild && canManage(l, userId))
+              .map((l) => ({ sk: `CHILD#${l.recipientId}` })),
+          );
+          if (!shoppingPersonAllowed(vars.kind, vars.refId, edges)) {
+            return fail("Choose a person from your list.");
+          }
           const row = {
             sk: listId === "primary" ? `PERSON#${id}` : `PERSON#${listId}#${id}`,
             listId,
@@ -1044,16 +1094,13 @@ this.mail.push({
           return reply({ deleteShoppingList: true });
         }
         if (field === "shoppingPerson") {
-          const person = (this.shopping[userId!] || []).find((r) => r.sk === `PERSON#${vars.personId}`);
+          const named = vars.shoppingListId && vars.shoppingListId !== "primary";
+          const sk = named ? `PERSON#${vars.shoppingListId}#${vars.personId}` : `PERSON#${vars.personId}`;
+          const person = (this.shopping[userId!] || []).find((r) => r.sk === sk);
           if (!person) return fail("That person isn't on your shopping list.");
           const friendIds = friendIdsOf(this.rels[userId!] || []);
-          const list = this.lists.find((l) => {
-            if (l.recipientId !== person.refId) return false;
-            if (person.personKind === "CHILD") return canManage(l, userId);
-            if (l.visibility === "PRIVATE") return false;
-            if (l.visibility === "FRIENDS") return friendIds.includes(l.ownerId);
-            return true;
-          });
+          const eligible = shoppingListsFor(this.lists, person, userId, friendIds);
+          const list = pickShoppingList(eligible, vars.listId);
           return reply({
             shoppingPerson: shapeShoppingPerson(
               person.personId,
@@ -1064,6 +1111,8 @@ this.mail.push({
               this.associateTag,
               list ? this.pokes[list.id] || [] : [],
               this.profileMap(),
+              [],
+              eligible,
             ),
           });
         }

@@ -25,6 +25,7 @@ import {
   ownerSeesClaims,
   pickPoke,
   pickReserve,
+  pickShoppingList,
   ratingDelta,
   ratingLine,
   retailerMedia,
@@ -35,8 +36,11 @@ import {
   shapeReceived,
   shapeShopperList,
   shapeShopping,
+  shapeShoppingPerson,
   shapeThankYouList,
   shopperGiftView,
+  shoppingListsFor,
+  shoppingPersonAllowed,
   thanksGiverIds,
   validateAvatarId,
   validateFromLabel,
@@ -417,6 +421,124 @@ test("shopper and guest payloads carry illustrations without showing a shopper t
   const friends = shapeFriends([{ sk: "FRIEND#sam", otherId: "sam", name: "Old Sam" }], profiles);
   assert.equal(friends.friends[0].displayName, "Sam Renamed");
   assert.equal(friends.friends[0].avatarId, "stocking");
+});
+
+const friendList = (id, extra = {}) => ({
+  id,
+  name: id,
+  visibility: "FRIENDS",
+  ownerId: "ada",
+  recipientId: "ada",
+  recipientName: "Ada",
+  managerIds: ["ada"],
+  createdAt: "2026-11-01T00:00:00.000Z",
+  ...extra,
+});
+
+const idsOf = (lists) => lists.map((list) => list.id);
+
+test("a friend's shopping person returns every list the shopper can open, not just one", () => {
+  const items = [friendList("second", { createdAt: "2026-11-02T00:00:00.000Z" }), friendList("first")];
+  const row = { personKind: "FRIEND", refId: "ada" };
+  assert.deepEqual(idsOf(shoppingListsFor(items, row, "sam", ["ada"])), ["first", "second"]);
+});
+
+test("the stored row's personKind drives the privacy rules, so a private list never reaches the shopper", () => {
+  const items = [friendList("secret", { visibility: "PRIVATE" }), friendList("open", { visibility: "PUBLIC" })];
+  const stored = { personKind: "FRIEND", refId: "ada" };
+  assert.deepEqual(idsOf(shoppingListsFor(items, stored, "sam", ["ada"])), ["open"]);
+  assert.deepEqual(idsOf(shoppingListsFor(items, { kind: "FRIEND" }, "sam", ["ada"])), ["open"]);
+});
+
+test("friends-only lists need a friendship and public lists do not", () => {
+  const items = [friendList("friends"), friendList("public", { visibility: "PUBLIC" })];
+  const row = { personKind: "FRIEND", refId: "ada" };
+  assert.deepEqual(idsOf(shoppingListsFor(items, row, "sam", [])), ["public"]);
+  assert.deepEqual(idsOf(shoppingListsFor(items, row, "sam", ["ada"])), ["friends", "public"]);
+});
+
+test("a co-manager of a friends-only list can open it without being the owner's friend", () => {
+  const items = [friendList("shared", { managerIds: ["ada", "sam"] })];
+  assert.deepEqual(idsOf(shoppingListsFor(items, { personKind: "FRIEND" }, "sam", [])), ["shared"]);
+});
+
+test("a shopper's own lists never appear under themselves", () => {
+  const items = [friendList("mine", { ownerId: "sam", recipientId: "sam", managerIds: ["sam"], visibility: "PUBLIC" })];
+  assert.deepEqual(shoppingListsFor(items, { personKind: "FRIEND" }, "sam", []), []);
+});
+
+test("a child on the shopping list only shows lists the shopper manages", () => {
+  const kid = (id, managerIds) => friendList(id, { recipientId: "kid", isChild: true, managerIds, visibility: "PUBLIC" });
+  const items = [kid("managed", ["ada", "sam"]), kid("stranger", ["ada"])];
+  assert.deepEqual(idsOf(shoppingListsFor(items, { personKind: "CHILD", refId: "kid" }, "sam", [])), ["managed"]);
+});
+
+test("a name-only person and an unknown kind never load lists", () => {
+  const items = [friendList("open", { visibility: "PUBLIC" })];
+  assert.deepEqual(shoppingListsFor(items, { personKind: "NAME" }, "sam", ["ada"]), []);
+  assert.deepEqual(shoppingListsFor(items, {}, "sam", ["ada"]), []);
+  assert.deepEqual(shoppingListsFor(items, { personKind: "FRIEND" }, null, ["ada"]), []);
+});
+
+test("shopping lists are ordered current season first, past seasons last, then by creation and id", () => {
+  const items = [
+    friendList("old", { year: 2025, readOnly: true, createdAt: "2025-11-01T00:00:00.000Z" }),
+    friendList("b", { year: 2026, createdAt: "2026-11-02T00:00:00.000Z" }),
+    friendList("a2", { year: 2026, createdAt: "2026-11-01T00:00:00.000Z" }),
+    friendList("a1", { year: 2026, createdAt: "2026-11-01T00:00:00.000Z" }),
+  ];
+  const row = { personKind: "FRIEND" };
+  const expected = ["a1", "a2", "b", "old"];
+  assert.deepEqual(idsOf(shoppingListsFor(items, row, "sam", ["ada"])), expected);
+  assert.deepEqual(idsOf(shoppingListsFor(items.slice().reverse(), row, "sam", ["ada"])), expected);
+});
+
+test("a requested list is used only when it is one the shopper can open", () => {
+  const items = [friendList("secret", { visibility: "PRIVATE" }), friendList("one"), friendList("two")];
+  const lists = shoppingListsFor(items, { personKind: "FRIEND" }, "sam", ["ada"]);
+  assert.equal(pickShoppingList(lists, undefined).id, "one");
+  assert.equal(pickShoppingList(lists, "two").id, "two");
+  assert.equal(pickShoppingList(lists, "secret"), null);
+  assert.equal(pickShoppingList(lists, "missing"), null);
+  assert.equal(pickShoppingList([], undefined), null);
+});
+
+test("shapeShoppingPerson lists every eligible list and tags each gift with its list", () => {
+  const rows = [{ id: "g1", kind: "CUSTOM", title: "Kettle", quantity: 1 }];
+  const open = [{ giftId: "g1", slot: 1, status: "OPEN", claimId: "c1" }];
+  const lists = [friendList("one"), friendList("two", { revealedAt: "2026-12-26T00:00:00.000Z", readOnly: true })];
+  const shaped = shapeShoppingPerson("p1", "one", rows, open, "sam", "tag", [], {}, [], lists);
+  assert.deepEqual(shaped.lists, [
+    { id: "one", name: "one", revealed: false, readOnly: false },
+    { id: "two", name: "two", revealed: true, readOnly: true },
+  ]);
+  assert.equal(shaped.listId, "one");
+  assert.equal(shaped.gifts[0].listId, "one");
+  const none = shapeShoppingPerson("p1", null, [], [], "sam", "tag", [], {}, [], []);
+  assert.deepEqual(none, { personId: "p1", listId: null, lists: [], gifts: [], openCount: 0, myPokes: [] });
+});
+
+test("only a real friend or a managed child can be added to a shopping list", () => {
+  assert.equal(shoppingPersonAllowed("NAME", undefined, []), true);
+  assert.equal(shoppingPersonAllowed("FRIEND", "ada", [{ sk: "FRIEND#ada" }]), true);
+  assert.equal(shoppingPersonAllowed("FRIEND", "ada", []), false);
+  assert.equal(shoppingPersonAllowed("FRIEND", "ada", [{ sk: "FRIEND#bo" }]), false);
+  assert.equal(shoppingPersonAllowed("FRIEND", "ada", [{ sk: "CHILD#ada" }]), false);
+  assert.equal(shoppingPersonAllowed("FRIEND", undefined, [{ sk: "FRIEND#undefined" }]), false);
+  assert.equal(shoppingPersonAllowed("CHILD", "kid", [{ sk: "CHILD#kid" }]), true);
+  assert.equal(shoppingPersonAllowed("CHILD", "kid", [{ sk: "COMANAGER#kid" }]), true);
+  assert.equal(shoppingPersonAllowed("CHILD", "kid", [{ sk: "FRIEND#kid" }]), false);
+  assert.equal(shoppingPersonAllowed("CHILD", "kid", []), false);
+});
+
+test("adding a shopping person checks the relationship before the write", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "../resolver-src/manifest.json"), "utf8"));
+  const steps = manifest.pipelines["Mutation.addShoppingPerson"];
+  assert.ok(steps.indexOf("checkShoppingPerson") !== -1);
+  assert.ok(steps.indexOf("checkShoppingPerson") < steps.indexOf("shoppingWrite"));
+  const reads = manifest.pipelines["Query.shoppingPerson"];
+  assert.ok(reads.indexOf("queryFriendIds") < reads.indexOf("queryRecipientLists"));
 });
 
 const revealedList = { ...adultList, revealedAt: "2026-12-26T00:00:00.000Z" };

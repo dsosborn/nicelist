@@ -290,9 +290,17 @@ export type CheckoutLink = {
   url: string;
 };
 
+export type ShoppingPersonList = {
+  id: string;
+  name: string;
+  revealed: boolean;
+  readOnly: boolean;
+};
+
 export type ShoppingPersonGifts = {
   personId: string;
   listId: string | null;
+  lists: ShoppingPersonList[];
   gifts: ShopperGift[];
   openCount: number;
   myPokes: Poke[];

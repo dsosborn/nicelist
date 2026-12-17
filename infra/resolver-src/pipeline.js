@@ -101,6 +101,7 @@ export function response(ctx) {
       stash.pokes || [],
       stash.profiles || {},
       stash.contributions || [],
+      stash.personLists || [],
     );
   }
   if (stash.shape === "ideas") {

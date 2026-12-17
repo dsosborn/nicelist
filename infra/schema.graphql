@@ -349,9 +349,17 @@ type CheckoutLink @aws_cognito_user_pools {
   url: String!
 }
 
+type ShoppingPersonList @aws_cognito_user_pools {
+  id: ID!
+  name: String!
+  revealed: Boolean!
+  readOnly: Boolean!
+}
+
 type ShoppingPersonGifts @aws_cognito_user_pools {
   personId: ID!
   listId: ID
+  lists: [ShoppingPersonList!]!
   gifts: [ShopperGift!]!
   openCount: Int!
   myPokes: [Poke!]!
@@ -398,7 +406,7 @@ type Query {
   friends: FriendsView! @aws_cognito_user_pools
   myShoppingLists: [ShoppingListSummary!]! @aws_cognito_user_pools
   shoppingList(id: ID): ShoppingList! @aws_cognito_user_pools
-  shoppingPerson(personId: ID!, shoppingListId: ID): ShoppingPersonGifts @aws_cognito_user_pools
+  shoppingPerson(personId: ID!, shoppingListId: ID, listId: ID): ShoppingPersonGifts @aws_cognito_user_pools
   receivedGifts: [ReceivedGift!]! @aws_cognito_user_pools
   thankYouList(listId: ID!): ThankYouList @aws_cognito_user_pools
   readProduct(url: String!): ProductPage! @aws_cognito_user_pools

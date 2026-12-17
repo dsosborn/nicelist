@@ -761,16 +761,59 @@ export async function deleteShoppingList(id?: string) {
   await gql(`mutation ($id: ID) { deleteShoppingList(id: $id) }`, { id: id ?? null });
 }
 
-export async function fetchShoppingPerson(personId: string, shoppingListId?: string) {
+export async function fetchShoppingPerson(
+  personId: string,
+  shoppingListId?: string,
+  listId?: string,
+) {
   const data = await gql<{ shoppingPerson: ShoppingPersonGifts | null }>(
-    `query ($personId: ID!, $shoppingListId: ID) {
-      shoppingPerson(personId: $personId, shoppingListId: $shoppingListId) {
-        personId listId openCount myPokes { ${pokeFields} } gifts { ${shopperGiftFields} }
+    `query ($personId: ID!, $shoppingListId: ID, $listId: ID) {
+      shoppingPerson(personId: $personId, shoppingListId: $shoppingListId, listId: $listId) {
+        personId listId lists { id name revealed readOnly } openCount myPokes { ${pokeFields} } gifts { ${shopperGiftFields} }
       }
     }`,
-    { personId, shoppingListId: shoppingListId ?? null },
+    { personId, shoppingListId: shoppingListId ?? null, listId: listId ?? null },
   );
   return data.shoppingPerson;
+}
+
+export type ShoppingPersonListView = {
+  id: string;
+  name: string;
+  revealed: boolean;
+  readOnly: boolean;
+  gifts: ShopperGift[];
+  myPokes: Poke[];
+};
+
+export async function fetchShoppingPersonLists(
+  personId: string,
+  shoppingListId?: string,
+): Promise<ShoppingPersonListView[]> {
+  const first = await fetchShoppingPerson(personId, shoppingListId);
+  if (!first) return [];
+  const headers = first.lists ?? [];
+  const others = await Promise.all(
+    headers
+      .filter((header) => header.id !== first.listId)
+      .map((header) => fetchShoppingPerson(personId, shoppingListId, header.id)),
+  );
+  const rest = new Map(
+    headers
+      .filter((header) => header.id !== first.listId)
+      .map((header, index) => [header.id, others[index]] as const),
+  );
+  return headers.map((header) => {
+    const view = header.id === first.listId ? first : rest.get(header.id);
+    return {
+      id: header.id,
+      name: header.name,
+      revealed: header.revealed,
+      readOnly: header.readOnly,
+      gifts: view?.gifts ?? [],
+      myPokes: view?.myPokes ?? [],
+    };
+  });
 }
 
 export async function askForIdeas(listId: string, band: PriceBand) {
