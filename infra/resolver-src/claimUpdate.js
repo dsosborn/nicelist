@@ -13,7 +13,7 @@ export function request(ctx) {
       operation: "UpdateItem",
       key: util.dynamodb.toMapValues({ listId: ctx.stash.listId, sk: sk }),
       update: {
-        expression: "SET #status = :open REMOVE shopperId, shopperName, shopperNote",
+        expression: "SET #status = :open REMOVE shopperId, shopperName, shopperNote, credit, fromLabel",
         expressionNames: { "#status": "status" },
         expressionValues: util.dynamodb.toMapValues({ ":open": "OPEN" }),
       },
@@ -60,6 +60,8 @@ export function response(ctx) {
         claim.shopperId = null;
         claim.shopperName = null;
         claim.shopperNote = null;
+        claim.credit = null;
+        claim.fromLabel = null;
       } else if (ctx.stash.nextNote != null) {
         claim.shopperNote = ctx.stash.nextNote;
       }

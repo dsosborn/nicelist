@@ -8,6 +8,7 @@ export type ClaimStatus = "OPEN" | "RESERVED" | "PURCHASED";
 export type PriceBand = "UNDER_25" | "MID" | "OVER_75";
 export type PersonKind = "FRIEND" | "CHILD" | "NAME";
 export type ReceivedSource = "WISHLIST" | "SUGGESTION";
+export type ThankYouGroupKind = "GIVER" | "FRIEND" | "SURPRISE" | "UNCONFIRMED";
 
 export type Profile = {
   id: string;
@@ -73,6 +74,7 @@ export type OwnerListSummary = {
   name: string;
   visibility: Visibility;
   revealedAt: string | null;
+  thanksOpenedAt: string | null;
   shareToken: string;
   recipientId: string;
   recipientName: string;
@@ -86,6 +88,7 @@ export type OwnerList = {
   name: string;
   visibility: Visibility;
   revealedAt: string | null;
+  thanksOpenedAt: string | null;
   shareToken: string;
   recipientId: string;
   recipientName: string;
@@ -106,6 +109,8 @@ export type ShopperSlot = {
   shopperNote: string | null;
   claimId: string | null;
   mine: boolean;
+  credit: boolean | null;
+  fromLabel: string | null;
 };
 
 export type ShopperGift = {
@@ -140,11 +145,35 @@ export type ShopperList = {
   recipientAvatarId: string | null;
   visibility: Visibility;
   revealed: boolean;
+  creditLocked: boolean;
   gifts: ShopperGift[];
   openCount: number;
   commissionDisclosure: boolean;
   myPokes: Poke[];
   canPoke: boolean;
+};
+
+export type ThankYouRow = {
+  id: string;
+  giftId: string;
+  title: string;
+  count: number;
+  amountCents: number | null;
+};
+
+export type ThankYouGroup = {
+  id: string;
+  kind: ThankYouGroupKind;
+  label: string;
+  avatarId: string | null;
+  thanked: boolean | null;
+  rows: ThankYouRow[];
+};
+
+export type ThankYouList = {
+  listId: string;
+  openedAt: string;
+  groups: ThankYouGroup[];
 };
 
 export type GuestGift = {
