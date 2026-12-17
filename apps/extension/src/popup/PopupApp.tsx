@@ -80,7 +80,6 @@ const styles = stylex.create({
   },
   error: { color: "#b91c1c", fontSize: "0.875rem", margin: 0 },
   saved: { color: "#166534", fontSize: "0.875rem", margin: 0 },
-  hint: { color: "#52525b", fontSize: "0.8125rem", margin: 0 },
 });
 
 async function readActiveTabProduct(): Promise<ProductPageFields> {
@@ -249,7 +248,7 @@ export function PopupApp() {
               listId,
               title: title.trim(),
               url: url.trim(),
-              priceCents: price ? Math.round(Number(price) * 100) : null,
+              priceCents: price && !amazon ? Math.round(Number(price) * 100) : null,
               priceSource: priceTouched ? "OWNER" : price ? "PAGE" : null,
               notes: notes.trim(),
               imageUrl: amazon ? null : imageUrl,
@@ -297,24 +296,21 @@ export function PopupApp() {
             {...stylex.props(styles.input)}
           />
         </label>
-        <label {...stylex.props(styles.label)}>
-          <span>Price</span>
-          <input
-            aria-label="Price"
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => {
-              setPrice(event.target.value);
-              setPriceTouched(true);
-            }}
-            {...stylex.props(styles.input)}
-          />
-          {amazon ? (
-            <span {...stylex.props(styles.hint)}>
-              Amazon prices aren&apos;t copied. Add one yourself if you&apos;d like shoppers to see it.
-            </span>
-          ) : null}
-        </label>
+        {amazon ? null : (
+          <label {...stylex.props(styles.label)}>
+            <span>Price</span>
+            <input
+              aria-label="Price"
+              inputMode="decimal"
+              value={price}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setPriceTouched(true);
+              }}
+              {...stylex.props(styles.input)}
+            />
+          </label>
+        )}
         <label {...stylex.props(styles.label)}>
           <span>Notes (size, color, or variant)</span>
           <input

@@ -2,58 +2,53 @@ import { describe, expect, it } from "vitest";
 import { readProductFromDocument } from "../src/content/readProduct";
 
 describe("readProductFromDocument", () => {
-  it("keeps the exact URL (ignoring canonical) and puts selected Amazon variants in the note, without price or image", () => {
+  it("keeps the exact URL (ignoring canonical) and reads the JSON-LD price and image", () => {
     const doc = new DOMParser().parseFromString(
       `<!doctype html>
       <html>
         <head>
-          <link rel="canonical" href="https://www.amazon.com/dp/B00PARENT" />
+          <link rel="canonical" href="https://shop.example/p/PARENT" />
           <script type="application/ld+json">
             {"@type":"Product","name":" Merino Crew Sweater ","image":"https://cdn.example/sweater.jpg","offers":{"price":"68.50"}}
           </script>
         </head>
-        <body>
-          <div id="variation_size_name"><span class="selection">Medium</span></div>
-          <div id="variation_color_name"><span class="selection">Navy</span></div>
-        </body>
       </html>`,
       "text/html",
     );
-    const exactUrl =
-      "https://www.amazon.com/dp/B00VARIANT?th=1&psc=1&size=M#details";
+    const exactUrl = "https://shop.example/p/VARIANT?th=1&psc=1&size=M#details";
     const result = readProductFromDocument(doc, exactUrl);
     expect(result.title).toBe("Merino Crew Sweater");
     expect(result.url).toBe(exactUrl);
-    expect(result.priceCents).toBeNull();
-    expect(result.variantNote).toBe("size: Medium, color: Navy");
-    expect(result.imageUrl).toBeNull();
+    expect(result.priceCents).toBe(6850);
+    expect(result.imageUrl).toBe("https://cdn.example/sweater.jpg");
   });
 
-  it("returns no price or image on an Amazon page, whatever the page offers", () => {
+  it("reads nothing but the address from an Amazon page", () => {
     const doc = new DOMParser().parseFromString(
       `<!doctype html>
       <html>
         <head>
+          <title>Amazon.com: Electric Kettle</title>
+          <meta property="og:title" content="Electric Kettle" />
           <meta property="og:image" content="https://m.media-amazon.com/images/I/kettle.jpg" />
           <script type="application/ld+json">
             {"@type":"Product","name":"Electric Kettle","image":"https://m.media-amazon.com/images/I/kettle.jpg","offers":{"price":"35.00"}}
           </script>
         </head>
         <body>
+          <h1 id="productTitle">Electric Kettle</h1>
           <div id="corePrice_feature_div"><span class="a-offscreen">$35.00</span></div>
           <div id="variation_color_name"><span class="selection">Steel</span></div>
+          <select name="size"><option value="1" selected>Large</option></select>
         </body>
       </html>`,
       "text/html",
     );
     const url = "https://www.amazon.com/dp/B0TEST?th=1";
-    const result = readProductFromDocument(doc, url);
-    expect(result.title).toBe("Electric Kettle");
-    expect(result.url).toBe(url);
-    expect(result.priceCents).toBeNull();
-    expect(result.imageUrl).toBeNull();
-    expect(result.variantNote).toBe("color: Steel");
-    expect(readProductFromDocument(doc, "https://amzn.to/abc").priceCents).toBeNull();
+    const empty = { title: "", url, priceCents: null, variantNote: "", imageUrl: null };
+    expect(readProductFromDocument(doc, url)).toEqual(empty);
+    const short = "https://amzn.to/abc";
+    expect(readProductFromDocument(doc, short)).toEqual({ ...empty, url: short });
   });
 
   it("refuses an Amazon CDN image on a page that is not Amazon", () => {
