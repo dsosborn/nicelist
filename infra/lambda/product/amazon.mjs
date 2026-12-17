@@ -50,9 +50,30 @@ function amazonCutAt(text, chars) {
   }, -1);
 }
 
+const AMAZON_ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+const AMAZON_HEX = "0123456789abcdef";
+
+function amazonUnescape(text) {
+  return text.split("%").reduce((out, part, index) => {
+    if (index === 0) return part;
+    const high = AMAZON_HEX.indexOf(part.charAt(0));
+    const low = AMAZON_HEX.indexOf(part.charAt(1));
+    const code = high * 16 + low;
+    if (part.length < 2 || high === -1 || low === -1 || code < 32 || code > 126) {
+      return out + "%" + part;
+    }
+    return out + AMAZON_ASCII.charAt(code - 32).toLowerCase() + part.substring(2);
+  }, "");
+}
+
+function amazonSimplify(raw) {
+  const stripped = ["\t", "\n", "\r"].reduce((text, ch) => text.split(ch).join(""), "" + raw);
+  return ["\u3002", "\uff0e", "\uff61"].reduce((text, ch) => text.split(ch).join("."), stripped);
+}
+
 function amazonHostOf(raw) {
   if (raw === undefined || raw === null) return "";
-  let text = ("" + raw).trim().toLowerCase();
+  let text = amazonSimplify(raw).trim().toLowerCase();
   const scheme = text.indexOf("://");
   const firstCut = amazonCutAt(text, "/?#\\");
   if (scheme !== -1 && (firstCut === -1 || scheme < firstCut)) {
@@ -66,6 +87,7 @@ function amazonHostOf(raw) {
   if (at !== -1) host = host.substring(at + 1);
   const colon = host.indexOf(":");
   if (colon !== -1) host = host.substring(0, colon);
+  host = amazonUnescape(host);
   const end = host.split("").reduce((last, ch, index) => (ch === "." ? last : index + 1), 0);
   return host.substring(0, end);
 }
@@ -88,7 +110,8 @@ function isAmazonUrl(raw) {
 }
 
 function isAmazonImageUrl(raw) {
-  return amazonHostMatches(amazonHostOf(raw), AMAZON_IMAGE_DOMAINS);
+  const host = amazonHostOf(raw);
+  return amazonHostMatches(host, AMAZON_IMAGE_DOMAINS) || amazonHostMatches(host, AMAZON_RETAIL_DOMAINS);
 }
 
 export { amazonHostOf, isAmazonUrl, isAmazonImageUrl };
