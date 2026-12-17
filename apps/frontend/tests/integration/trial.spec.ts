@@ -134,11 +134,13 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
     .click();
 
   await expect(page.getByText("1 of 1 were purchased")).toBeVisible();
-  await expect(page.locator("body")).not.toContainText("Purchased by Sam");
+  await expect(page.locator("body")).not.toContainText("Purchased by");
   await page
     .getByRole("button", { name: "See which gifts were purchased" })
     .click();
-  await expect(page.getByText("Purchased by Sam")).toBeVisible();
+  await expect(page.getByText("Purchased", { exact: true })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Purchased by");
+  await expect(page.locator("body")).not.toContainText("Bought by");
   await expect(page.getByText("Blackhawks tickets")).toBeVisible();
   await expect(page.locator("body")).not.toContainText("Bought by Sam");
 

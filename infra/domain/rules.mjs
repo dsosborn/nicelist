@@ -514,24 +514,18 @@ function ownerGiftView(gift, claims, showSlots, extra) {
   const view = giftFields(gift);
   if (extra && extra.listId) view.listId = extra.listId;
   if (!showSlots) return view;
-  const profiles = extra && extra.profiles;
   const rows = claimsForGift(claims, gift.id);
   view.slots = rows.map((row) => {
     const purchased = row.status === "PURCHASED";
-    const slot = {
+    return {
       index: row.slot,
       status: purchased ? "PURCHASED" : "OPEN",
     };
-    if (purchased) {
-      slot.shopperName = nameFromProfiles(profiles, row.shopperId, row.shopperName);
-    }
-    return slot;
   });
   if (extra && extra.contributions) {
-    const progress = contributionTotals(gift, extra.contributions, true, null);
+    const progress = contributionTotals(gift, extra.contributions, false, null);
     view.contributedCents = progress.contributedCents;
     view.netCents = progress.netCents;
-    view.contributors = progress.contributors;
   }
   return view;
 }
@@ -691,7 +685,6 @@ function shapeMyList(list, gifts, claims, userId, tag, pokes, profiles, contribu
         .filter((gift) => gift)
     : rows.map((row) =>
         ownerGiftView(row, claims, showSlots, {
-          profiles: profiles,
           contributions: showSlots ? contributions : null,
           listId: list.id,
         }),

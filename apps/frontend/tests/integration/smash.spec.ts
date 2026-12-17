@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { TrialFixtureWorld } from "./fixtures";
 
-test("paste fill, hidden contribution, thank-you names, next season, and claim mail skips the owner", async ({
+test("paste fill, hidden contribution, no buyer names at reveal, next season, and claim mail skips the owner", async ({
   page,
 }) => {
   const world = new TrialFixtureWorld();
@@ -74,9 +74,10 @@ test("paste fill, hidden contribution, thank-you names, next season, and claim m
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Reveal" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Reveal" }).click();
-  await expect(page.locator("body")).not.toContainText("Purchased by Sam");
+  await expect(page.locator("body")).not.toContainText("Purchased by");
   await page.getByRole("button", { name: "See which gifts were purchased" }).click();
-  await expect(page.getByText("Purchased by Sam")).toBeVisible();
+  await expect(page.getByText("Purchased", { exact: true })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Purchased by");
 
   await page.getByRole("link", { name: "Shopping Lists" }).click();
   await page.getByRole("link", { name: "Christmas 2026" }).click();

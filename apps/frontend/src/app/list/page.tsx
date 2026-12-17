@@ -354,7 +354,7 @@ function OwnView({
               {!list.revealedAt ? (
                 <ConfirmDialog
                   title="Reveal this list?"
-                  description="You will see which gifts were purchased, and who bought them, so you can say thank you. New reservations stop."
+                  description="You will see how many gifts were purchased. New reservations stop."
                   confirmLabel="Reveal"
                   onConfirm={async () => {
                     const revealed = await revealList(list.id);
@@ -569,11 +569,6 @@ function OwnerGiftCard({
       {showClaims && list.revealedAt && gift.contributedCents ? (
         <section>
           <p>Received {dollars(gift.contributedCents)}</p>
-          {gift.contributors?.map((person) => (
-            <p key={person.id}>
-              {person.displayName} contributed {dollars(person.amountCents)}
-            </p>
-          ))}
           <Button
             variant="quiet"
             type="button"
@@ -606,11 +601,7 @@ function OwnerGiftCard({
               key={slot.index}
               
             >
-              {slot.status === "PURCHASED"
-                ? slot.shopperName
-                  ? `Purchased by ${slot.shopperName}`
-                  : "Purchased"
-                : "Still open"}
+              {slot.status === "PURCHASED" ? "Purchased" : "Still open"}
             </Status>
           ))
         : null}

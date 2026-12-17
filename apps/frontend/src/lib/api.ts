@@ -141,7 +141,7 @@ const contributorFields = `id displayName amountCents mine`;
 
 const ownerGiftFields = `
   id listId kind title url imageUrl price priceSource priceBand goalCents notes quantity timingPhrase membershipPhrase image createdAt
-  slots { index status shopperName }
+  slots { index status }
   shopperSlots { index status shopperName avatarId shopperNote claimId mine }
   openCount contributedCents netCents
   contributors { ${contributorFields} }
