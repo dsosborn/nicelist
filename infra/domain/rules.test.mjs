@@ -76,7 +76,7 @@ test("owner payload before reveal has no claim fields", () => {
   assert.equal(list.gifts[0].slots, undefined);
 });
 
-test("owner payload after reveal names the buyer of a purchased gift and hides reserved names", () => {
+test("owner payload after reveal shows purchased quantities without buyer names", () => {
   const revealed = { ...adultList, revealedAt: "2026-12-26T00:00:00.000Z" };
   assert.equal(ownerSeesClaims(revealed, "ada"), true);
   const view = ownerGiftView(gift, claims, true);
@@ -91,7 +91,8 @@ test("owner payload after reveal names the buyer of a purchased gift and hides r
     true,
   );
   assert.equal(purchased.slots[0].status, "PURCHASED");
-  assert.equal(purchased.slots[0].shopperName, "Sam");
+  assert.equal(Object.hasOwn(purchased.slots[0], "shopperName"), false);
+  assert.equal(JSON.stringify(purchased).includes("Sam"), false);
   const list = shapeMyList(revealed, [gift], claims, "ada");
   assert.equal(JSON.stringify(list).includes("Sam"), false);
   assert.equal(list.gifts[0].slots[0].status, "OPEN");
@@ -101,7 +102,9 @@ test("owner payload after reveal names the buyer of a purchased gift and hides r
     [{ giftId: "g1", slot: 1, status: "PURCHASED", shopperId: "sam", shopperName: "Sam", claimId: "c1" }],
     "ada",
   );
-  assert.equal(bought.gifts[0].slots[0].shopperName, "Sam");
+  assert.equal(bought.gifts[0].slots[0].status, "PURCHASED");
+  assert.equal(Object.hasOwn(bought.gifts[0].slots[0], "shopperName"), false);
+  assert.equal(JSON.stringify(bought).includes("Sam"), false);
 });
 
 test("shopper and managing adult payloads include who claimed the gift", () => {
@@ -311,7 +314,8 @@ test("contributions stay hidden from the owner until reveal and guests see progr
   const after = ownerGiftView(funded, claims, true, { contributions });
   assert.equal(after.contributedCents, 5000);
   assert.equal(after.netCents, 4825);
-  assert.equal(after.contributors[0].displayName, "Sam");
+  assert.equal(Object.hasOwn(after, "contributors"), false);
+  assert.equal(JSON.stringify(after).includes("Sam"), false);
   const guest = guestGiftView(funded, claims, "", contributions);
   assert.equal(guest.contributedCents, 5000);
   assert.equal(Object.hasOwn(guest, "contributors"), false);
