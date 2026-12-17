@@ -6,7 +6,7 @@
     "plan": "terraform plan",
     "apply": "terraform apply",
     "validate": "terraform validate",
-    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs lambda/product/amazon.test.mjs lambda/smash.test.mjs scripts/amazon-cleanup.test.mjs",
+    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs lambda/product/amazon.test.mjs lambda/product/amazonProvider.test.mjs lambda/smash.test.mjs scripts/amazon-cleanup.test.mjs",
     "bundle": "node scripts/bundle-resolvers.mjs",
     "destroy": "terraform destroy"
   }
