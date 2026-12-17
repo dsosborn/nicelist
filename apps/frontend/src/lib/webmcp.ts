@@ -97,12 +97,22 @@ const giftProps = {
   membershipPhrase: { type: "string" },
 };
 
-async function listIdForPerson(personId: string): Promise<string> {
-  const view = await api.fetchShoppingPerson(personId);
-  if (!view?.listId) {
+async function listIdForGift(personId: string, giftId: string): Promise<string> {
+  const lists = await api.fetchShoppingPersonLists(personId);
+  const found = lists.find((list) => list.gifts.some((gift) => gift.id === giftId));
+  if (!found) {
+    throw new Error("That gift is not on a wishlist you can open for this person.");
+  }
+  return found.id;
+}
+
+async function listIdForPoke(personId: string): Promise<string> {
+  const lists = await api.fetchShoppingPersonLists(personId);
+  const open = lists.find((list) => !list.revealed && !list.readOnly) ?? lists[0];
+  if (!open) {
     throw new Error("That person does not have a wishlist you can open.");
   }
-  return view.listId;
+  return open.id;
 }
 
 export function buildNicelistTools(options: Options): Tool[] {
@@ -681,7 +691,7 @@ export function buildNicelistTools(options: Options): Tool[] {
           annotations: { destructiveHint: true },
           execute: (input) =>
             run(async () => {
-              const listId = await listIdForPerson(String(input.personId));
+              const listId = await listIdForPoke(String(input.personId));
               return api.pokeList(listId, input.band as api.PriceBand);
             }),
         },
@@ -700,7 +710,7 @@ export function buildNicelistTools(options: Options): Tool[] {
           },
           execute: (input) =>
             run(async () => {
-              const listId = await listIdForPerson(String(input.personId));
+              const listId = await listIdForGift(String(input.personId), String(input.giftId));
               return api.reserveGift(
                 listId,
                 String(input.giftId),
@@ -725,7 +735,7 @@ export function buildNicelistTools(options: Options): Tool[] {
           },
           execute: (input) =>
             run(async () => {
-              const listId = await listIdForPerson(String(input.personId));
+              const listId = await listIdForGift(String(input.personId), String(input.giftId));
               return api.setPurchased(
                 listId,
                 String(input.giftId),
@@ -750,7 +760,7 @@ export function buildNicelistTools(options: Options): Tool[] {
           },
           execute: (input) =>
             run(async () => {
-              const listId = await listIdForPerson(String(input.personId));
+              const listId = await listIdForGift(String(input.personId), String(input.giftId));
               return api.releaseGift(
                 listId,
                 String(input.giftId),

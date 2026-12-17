@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -17,6 +17,15 @@ import { purchasedSummary } from "@/components/ShopperPokeSection";
 import { buildTrialEvent, scrubPageAddress } from "@/lib/analytics";
 import { AuthProvider } from "@/context/AuthContext";
 import PrivacyPage from "@/app/privacy/page";
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...actual,
+    fetchShoppingPersonLists: vi.fn(),
+    reserveGift: vi.fn(),
+  };
+});
 
 describe("trial copy and helpers", () => {
   it("uses the exact visibility, timing, membership, and poke band sentences", () => {
@@ -167,6 +176,46 @@ describe("WebMCP tool registry", () => {
     expect(childSafe.some((t) => t.name === "nicelist_pokes")).toBe(false);
     expect(childSafe.some((t) => t.name === "nicelist_rate")).toBe(false);
     expect(childSafe.some((t) => t.name === "nicelist_shop_list")).toBe(false);
+  });
+});
+
+describe("browser-agent shopping tools with a friend who has several lists", () => {
+  const listView = (id: string, giftIds: string[]) => ({
+    id,
+    name: id,
+    revealed: false,
+    readOnly: false,
+    gifts: giftIds.map((giftId) => ({ id: giftId })) as never,
+    myPokes: [],
+  });
+
+  beforeEach(async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(api.fetchShoppingPersonLists).mockReset();
+    vi.mocked(api.reserveGift).mockReset();
+    vi.mocked(api.fetchShoppingPersonLists).mockResolvedValue([
+      listView("list-a", ["gift-a"]),
+      listView("list-b", ["gift-b"]),
+    ]);
+    vi.mocked(api.reserveGift).mockResolvedValue({ id: "ok" } as never);
+  });
+
+  function reserveTool() {
+    const tools = buildNicelistTools({ signedIn: true, childSafe: false, shareToken: null });
+    return tools.find((t) => t.name === "nicelist_shopping_reserve")!;
+  }
+
+  it("reserves a gift on the list that holds it, not the person's first list", async () => {
+    const api = await import("@/lib/api");
+    await reserveTool().execute({ personId: "p1", giftId: "gift-b", note: "blue" });
+    expect(api.reserveGift).toHaveBeenCalledWith("list-b", "gift-b", "blue");
+  });
+
+  it("refuses a gift that is on none of the person's lists", async () => {
+    const api = await import("@/lib/api");
+    const result = await reserveTool().execute({ personId: "p1", giftId: "gift-private" });
+    expect(api.reserveGift).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).toContain("not on a wishlist you can open");
   });
 });
 
