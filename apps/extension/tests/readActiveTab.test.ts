@@ -69,4 +69,43 @@ describe("readActiveTabProduct", () => {
       imageUrl: "https://cdn.example/sweater.jpg",
     });
   });
+
+  it.each([
+    "chrome-extension://abcdefghijklmnop/popup.html",
+    "chrome://newtab",
+    "about:blank",
+    "file:///tmp/page.html",
+  ])("does not read %s or run a page script", async (url) => {
+    document.title = "Popup document";
+    const executeScript = stubChrome(
+      { id: 3, url },
+      "<html><head><title>Scraped</title></head></html>",
+      url,
+    );
+
+    await expect(readActiveTabProduct()).resolves.toBeNull();
+    expect(executeScript).not.toHaveBeenCalled();
+  });
+
+  it("does not keep a non-http address returned by the page script", async () => {
+    const executeScript = stubChrome(
+      { id: 5, url: "https://shop.example/mug" },
+      "<html><head><title>Mug</title></head></html>",
+      "chrome-extension://abcdefghijklmnop/popup.html",
+    );
+
+    await expect(readActiveTabProduct()).resolves.toBeNull();
+    expect(executeScript).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run a page script when the tab has no id", async () => {
+    const executeScript = stubChrome(
+      { url: "https://shop.example/mug" },
+      "<html><head><title>Mug</title></head></html>",
+      "https://shop.example/mug",
+    );
+
+    await expect(readActiveTabProduct()).resolves.toBeNull();
+    expect(executeScript).not.toHaveBeenCalled();
+  });
 });

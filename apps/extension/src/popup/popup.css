@@ -1,0 +1,69 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 360px;
+}
+
+html {
+  color-scheme: light;
+  background: #f6f1ea;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  color: #1c1410;
+  background: #f6f1ea;
+}
+
+p,
+h1 {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid #1c1410;
+  outline-offset: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  html {
+    color-scheme: dark;
+    background: #1c1410;
+  }
+
+  body {
+    color: #f6f1ea;
+    background: #1c1410;
+  }
+
+  :focus-visible {
+    outline-color: #f6f1ea;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

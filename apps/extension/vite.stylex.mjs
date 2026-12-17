@@ -22,8 +22,10 @@ export function stylexVitePlugin() {
           [
             "@stylexjs/babel-plugin",
             {
-              dev: true,
-              test: true,
+              // dev/test class names are debug labels with no matching CSS.
+              // Runtime injection emits atomic classes, so the objects must reference those.
+              dev: false,
+              test: false,
               runtimeInjection: true,
               enableInlinedConditionalMerge: true,
               treeshakeCompensation: true,
