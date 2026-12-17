@@ -82,10 +82,14 @@ const styles = stylex.create({
   saved: { color: "#166534", fontSize: "0.875rem", margin: 0 },
 });
 
-async function readActiveTabProduct(): Promise<ProductPageFields> {
+export async function readActiveTabProduct(): Promise<ProductPageFields> {
   if (typeof chrome !== "undefined" && chrome.tabs?.query && chrome.scripting?.executeScript) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id && tab.url && /^https?:\/\//i.test(tab.url)) {
+      // Amazon's terms don't allow reading the page. The address is the whole product.
+      if (isAmazonUrl(tab.url)) {
+        return readProductFromDocument(new DOMParser().parseFromString("", "text/html"), tab.url);
+      }
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: () => {
