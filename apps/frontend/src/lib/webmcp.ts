@@ -132,7 +132,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_read_list",
         description:
-          "Read a list this adult manages. Their own list omits shopper names until reveal. After reveal, purchased quantities are shown without buyer names. Reserved slots stay unlabeled.",
+          "Read a list this adult manages. Their own list omits reservations and purchases until reveal. After reveal, purchased quantities are shown, never buyer names. Reserved slots stay unlabeled.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },

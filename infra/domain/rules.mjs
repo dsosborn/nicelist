@@ -635,7 +635,6 @@ function shapeMyList(list, gifts, claims, userId, tag, pokes, profiles, contribu
         .filter((gift) => gift)
     : rows.map((row) =>
         ownerGiftView(row, claims, showSlots, {
-          profiles: profiles,
           contributions: showSlots ? contributions : null,
           listId: list.id,
         }),
