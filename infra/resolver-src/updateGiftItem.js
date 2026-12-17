@@ -18,6 +18,7 @@ export function request(ctx) {
     notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
     price: nextPrice,
     priceSource: nextPriceSource,
+    priceBand: ctx.args.priceBand === undefined ? current.priceBand : ctx.args.priceBand,
     imageUrl: ctx.args.imageUrl === undefined || ctx.args.imageUrl === null ? current.imageUrl : ctx.args.imageUrl,
     goalCents: ctx.args.goalCents === undefined ? current.goalCents : ctx.args.goalCents,
     quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
@@ -60,6 +61,12 @@ export function request(ctx) {
       removes.push("price");
       removes.push("priceSource");
     }
+  }
+  if (parsed.value.priceBand) {
+    expression += ", priceBand = :priceBand";
+    values[":priceBand"] = parsed.value.priceBand;
+  } else if (current.priceBand) {
+    removes.push("priceBand");
   }
   if (amazon) {
     removes.push("imageUrl");
@@ -117,5 +124,7 @@ export function response(ctx) {
   gift.quantity = value.quantity;
   gift.timingPhrase = value.timingPhrase;
   gift.membershipPhrase = value.membershipPhrase;
+  gift.priceBand = value.priceBand;
+  gift.priceBand = giftBand(gift);
   return gift;
 }

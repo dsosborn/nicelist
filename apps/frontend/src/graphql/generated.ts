@@ -52,6 +52,7 @@ export type OwnerGift = {
   imageUrl: string | null;
   price: number | null;
   priceSource: PriceSource | null;
+  priceBand: PriceBand | null;
   goalCents: number | null;
   notes: string | null;
   quantity: number;
@@ -119,6 +120,7 @@ export type ShopperGift = {
   imageUrl: string | null;
   price: number | null;
   priceSource: PriceSource | null;
+  priceBand: PriceBand | null;
   goalCents: number | null;
   notes: string | null;
   quantity: number;
@@ -158,6 +160,7 @@ export type GuestGift = {
   imageUrl: string | null;
   price: number | null;
   priceSource: PriceSource | null;
+  priceBand: PriceBand | null;
   goalCents: number | null;
   notes: string | null;
   quantity: number;

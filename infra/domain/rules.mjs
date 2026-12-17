@@ -19,9 +19,10 @@ const LIMITS = {
 
 const DEFAULT_YEAR = 2026;
 
-// Option B from issue #12: an Amazon gift may show a price only when the list owner typed it.
-// Set to false for Option A (no price at all on Amazon gifts).
-const AMAZON_OWNER_PRICE_ALLOWED = true;
+// Option A from issue #12: an Amazon gift never stores or shows an exact price, not even one the
+// list owner typed. An owner may pick a budget tier (priceBand) instead. Set to true to bring back
+// owner-typed Amazon prices (Option B).
+const AMAZON_OWNER_PRICE_ALLOWED = false;
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const BANDS = { UNDER_25: 1, MID: 1, OVER_75: 1 };
@@ -163,6 +164,8 @@ function validateGiftInput(input) {
       return { error: "Price is invalid." };
     }
   }
+  const hasBand = input.priceBand !== undefined && input.priceBand !== null && input.priceBand !== "";
+  if (hasBand && !BANDS[input.priceBand]) return { error: "Budget tier is invalid." };
   const typedImageUrl = clean(input.imageUrl);
   if (typedImageUrl.length > LIMITS.imageUrl) return { error: "Image link is too long." };
   let goalCents = null;
@@ -209,6 +212,7 @@ function validateGiftInput(input) {
       quantity: quantity,
       price: hasPrice && keepPrice ? input.price : null,
       priceSource: hasPrice && keepPrice ? priceSource : null,
+      priceBand: hasBand ? input.priceBand : null,
       imageUrl: dropImage(typedImageUrl) ? "" : typedImageUrl,
       goalCents: goalCents,
       timingPhrase: kind === "EXPERIENCE" ? input.timingPhrase : null,
@@ -371,16 +375,22 @@ function retailerMedia(row, ownerPriceAllowed) {
   const price = hasPrice && (!amazon || ownerPriced) ? source.price : null;
   const imageUrl = source.imageUrl || null;
   const image = source.image || null;
+  const explicitBand = BANDS[source.priceBand] ? source.priceBand : null;
   return {
     imageUrl: amazon || isAmazonImageUrl(imageUrl) ? null : imageUrl,
     image: amazon || isAmazonImageUrl(image) ? null : image,
     price: price,
     priceSource: price === null ? null : source.priceSource || null,
+    priceBand: explicitBand || (price === null ? null : bandOf(price)),
   };
 }
 
 function displayPrice(row, ownerPriceAllowed) {
   return retailerMedia(row, ownerPriceAllowed).price;
+}
+
+function giftBand(row) {
+  return retailerMedia(row).priceBand;
 }
 
 function giftFields(gift) {
@@ -394,6 +404,7 @@ function giftFields(gift) {
     imageUrl: media.imageUrl,
     price: media.price,
     priceSource: media.priceSource,
+    priceBand: media.priceBand,
     goalCents:
       gift.goalCents === undefined || gift.goalCents === null || gift.goalCents === ""
         ? null
@@ -590,7 +601,7 @@ function bandOf(price) {
 }
 
 function isThin(gifts, band) {
-  const count = (gifts || []).filter((row) => bandOf(displayPrice(row)) === band).length;
+  const count = (gifts || []).filter((row) => giftBand(row) === band).length;
   return count < 3;
 }
 
@@ -1138,6 +1149,7 @@ export {
   AMAZON_OWNER_PRICE_ALLOWED,
   retailerMedia,
   displayPrice,
+  giftBand,
   ownerGiftView,
   shopperGiftView,
   guestGiftView,

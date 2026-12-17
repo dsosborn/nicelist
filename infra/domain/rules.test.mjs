@@ -4,12 +4,15 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  AMAZON_OWNER_PRICE_ALLOWED,
   appendAssociate,
+  bandOf,
   canPoke,
   claimMailUserIds,
   claimQuantityChange,
   deleteWindows,
   displayPrice,
+  giftBand,
   guestGiftView,
   ideaContext,
   isThin,
@@ -428,7 +431,7 @@ const oakMug = {
   quantity: 1,
 };
 
-test("validateGiftInput strips Amazon images and unowned prices and keeps owner-typed prices", () => {
+test("validateGiftInput strips Amazon images and every Amazon price, even an owner-typed one", () => {
   const base = {
     kind: "PRODUCT",
     title: "Kettle",
@@ -444,8 +447,9 @@ test("validateGiftInput strips Amazon images and unowned prices and keeps owner-
   assert.equal(scraped.image, null);
   assert.equal(validateGiftInput({ ...base, priceSource: "PAGE" }).value.price, null);
   const typed = validateGiftInput({ ...base, priceSource: "OWNER" }).value;
-  assert.equal(typed.price, 3500);
-  assert.equal(typed.priceSource, "OWNER");
+  assert.equal(AMAZON_OWNER_PRICE_ALLOWED, false);
+  assert.equal(typed.price, null);
+  assert.equal(typed.priceSource, null);
   assert.equal(typed.imageUrl, "");
   assert.equal(typed.image, null);
   assert.equal(validateGiftInput({ ...base, url: "https://amzn.to/abc", priceSource: "OWNER" }).value.image, null);
@@ -494,16 +498,16 @@ test("Amazon gifts never expose page images or prices", () => {
     assert.equal(view.priceSource, null);
     assert.equal(view.title, "Kettle");
   }
-  const kept = [
+  const ownerTyped = [
     ownerGiftView(amazonOwnerPriced, [], false),
     shopperGiftView(amazonOwnerPriced, [], "sam", "nicelist-20", false),
     guestGiftView(amazonOwnerPriced, [], "nicelist-20"),
   ];
-  for (const view of kept) {
+  for (const view of ownerTyped) {
     assert.equal(view.imageUrl, null);
     assert.equal(view.image, null);
-    assert.equal(view.price, 2500);
-    assert.equal(view.priceSource, "OWNER");
+    assert.equal(view.price, null);
+    assert.equal(view.priceSource, null);
   }
   const mug = ownerGiftView(oakMug, [], false);
   assert.equal(mug.imageUrl, "https://nicelist.co/gifts/mug");
@@ -534,13 +538,13 @@ test("shopping totals, bands and idea context leave out hidden Amazon prices", (
     { sk: "PLAN#2026#p1#oak1", giftId: "oak1", personId: "p1", kind: "PRODUCT", title: "Oak mug", url: oakMug.url, price: 1800, imageUrl: oakMug.imageUrl },
   ];
   const shopping = shapeShopping(rows, [amazonLegacy, oakMug], 2026);
-  assert.equal(shopping.totalCents, 2500 + 1800 + 1800);
+  assert.equal(shopping.totalCents, 1800 + 1800);
   const [kettle, teapot, mug] = shopping.plannedGifts;
   assert.equal(kettle.price, null);
   assert.equal(kettle.imageUrl, null);
   assert.equal(kettle.image, null);
-  assert.equal(teapot.price, 2500);
-  assert.equal(teapot.priceSource, "OWNER");
+  assert.equal(teapot.price, null);
+  assert.equal(teapot.priceSource, null);
   assert.equal(mug.imageUrl, oakMug.imageUrl);
   assert.equal(mug.priceSource, null);
 
@@ -562,6 +566,39 @@ test("shopping totals, bands and idea context leave out hidden Amazon prices", (
   const context = ideaContext([amazonLegacy, amazonOwnerPriced, oakMug], "MID");
   assert.deepEqual(
     context.gifts.map((row) => row.price),
-    [null, 2500, 1800],
+    [null, null, 1800],
   );
+});
+
+test("the owner picks a budget tier: explicit on Amazon gifts, derived from the price elsewhere", () => {
+  const amazon = { kind: "PRODUCT", title: "Kettle", url: "https://www.amazon.com/dp/B0KETTLE", price: 3500, priceSource: "OWNER" };
+  assert.equal(validateGiftInput(amazon).value.priceBand, null);
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "OVER_75" }).value.priceBand, "OVER_75");
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "OVER_75" }).value.price, null);
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "" }).value.priceBand, null);
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "CHEAP" }).error, "Budget tier is invalid.");
+
+  const mug = { kind: "PRODUCT", title: "Mug", url: SHOP_URL, price: 1800 };
+  assert.equal(validateGiftInput(mug).value.priceBand, null);
+  assert.equal(validateGiftInput({ ...mug, priceBand: "MID" }).value.priceBand, "MID");
+  assert.equal(validateGiftInput({ kind: "CUSTOM", title: "Idea", priceBand: "UNDER_25" }).value.priceBand, "UNDER_25");
+});
+
+test("giftBand prefers the owner's tier, never reads an Amazon price, and falls back to the price band", () => {
+  const amazon = { url: "https://www.amazon.com/dp/B0", price: 9000, priceSource: "OWNER" };
+  assert.equal(giftBand(amazon), null);
+  assert.equal(giftBand({ ...amazon, priceBand: "MID" }), "MID");
+  assert.equal(giftBand({ url: SHOP_URL, price: 1800 }), bandOf(1800));
+  assert.equal(giftBand({ url: SHOP_URL, price: 1800, priceBand: "OVER_75" }), "OVER_75");
+  assert.equal(giftBand({ url: SHOP_URL, price: 1800, priceBand: "bogus" }), "UNDER_25");
+  assert.equal(giftBand({ url: SHOP_URL }), null);
+  assert.equal(ownerGiftView({ ...amazon, id: "a", kind: "PRODUCT", quantity: 1, priceBand: "MID" }, [], false).priceBand, "MID");
+  assert.equal(ownerGiftView({ ...amazon, id: "a", kind: "PRODUCT", quantity: 1 }, [], false).price, null);
+});
+
+test("a tiered Amazon gift counts toward the band so the poke rules still work", () => {
+  const tiered = (id) => ({ id, url: "https://www.amazon.com/dp/B0" + id, kind: "PRODUCT", priceBand: "MID" });
+  assert.equal(isThin([tiered("a"), tiered("b")], "MID"), true);
+  assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "MID"), false);
+  assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "UNDER_25"), true);
 });

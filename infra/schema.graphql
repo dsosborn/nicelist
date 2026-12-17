@@ -105,6 +105,7 @@ type OwnerGift @aws_cognito_user_pools {
   imageUrl: String
   price: Int
   priceSource: PriceSource
+  priceBand: PriceBand
   goalCents: Int
   notes: String
   quantity: Int!
@@ -172,6 +173,7 @@ type ShopperGift @aws_cognito_user_pools {
   imageUrl: String
   price: Int
   priceSource: PriceSource
+  priceBand: PriceBand
   goalCents: Int
   notes: String
   quantity: Int!
@@ -211,6 +213,7 @@ type GuestGift @aws_api_key {
   imageUrl: String
   price: Int
   priceSource: PriceSource
+  priceBand: PriceBand
   goalCents: Int
   notes: String
   quantity: Int!
@@ -395,6 +398,7 @@ type Mutation {
     imageUrl: String
     price: Int
     priceSource: PriceSource
+    priceBand: PriceBand
     goalCents: Int
     notes: String
     quantity: Int
@@ -413,6 +417,7 @@ type Mutation {
     imageUrl: String
     price: Int
     priceSource: PriceSource
+    priceBand: PriceBand
     goalCents: Int
     notes: String
     quantity: Int

@@ -26,6 +26,7 @@ export function request(ctx) {
     imageUrl: gift.imageUrl,
     price: gift.price,
     priceSource: gift.priceSource,
+    priceBand: gift.priceBand,
     goalCents: gift.goalCents,
     notes: gift.notes,
     quantity: gift.quantity,
@@ -37,6 +38,7 @@ export function request(ctx) {
     image: gift.image,
     createdAt: now,
   });
+  gift.priceBand = giftBand(gift);
   return {
     operation: "PutItem",
     key: util.dynamodb.toMapValues({ listId: ctx.stash.list.id, sk: gift.sk }),

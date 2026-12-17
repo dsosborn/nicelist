@@ -96,6 +96,16 @@ function chunksOf(source) {
   return chunks;
 }
 
+// Indentation and whole-line comments cost bytes against the 32 KB limit and mean nothing to the
+// runtime. No resolver or library code uses a multi-line string, so trimming lines is safe.
+function compact(code) {
+  return code
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && line.indexOf("//") !== 0)
+    .join("\n");
+}
+
 function referenced(code, names) {
   const found = [];
   for (const name of names) {
@@ -141,7 +151,8 @@ for (const file of fs.readdirSync(srcDir)) {
   const used = keptChunks(library, body);
   const consts = used.filter((chunk) => chunk.kind === "const").map((chunk) => chunk.code);
   const functions = used.filter((chunk) => chunk.kind === "function").map((chunk) => chunk.code);
-  const bundled = [imports.join("\n"), ...consts, ...functions, body].filter(Boolean).join("\n\n") + "\n";
+  const bundled =
+    [imports.join("\n"), ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
   if (bundled.length > CODE_LIMIT) {
     throw new Error(`${file} is ${bundled.length} characters; AppSync allows ${CODE_LIMIT}`);
   }
