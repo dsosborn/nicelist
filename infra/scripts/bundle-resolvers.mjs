@@ -3,12 +3,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const domainStart = fs.readFileSync(path.join(root, "domain/rules.mjs"), "utf8");
-const exportAt = domainStart.lastIndexOf("\nexport {");
-const domain = (exportAt === -1 ? domainStart : domainStart.slice(0, exportAt)).replace(
-  /^export /gm,
-  "",
-);
+
+function sourceWithoutExports(file) {
+  const text = fs.readFileSync(path.join(root, file), "utf8");
+  const exportAt = text.lastIndexOf("\nexport {");
+  return (exportAt === -1 ? text : text.slice(0, exportAt)).replace(/^export /gm, "");
+}
+
+const domain = sourceWithoutExports("domain/rules.mjs");
+const amazon = sourceWithoutExports("lambda/product/amazon.mjs");
 
 const preamble = `
 const PREFIX = "\${name_prefix}";
@@ -119,7 +122,7 @@ function keptChunks(library, body) {
   return library.filter((chunk) => keep.has(chunk.name));
 }
 
-const library = chunksOf(domain).concat(chunksOf(preamble));
+const library = chunksOf(domain).concat(chunksOf(amazon), chunksOf(preamble));
 const srcDir = path.join(root, "resolver-src");
 const outDir = path.join(root, "resolvers/built");
 fs.mkdirSync(outDir, { recursive: true });

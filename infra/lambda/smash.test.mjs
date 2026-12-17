@@ -1,9 +1,28 @@
 import assert from "node:assert/strict";
+import { register } from "node:module";
 import test from "node:test";
 import { emptyPreview, parseProductHtml, variantFromUrl } from "./product-page.mjs";
 import { isPreviewBot, previewForList, renderPreviewHtml, tokenFromQuery } from "./preview-html.mjs";
 import { claimMail, digestAudience, friendMail, stillOpenMail } from "./mail.mjs";
 import { handler as payments } from "./payments.mjs";
+
+const s3Stub = `
+export class PutObjectCommand { constructor(input) { this.input = input; } }
+export class S3Client { async send(command) { globalThis.__s3Sends.push(command); return {}; } }
+`;
+register(
+  "data:text/javascript," +
+    encodeURIComponent(`
+export async function resolve(specifier, context, next) {
+  if (specifier === "@aws-sdk/client-s3") {
+    return { url: "data:text/javascript," + encodeURIComponent(${JSON.stringify(s3Stub)}), shortCircuit: true };
+  }
+  return next(specifier, context);
+}
+`),
+);
+globalThis.__s3Sends = [];
+const { handler: preview } = await import("./preview.mjs");
 
 test("product parser keeps the requested page and reads json-ld without a canonical link", () => {
   const html = `<html><head>
@@ -70,4 +89,120 @@ test("payments fail closed when Stripe is not configured", async () => {
   delete process.env.STRIPE_SECRET_PARAM;
   const result = await payments({ action: "checkout", amountCents: 500 });
   assert.equal(result.error, "Payments are not configured.");
+});
+
+const productHtml = `<html><head>
+  <meta property="og:image" content="https://m.media-amazon.com/images/I/kettle.jpg" />
+  <script type="application/ld+json">{"@type":"Product","name":"Kettle","offers":{"price":"35.00"},"image":"https://m.media-amazon.com/images/I/kettle.jpg"}</script>
+</head></html>`;
+
+const oakHtml = `<html><head>
+  <meta property="og:image" content="https://cdn.example.com/mug.jpg" />
+  <script type="application/ld+json">{"@type":"Product","name":"Oak mug","offers":{"price":"18.00"}}</script>
+</head></html>`;
+
+async function withStubbedFetch(responder, run) {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return responder(String(url));
+  };
+  process.env.IMAGE_BUCKET = "bucket";
+  process.env.IMAGE_BASE_URL = "https://nicelist.co";
+  globalThis.__s3Sends.length = 0;
+  try {
+    await run(calls);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.IMAGE_BUCKET;
+    delete process.env.IMAGE_BASE_URL;
+  }
+}
+
+const htmlResponse = (body) =>
+  new Response(body, { status: 200, headers: { "content-type": "text/html" } });
+const imageResponse = () =>
+  new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/jpeg" } });
+
+test("the preview Lambda keeps only the title for an Amazon link and never writes to S3", async () => {
+  await withStubbedFetch(
+    () => htmlResponse(productHtml),
+    async (calls) => {
+      const result = await preview({ action: "preview", url: "https://www.amazon.com/dp/B0KETTLE" });
+      assert.equal(result.title, "Kettle");
+      assert.equal(result.price, null);
+      assert.equal(result.imageUrl, null);
+      assert.deepEqual(calls, ["https://www.amazon.com/dp/B0KETTLE"]);
+      assert.equal(globalThis.__s3Sends.length, 0);
+    },
+  );
+});
+
+test("the preview Lambda still copies a non-Amazon image but refuses an Amazon CDN image", async () => {
+  await withStubbedFetch(
+    (url) => (url.endsWith("/mug") ? htmlResponse(oakHtml) : imageResponse()),
+    async () => {
+      const result = await preview({ action: "preview", url: "https://shop.example.com/mug" });
+      assert.equal(result.price, 1800);
+      assert.equal(result.imageUrl.indexOf("https://nicelist.co/gifts/"), 0);
+      assert.equal(globalThis.__s3Sends.length, 1);
+    },
+  );
+  await withStubbedFetch(
+    () => htmlResponse(productHtml),
+    async () => {
+      const result = await preview({ action: "preview", url: "https://shop.example.com/kettle" });
+      assert.equal(result.title, "Kettle");
+      assert.equal(result.imageUrl, null);
+      assert.equal(globalThis.__s3Sends.length, 0);
+    },
+  );
+});
+
+test("the preview Lambda copy action skips Amazon images and Amazon pages", async () => {
+  await withStubbedFetch(
+    () => imageResponse(),
+    async (calls) => {
+      assert.deepEqual(
+        await preview({ action: "copy", url: "https://m.media-amazon.com/images/I/kettle.jpg" }),
+        { imageUrl: null },
+      );
+      assert.deepEqual(
+        await preview({ action: "copy", url: "https://cdn.example.com/x.jpg", pageUrl: "https://amzn.to/abc" }),
+        { imageUrl: null },
+      );
+      assert.equal(calls.length, 0);
+      assert.equal(globalThis.__s3Sends.length, 0);
+      const copied = await preview({ action: "copy", url: "https://cdn.example.com/x.jpg", pageUrl: "https://shop.example.com/x" });
+      assert.equal(copied.imageUrl.indexOf("https://nicelist.co/gifts/"), 0);
+    },
+  );
+});
+
+test("the product preview parser drops Amazon price and image", () => {
+  const parsed = parseProductHtml(productHtml, "https://www.amazon.com/dp/B0KETTLE?th=1");
+  assert.equal(parsed.title, "Kettle");
+  assert.equal(parsed.price, null);
+  assert.equal(parsed.imageUrl, null);
+  const elsewhere = parseProductHtml(productHtml, "https://shop.example.com/kettle");
+  assert.equal(elsewhere.price, 3500);
+  assert.equal(elsewhere.imageUrl, null);
+});
+
+test("link previews skip Amazon gifts for og:image but still list their titles", () => {
+  const html = previewForList({ name: "Ada's list", visibility: "PUBLIC" }, [
+    { title: "Kettle", url: "https://www.amazon.com/dp/B0KETTLE", imageUrl: "https://nicelist.co/gifts/old" },
+    { title: "Oak mug", url: "https://shop.example.com/mug", imageUrl: "https://m.media-amazon.com/images/I/x.jpg" },
+    { title: "Train", url: "https://shop.example.com/train", imageUrl: "https://nicelist.co/gifts/train" },
+  ]);
+  assert.equal(html.includes("Kettle"), true);
+  assert.equal(html.includes("gifts/old"), false);
+  assert.equal(html.includes("media-amazon"), false);
+  assert.equal(html.includes("https://nicelist.co/gifts/train"), true);
+  const onlyAmazon = previewForList({ name: "Ada's list", visibility: "PUBLIC" }, [
+    { title: "Kettle", url: "https://amzn.to/abc", imageUrl: "https://nicelist.co/gifts/old" },
+  ]);
+  assert.equal(onlyAmazon.includes("og:image"), false);
+  assert.equal(onlyAmazon.includes("Kettle"), true);
 });

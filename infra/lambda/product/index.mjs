@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { isAmazonUrl } from "./amazon.mjs";
 import { emptyProduct, parseProductHtml } from "./productPage.mjs";
 
 const MAX_BYTES = 3_000_000;
@@ -70,8 +71,10 @@ async function readBody(response) {
 export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl = lookup) {
   let current = publicUrl(raw);
   if (!current) return emptyProduct();
+  let amazon = false;
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      if (isAmazonUrl(current.href)) amazon = true;
       const records = await lookupImpl(current.hostname, { all: true, verbatim: true });
       if (!records.length || records.some((record) => blockedAddress(record.address))) {
         return emptyProduct();
@@ -94,7 +97,8 @@ export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl
       const type = response.headers.get("content-type") || "";
       if (type && !/html|xml|json/i.test(type)) return emptyProduct();
       const html = await readBody(response);
-      return parseProductHtml(html, current.href);
+      const parsed = parseProductHtml(html, current.href);
+      return amazon ? { ...parsed, image: null, price: null } : parsed;
     }
   } catch {
     return emptyProduct();

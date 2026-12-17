@@ -42,6 +42,11 @@ enum PriceBand {
   OVER_75
 }
 
+enum PriceSource {
+  OWNER
+  PAGE
+}
+
 enum PersonKind {
   FRIEND
   CHILD
@@ -99,6 +104,7 @@ type OwnerGift @aws_cognito_user_pools {
   url: String
   imageUrl: String
   price: Int
+  priceSource: PriceSource
   goalCents: Int
   notes: String
   quantity: Int!
@@ -165,6 +171,7 @@ type ShopperGift @aws_cognito_user_pools {
   url: String
   imageUrl: String
   price: Int
+  priceSource: PriceSource
   goalCents: Int
   notes: String
   quantity: Int!
@@ -203,6 +210,7 @@ type GuestGift @aws_api_key {
   url: String
   imageUrl: String
   price: Int
+  priceSource: PriceSource
   goalCents: Int
   notes: String
   quantity: Int!
@@ -255,6 +263,7 @@ type PlannedGift @aws_cognito_user_pools {
   url: String
   imageUrl: String
   price: Int
+  priceSource: PriceSource
   notes: String
   timingPhrase: TimingPhrase
   membershipPhrase: MembershipPhrase
@@ -385,6 +394,7 @@ type Mutation {
     url: String
     imageUrl: String
     price: Int
+    priceSource: PriceSource
     goalCents: Int
     notes: String
     quantity: Int
@@ -402,6 +412,7 @@ type Mutation {
     url: String
     imageUrl: String
     price: Int
+    priceSource: PriceSource
     goalCents: Int
     notes: String
     quantity: Int
@@ -443,6 +454,7 @@ type Mutation {
     url: String
     imageUrl: String
     price: Int
+    priceSource: PriceSource
     notes: String
     timingPhrase: TimingPhrase
     membershipPhrase: MembershipPhrase
@@ -459,6 +471,7 @@ type Mutation {
     url: String
     imageUrl: String
     price: Int
+    priceSource: PriceSource
     notes: String
     timingPhrase: TimingPhrase
     membershipPhrase: MembershipPhrase

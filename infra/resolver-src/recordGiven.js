@@ -16,7 +16,7 @@ export function request(ctx) {
       personId: ctx.args.personId,
       claimId: ctx.args.giftId + "#" + ctx.args.slot,
       title: gift.title || "A gift",
-      price: typeof gift.price === "number" ? gift.price : 0,
+      price: typeof displayPrice(gift) === "number" ? displayPrice(gift) : 0,
       on: false,
     }),
   };

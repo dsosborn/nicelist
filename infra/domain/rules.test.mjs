@@ -9,8 +9,10 @@ import {
   claimMailUserIds,
   claimQuantityChange,
   deleteWindows,
+  displayPrice,
   guestGiftView,
   ideaContext,
+  isThin,
   openListError,
   ownerGiftView,
   ownerSeesClaims,
@@ -18,6 +20,7 @@ import {
   pickReserve,
   ratingDelta,
   ratingLine,
+  retailerMedia,
   seasonLockError,
   shapeFriends,
   shapeGuestList,
@@ -30,6 +33,8 @@ import {
   validateGiftInput,
   visiblePokes,
 } from "./rules.mjs";
+
+const SHOP_URL = "https://shop.example.com/p/1";
 
 const gift = {
   id: "g1",
@@ -208,9 +213,9 @@ test("pokes matrix: editor sees all open pokes even before reveal, shopper sees 
   assert.equal(Object.hasOwn(guest, "myPokes"), false);
 
   const threeCheap = [
-    { ...gift, id: "a", price: 1000 },
-    { ...gift, id: "b", price: 1500 },
-    { ...gift, id: "c", price: 2000 },
+    { ...gift, id: "a", url: SHOP_URL, price: 1000 },
+    { ...gift, id: "b", url: SHOP_URL, price: 1500 },
+    { ...gift, id: "c", url: SHOP_URL, price: 2000 },
   ];
   const filtered = visiblePokes(pokes, threeCheap);
   assert.equal(filtered.length, 1);
@@ -223,9 +228,9 @@ test("poke eligibility and idempotence", () => {
   assert.equal(canPoke(adultList, [gift], "stranger", [], "UNDER_25"), false);
   assert.equal(canPoke({ ...adultList, visibility: "PRIVATE" }, [gift], "sam", ["ada"], "UNDER_25"), false);
   const fullBand = [
-    { ...gift, id: "a", price: 1000 },
-    { ...gift, id: "b", price: 1500 },
-    { ...gift, id: "c", price: 2000 },
+    { ...gift, id: "a", url: SHOP_URL, price: 1000 },
+    { ...gift, id: "b", url: SHOP_URL, price: 1500 },
+    { ...gift, id: "c", url: SHOP_URL, price: 2000 },
   ];
   assert.equal(canPoke(adultList, fullBand, "sam", ["ada"], "UNDER_25"), false);
 
@@ -398,4 +403,165 @@ test("shopper and guest payloads carry illustrations without showing a shopper t
   const friends = shapeFriends([{ sk: "FRIEND#sam", otherId: "sam", name: "Old Sam" }], profiles);
   assert.equal(friends.friends[0].displayName, "Sam Renamed");
   assert.equal(friends.friends[0].avatarId, "stocking");
+});
+
+const amazonLegacy = {
+  id: "az1",
+  kind: "PRODUCT",
+  title: "Kettle",
+  url: "https://www.amazon.com/dp/B0KETTLE",
+  imageUrl: "https://nicelist.co/gifts/abc",
+  image: "https://m.media-amazon.com/images/I/kettle.jpg",
+  price: 3500,
+  quantity: 1,
+};
+const amazonOwnerPriced = { ...amazonLegacy, id: "az2", price: 2500, priceSource: "OWNER" };
+const oakMug = {
+  id: "oak1",
+  kind: "PRODUCT",
+  title: "Oak mug",
+  url: "https://shop.example.com/oak-mug",
+  imageUrl: "https://nicelist.co/gifts/mug",
+  image: "https://cdn.example.com/mug.jpg",
+  price: 1800,
+  priceSource: "PAGE",
+  quantity: 1,
+};
+
+test("validateGiftInput strips Amazon images and unowned prices and keeps owner-typed prices", () => {
+  const base = {
+    kind: "PRODUCT",
+    title: "Kettle",
+    url: "https://www.amazon.com/dp/B0KETTLE",
+    price: 3500,
+    imageUrl: "https://nicelist.co/gifts/abc",
+    image: "https://m.media-amazon.com/images/I/kettle.jpg",
+  };
+  const scraped = validateGiftInput(base).value;
+  assert.equal(scraped.price, null);
+  assert.equal(scraped.priceSource, null);
+  assert.equal(scraped.imageUrl, "");
+  assert.equal(scraped.image, null);
+  assert.equal(validateGiftInput({ ...base, priceSource: "PAGE" }).value.price, null);
+  const typed = validateGiftInput({ ...base, priceSource: "OWNER" }).value;
+  assert.equal(typed.price, 3500);
+  assert.equal(typed.priceSource, "OWNER");
+  assert.equal(typed.imageUrl, "");
+  assert.equal(typed.image, null);
+  assert.equal(validateGiftInput({ ...base, url: "https://amzn.to/abc", priceSource: "OWNER" }).value.image, null);
+  assert.equal(validateGiftInput({ ...base, price: null, priceSource: "OWNER" }).value.priceSource, null);
+});
+
+test("validateGiftInput leaves a non-Amazon product alone and strips Amazon CDN images", () => {
+  const plain = validateGiftInput({
+    kind: "PRODUCT",
+    title: "Oak mug",
+    url: "https://shop.example.com/oak-mug",
+    price: 1800,
+    priceSource: "PAGE",
+    imageUrl: "https://nicelist.co/gifts/mug",
+    image: "https://cdn.example.com/mug.jpg",
+  }).value;
+  assert.equal(plain.price, 1800);
+  assert.equal(plain.priceSource, "PAGE");
+  assert.equal(plain.imageUrl, "https://nicelist.co/gifts/mug");
+  assert.equal(plain.image, "https://cdn.example.com/mug.jpg");
+  assert.equal(validateGiftInput({ kind: "PRODUCT", url: "https://shop.example.com/x", price: 100 }).value.priceSource, null);
+  assert.equal(validateGiftInput({ kind: "PRODUCT", url: "https://shop.example.com/x", price: 100, priceSource: "BOGUS" }).value.priceSource, null);
+
+  const cdn = validateGiftInput({
+    kind: "PRODUCT",
+    url: "https://shop.example.com/x",
+    imageUrl: "https://m.media-amazon.com/images/I/x.jpg",
+    image: "https://images-na.ssl-images-amazon.com/images/I/x.jpg",
+    price: 100,
+  }).value;
+  assert.equal(cdn.imageUrl, "");
+  assert.equal(cdn.image, null);
+  assert.equal(cdn.price, 100);
+});
+
+test("Amazon gifts never expose page images or prices", () => {
+  const views = [
+    ownerGiftView(amazonLegacy, [], false),
+    shopperGiftView(amazonLegacy, [], "sam", "nicelist-20", false),
+    guestGiftView(amazonLegacy, [], "nicelist-20"),
+  ];
+  for (const view of views) {
+    assert.equal(view.imageUrl, null);
+    assert.equal(view.image, null);
+    assert.equal(view.price, null);
+    assert.equal(view.priceSource, null);
+    assert.equal(view.title, "Kettle");
+  }
+  const kept = [
+    ownerGiftView(amazonOwnerPriced, [], false),
+    shopperGiftView(amazonOwnerPriced, [], "sam", "nicelist-20", false),
+    guestGiftView(amazonOwnerPriced, [], "nicelist-20"),
+  ];
+  for (const view of kept) {
+    assert.equal(view.imageUrl, null);
+    assert.equal(view.image, null);
+    assert.equal(view.price, 2500);
+    assert.equal(view.priceSource, "OWNER");
+  }
+  const mug = ownerGiftView(oakMug, [], false);
+  assert.equal(mug.imageUrl, "https://nicelist.co/gifts/mug");
+  assert.equal(mug.image, "https://cdn.example.com/mug.jpg");
+  assert.equal(mug.price, 1800);
+  assert.equal(mug.priceSource, "PAGE");
+});
+
+test("a non-Amazon gift whose stored image is on an Amazon CDN hides that image", () => {
+  const media = retailerMedia({ ...oakMug, imageUrl: "https://m.media-amazon.com/x.jpg" });
+  assert.equal(media.imageUrl, null);
+  assert.equal(media.image, "https://cdn.example.com/mug.jpg");
+});
+
+test("with the owner-price switch off every Amazon price is hidden", () => {
+  assert.equal(displayPrice(amazonOwnerPriced, true), 2500);
+  assert.equal(displayPrice(amazonOwnerPriced, false), null);
+  assert.equal(retailerMedia(amazonOwnerPriced, false).priceSource, null);
+  assert.equal(displayPrice(oakMug, false), 1800);
+});
+
+test("shopping totals, bands and idea context leave out hidden Amazon prices", () => {
+  const rows = [
+    { sk: "LIST", name: "Christmas 2026" },
+    { sk: "PERSON#p1", personId: "p1", name: "Sam", personKind: "NAME" },
+    { sk: "PLAN#2026#p1#az1", giftId: "az1", personId: "p1", kind: "PRODUCT", title: "Kettle", url: amazonLegacy.url, price: 3500, imageUrl: "https://nicelist.co/gifts/abc", image: amazonLegacy.image },
+    { sk: "PLAN#2026#p1#az2", giftId: "az2", personId: "p1", kind: "PRODUCT", title: "Teapot", url: amazonLegacy.url, price: 2500, priceSource: "OWNER" },
+    { sk: "PLAN#2026#p1#oak1", giftId: "oak1", personId: "p1", kind: "PRODUCT", title: "Oak mug", url: oakMug.url, price: 1800, imageUrl: oakMug.imageUrl },
+  ];
+  const shopping = shapeShopping(rows, [amazonLegacy, oakMug], 2026);
+  assert.equal(shopping.totalCents, 2500 + 1800 + 1800);
+  const [kettle, teapot, mug] = shopping.plannedGifts;
+  assert.equal(kettle.price, null);
+  assert.equal(kettle.imageUrl, null);
+  assert.equal(kettle.image, null);
+  assert.equal(teapot.price, 2500);
+  assert.equal(teapot.priceSource, "OWNER");
+  assert.equal(mug.imageUrl, oakMug.imageUrl);
+  assert.equal(mug.priceSource, null);
+
+  const lastYear = shapeShopping(
+    [
+      { sk: "LIST#2026", name: "Christmas 2026" },
+      { sk: "PLAN#2025#p1#az1", giftId: "az1", personId: "p1", kind: "PRODUCT", url: amazonLegacy.url, price: 3500, purchased: true },
+      { sk: "PLAN#2025#p1#oak1", giftId: "oak1", personId: "p1", kind: "PRODUCT", url: oakMug.url, price: 1800, purchased: true },
+    ],
+    [],
+    2026,
+  );
+  assert.equal(lastYear.lastYearTotalCents, 1800);
+  assert.equal(lastYear.history.find((row) => row.id === "az1").price, null);
+
+  const three = [amazonLegacy, { ...amazonLegacy, id: "az3" }, { ...amazonLegacy, id: "az4" }];
+  assert.equal(isThin(three, "MID"), true);
+  assert.equal(isThin([oakMug, { ...oakMug, id: "o2" }, { ...oakMug, id: "o3" }], "UNDER_25"), false);
+  const context = ideaContext([amazonLegacy, amazonOwnerPriced, oakMug], "MID");
+  assert.deepEqual(
+    context.gifts.map((row) => row.price),
+    [null, 2500, 1800],
+  );
 });

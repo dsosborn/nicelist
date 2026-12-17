@@ -7,12 +7,17 @@ export function request(ctx) {
   if (locked) util.error(locked);
   const current = findGift(ctx.stash.gifts, ctx.args.id);
   if (!current) util.error("This gift wasn't found.");
+  const nextPrice = ctx.args.price === undefined ? current.price : ctx.args.price;
+  let nextPriceSource = null;
+  if (ctx.args.priceSource) nextPriceSource = ctx.args.priceSource;
+  else if (ctx.args.price === undefined || ctx.args.price === null) nextPriceSource = current.priceSource;
   const parsed = validateGiftInput({
     kind: current.kind,
     title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
     url: ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url,
     notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
-    price: ctx.args.price === undefined ? current.price : ctx.args.price,
+    price: nextPrice,
+    priceSource: nextPriceSource,
     imageUrl: ctx.args.imageUrl === undefined || ctx.args.imageUrl === null ? current.imageUrl : ctx.args.imageUrl,
     goalCents: ctx.args.goalCents === undefined ? current.goalCents : ctx.args.goalCents,
     quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
@@ -33,13 +38,40 @@ export function request(ctx) {
     ":quantity": parsed.value.quantity,
   };
   let expression = "SET title = :title, #url = :url, notes = :notes, quantity = :quantity";
+  const removes = [];
+  const amazon = isAmazonUrl(parsed.value.url);
+  const ownerKept = AMAZON_OWNER_PRICE_ALLOWED && current.priceSource === "OWNER";
+  ctx.stash.giftPrice = parsed.value.price;
+  ctx.stash.giftPriceSource = parsed.value.priceSource;
   if (parsed.value.price !== null && parsed.value.price !== undefined) {
     expression += ", price = :price";
     values[":price"] = parsed.value.price;
+    if (parsed.value.priceSource) {
+      expression += ", priceSource = :priceSource";
+      values[":priceSource"] = parsed.value.priceSource;
+    } else {
+      removes.push("priceSource");
+    }
+  } else if (amazon) {
+    if (ownerKept) {
+      ctx.stash.giftPrice = current.price;
+      ctx.stash.giftPriceSource = current.priceSource;
+    } else {
+      removes.push("price");
+      removes.push("priceSource");
+    }
   }
-  if (parsed.value.imageUrl) {
-    expression += ", imageUrl = :imageUrl";
-    values[":imageUrl"] = parsed.value.imageUrl;
+  if (amazon) {
+    removes.push("imageUrl");
+    removes.push("image");
+  } else {
+    if (parsed.value.imageUrl) {
+      expression += ", imageUrl = :imageUrl";
+      values[":imageUrl"] = parsed.value.imageUrl;
+    } else if (current.imageUrl && isAmazonImageUrl(current.imageUrl)) {
+      removes.push("imageUrl");
+    }
+    if (!parsed.value.image && current.image && isAmazonImageUrl(current.image)) removes.push("image");
   }
   if (parsed.value.goalCents) {
     expression += ", goalCents = :goalCents";
@@ -57,6 +89,7 @@ export function request(ctx) {
     expression += ", image = :image";
     values[":image"] = parsed.value.image;
   }
+  if (removes.length) expression += " REMOVE " + removes.join(", ");
   return {
     operation: "UpdateItem",
     key: util.dynamodb.toMapValues({ listId: ctx.stash.list.id, sk: current.sk }),
@@ -75,8 +108,10 @@ export function response(ctx) {
   gift.title = value.title;
   gift.url = value.url;
   gift.notes = value.notes;
-  gift.price = value.price;
+  gift.price = ctx.stash.giftPrice;
+  gift.priceSource = ctx.stash.giftPriceSource;
   gift.imageUrl = value.imageUrl;
+  gift.image = value.image;
   gift.goalCents = value.goalCents;
   gift.listId = ctx.stash.list.id;
   gift.quantity = value.quantity;

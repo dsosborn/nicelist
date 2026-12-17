@@ -1,4 +1,5 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { isAmazonImageUrl, isAmazonUrl } from "./product/amazon.mjs";
 import { emptyPreview, parseProductHtml } from "./product-page.mjs";
 
 const s3 = new S3Client({});
@@ -34,6 +35,7 @@ async function storeImage(imageUrl) {
 
 export async function handler(event) {
   if (event && event.action === "copy") {
+    if (isAmazonImageUrl(event.url) || isAmazonUrl(event.pageUrl)) return { imageUrl: null };
     try {
       const stored = await storeImage(String(event.url || ""));
       return { imageUrl: stored };
@@ -56,13 +58,19 @@ export async function handler(event) {
   if (!response.ok) return emptyPreview();
   const html = (await response.text()).slice(0, 500000);
   const parsed = parseProductHtml(html, url);
-  if (parsed.imageUrl) {
+  if (isAmazonUrl(url)) {
+    parsed.price = null;
+    parsed.imageUrl = null;
+  }
+  if (parsed.imageUrl && !isAmazonImageUrl(parsed.imageUrl)) {
     try {
       const stored = await storeImage(parsed.imageUrl);
       parsed.imageUrl = stored;
     } catch {
       parsed.imageUrl = null;
     }
+  } else {
+    parsed.imageUrl = null;
   }
   return parsed;
 }
