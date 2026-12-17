@@ -1,4 +1,6 @@
 import { lookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import { BlockList, isIP } from "node:net";
 
 const BLOCKED = new BlockList();
@@ -16,7 +18,12 @@ const BLOCKED = new BlockList();
 BLOCKED.addSubnet("::", 96, "ipv6");
 BLOCKED.addSubnet("fc00::", 7, "ipv6");
 BLOCKED.addSubnet("fe80::", 10, "ipv6");
+BLOCKED.addSubnet("fec0::", 10, "ipv6");
 BLOCKED.addSubnet("ff00::", 8, "ipv6");
+BLOCKED.addSubnet("64:ff9b::", 96, "ipv6");
+BLOCKED.addSubnet("64:ff9b:1::", 48, "ipv6");
+BLOCKED.addSubnet("2002::", 16, "ipv6");
+BLOCKED.addSubnet("2001::", 32, "ipv6");
 
 const NAMED_HOSTS = new Set(["localhost", "metadata", "metadata.google.internal"]);
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -126,6 +133,82 @@ function cancelBody(response) {
   }
 }
 
+function pinnedLookup(records) {
+  const list = records.map((record) => ({
+    address: record.address,
+    family: record.family === 6 || record.family === "IPv6" ? 6 : 4,
+  }));
+  return (hostname, options, callback) => {
+    const family = options && options.family;
+    const matches = family ? list.filter((item) => item.family === family) : list;
+    if (!matches.length) {
+      const error = new Error("No public address");
+      error.code = "ENETUNREACH";
+      callback(error);
+      return;
+    }
+    if (options && options.all) {
+      callback(null, matches);
+      return;
+    }
+    callback(null, matches[0].address, matches[0].family);
+  };
+}
+
+function headerValue(headers, name) {
+  const value = headers[String(name || "").toLowerCase()];
+  if (Array.isArray(value)) return value.join(", ");
+  return value == null ? null : String(value);
+}
+
+function incomingResponse(res) {
+  return {
+    status: res.statusCode,
+    ok: res.statusCode >= 200 && res.statusCode < 300,
+    headers: { get: (name) => headerValue(res.headers, name) },
+    body: {
+      getReader() {
+        const iterator = res[Symbol.asyncIterator]();
+        return {
+          async read() {
+            const step = await iterator.next();
+            return step.done ? { done: true, value: undefined } : { done: false, value: step.value };
+          },
+          cancel() {
+            res.destroy();
+            return Promise.resolve();
+          },
+        };
+      },
+    },
+  };
+}
+
+function pinnedRequest(url, { headers, timeoutMs, lookup: addressLookup }) {
+  const lib = url.protocol === "https:" ? https : http;
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").split("%")[0];
+  return new Promise((resolve, reject) => {
+    const req = lib.request(
+      {
+        hostname,
+        servername: hostname,
+        port: url.port || (url.protocol === "https:" ? 443 : 80),
+        path: `${url.pathname}${url.search}`,
+        method: "GET",
+        headers: { ...headers, host: url.host },
+        lookup: addressLookup,
+      },
+      (res) => {
+        req.setTimeout(0);
+        resolve(incomingResponse(res));
+      },
+    );
+    req.setTimeout(timeoutMs, () => req.destroy(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 export async function sendPublic(raw, options = {}) {
   const {
     schemes = ["https:"],
@@ -133,21 +216,27 @@ export async function sendPublic(raw, options = {}) {
     headers = {},
     timeoutMs = DEFAULT_TIMEOUT_MS,
     maxRedirects = DEFAULT_REDIRECTS,
-    fetchImpl = globalThis.fetch,
+    fetchImpl,
+    requestImpl,
     lookupImpl = lookup,
     onUrl,
   } = options;
   let current = parsePublicUrl(raw, schemes, { webPorts });
   if (!current) return null;
+  const connect = requestImpl || pinnedRequest;
   try {
     for (let hop = 0; hop <= maxRedirects; hop += 1) {
       if (onUrl) onUrl(current);
-      if (!(await resolvePublic(current.hostname, lookupImpl))) return null;
-      const response = await fetchImpl(current, {
-        redirect: "manual",
-        headers,
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      const records = await resolvePublic(current.hostname, lookupImpl);
+      if (!records) return null;
+      const addressLookup = pinnedLookup(records);
+      const response = fetchImpl
+        ? await fetchImpl(current, {
+            redirect: "manual",
+            headers,
+            signal: AbortSignal.timeout(timeoutMs),
+          })
+        : await connect(current, { headers, timeoutMs, lookup: addressLookup });
       if (response.status >= 300 && response.status < 400) {
         cancelBody(response);
         if (hop === maxRedirects) return null;

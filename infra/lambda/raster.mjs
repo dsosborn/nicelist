@@ -54,9 +54,16 @@ function mediaType(header) {
   return String(header || "").split(";")[0].trim().toLowerCase();
 }
 
+const HEADER_ALIAS = { "image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg" };
+
 export function rasterImage(contentType, bytes) {
   if (!bytes || bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
-  const match = RASTERS.find((item) => item.contentType === mediaType(contentType));
+  const header = mediaType(contentType);
+  if (header === "application/octet-stream") {
+    const sniffed = RASTERS.find((item) => item.match(bytes));
+    return sniffed ? { contentType: sniffed.contentType, extension: sniffed.extension } : null;
+  }
+  const match = RASTERS.find((item) => item.contentType === (HEADER_ALIAS[header] || header));
   if (!match || !match.match(bytes)) return null;
   return { contentType: match.contentType, extension: match.extension };
 }

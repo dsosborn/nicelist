@@ -10,7 +10,7 @@ export function publicUrl(raw) {
   return parsePublicUrl(raw, ["https:"]);
 }
 
-export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl = lookup) {
+export async function fetchProduct(raw, fetchImpl, lookupImpl = lookup) {
   let amazon = false;
   try {
     const opened = await sendPublic(raw, {

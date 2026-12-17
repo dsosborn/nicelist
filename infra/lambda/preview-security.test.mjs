@@ -51,6 +51,13 @@ test("blocked addresses cover loopback, private, link-local, multicast, reserved
     "febf::1",
     "fc00::1",
     "fd00::1",
+    "fd00:ec2::254",
+    "fec0::1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::808:808",
+    "64:ff9b:1::1",
+    "2002:a9fe:a9fe::",
+    "2001::1",
     "ff02::1",
     "::ffff:127.0.0.1",
     "::ffff:7f00:1",
@@ -62,7 +69,7 @@ test("blocked addresses cover loopback, private, link-local, multicast, reserved
     "[::1]",
   ];
   blocked.forEach((ip) => assert.equal(blockedAddress(ip), true, ip));
-  ["8.8.8.8", "93.184.216.34", "172.32.0.1", "100.128.0.1", "fec0::1", "2001:4860:4860::8888"].forEach((ip) => {
+  ["8.8.8.8", "93.184.216.34", "172.32.0.1", "100.128.0.1", "2001:4860:4860::8888"].forEach((ip) => {
     assert.equal(blockedAddress(ip), false, ip);
   });
 });
@@ -97,7 +104,13 @@ test("only http and https on the default ports are fetchable", async () => {
     "https://[fd00::1]/",
     "https://[fe80::1]/",
     "https://[fe90::1]/",
+    "https://[fec0::1]/",
     "https://[ff02::1]/",
+    "https://[64:ff9b::a9fe:a9fe]/",
+    "https://[64:ff9b:1::1]/",
+    "https://[2002:a9fe:a9fe::]/",
+    "https://[2001::1]/",
+    "https://[fd00:ec2::254]/",
     "https://224.0.0.1/",
     "https://localhost/item",
     "https://printer.local/item",
@@ -168,6 +181,31 @@ test("does not fetch a name that resolves to a blocked address", async () => {
   });
   assert.equal(failed, null);
   assert.equal(calls.length, 0);
+});
+
+test("each connection is pinned to the address that hop already checked", async () => {
+  const connected = [];
+  let hops = 0;
+  const opened = await sendPublic("https://shop.example/start", {
+    schemes: ["https:"],
+    webPorts: true,
+    lookupImpl: async (host) => [{ address: host === "cdn.example" ? "1.1.1.1" : "93.184.216.34", family: 4 }],
+    requestImpl(url, { lookup }) {
+      return new Promise((resolve, reject) => {
+        lookup(url.hostname, { all: true }, (err, addresses) => {
+          if (err || addresses.some((item) => blockedAddress(item.address))) {
+            reject(err || new Error("private"));
+            return;
+          }
+          connected.push(...addresses.map((item) => item.address));
+          hops += 1;
+          resolve(hops === 1 ? redirect("https://cdn.example/a.jpg") : ok("yes"));
+        });
+      });
+    },
+  });
+  assert.deepEqual(connected, ["93.184.216.34", "1.1.1.1"]);
+  assert.equal(opened.url.hostname, "cdn.example");
 });
 
 test("re-checks every redirect and stops after three", async () => {
@@ -258,6 +296,8 @@ const SVG = Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert
 test("raster images are accepted only when the header and the magic bytes agree", () => {
   assert.deepEqual(rasterImage("image/jpeg", JPEG), { contentType: "image/jpeg", extension: "jpg" });
   assert.deepEqual(rasterImage("image/jpeg; charset=binary", JPEG), { contentType: "image/jpeg", extension: "jpg" });
+  assert.deepEqual(rasterImage("image/jpg", JPEG), { contentType: "image/jpeg", extension: "jpg" });
+  assert.deepEqual(rasterImage("application/octet-stream", JPEG), { contentType: "image/jpeg", extension: "jpg" });
   assert.deepEqual(rasterImage("Image/PNG", PNG), { contentType: "image/png", extension: "png" });
   assert.deepEqual(rasterImage("image/gif", GIF), { contentType: "image/gif", extension: "gif" });
   assert.deepEqual(rasterImage("image/gif", Buffer.from("GIF87a")), { contentType: "image/gif", extension: "gif" });
@@ -280,6 +320,8 @@ test("svg, html, pdf, and mismatched bytes are not stored as images", () => {
   const rejected = [
     ["image/svg+xml", SVG],
     ["image/svg+xml", PNG],
+    ["application/octet-stream", SVG],
+    ["image/jpg", PNG],
     ["image/jpeg", SVG],
     ["image/png", Buffer.concat([Buffer.from("\uFEFF"), SVG])],
     ["image/jpeg", Buffer.from("<?xml version=\"1.0\"?><svg></svg>")],
