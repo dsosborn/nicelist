@@ -7,7 +7,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CreditControl } from "@/components/CreditControl";
-import { GiftForm } from "@/components/GiftForm";
+import { BandSelect, GiftForm } from "@/components/GiftForm";
 import { ListRail, ListWorkspace } from "@/components/ListRail";
 import { ThankYouList } from "@/components/ThankYouList";
 import {
@@ -20,6 +20,7 @@ import {
   ShopperPokeSection,
 } from "@/components/ShopperPokeSection";
 import { useAuth } from "@/hooks/useAuth";
+import { isAmazonUrl } from "@/lib/amazon";
 import { pickActiveList, rememberActiveList } from "@/lib/activeList";
 import { rememberReturnTo } from "@/lib/returnTo";
 import { trackTrialEvent } from "@/lib/analytics";
@@ -46,6 +47,7 @@ import {
   deleteGift,
   deleteList,
   dismissPoke,
+  bandOf,
   dollars,
   fetchGuestList,
   fetchMyList,
@@ -74,6 +76,7 @@ import {
   setThanked,
   startContribution,
   startPayoutOnboarding,
+  giftPriceText,
   thinBands,
   watchList,
   timingCopy,
@@ -285,7 +288,7 @@ function OwnView({
   const showClaims = !childSafe && (list.managing || !!list.revealedAt);
   const showThanks = !childSafe && !!list.revealedAt;
   const shownThanks = showThanks && thanks?.listId === list.id ? thanks : null;
-  const bands = thinBands(list.gifts.map((gift) => gift.price));
+  const bands = thinBands(list.gifts);
 
   return (
     <ListWorkspace
@@ -516,6 +519,11 @@ function OwnView({
 
 const previewSaves = new Set<string>();
 
+function PriceLine({ gift }: { gift: Parameters<typeof giftPriceText>[0] }) {
+  const text = giftPriceText(gift);
+  return text ? <p>{text}</p> : null;
+}
+
 function saveGiftPreview(
   listId: string,
   gift: OwnerGift,
@@ -524,15 +532,18 @@ function saveGiftPreview(
   const key = `${listId}:${gift.id}`;
   if (previewSaves.has(key)) return;
   previewSaves.add(key);
+  const amazon = isAmazonUrl(gift.url);
+  const pagePrice = !amazon && gift.price == null ? meta.price : null;
   void updateGift(listId, gift.id, {
     title: gift.title || meta.title || undefined,
     url: gift.url || undefined,
     notes: gift.notes || undefined,
-    price: gift.price ?? meta.price,
+    price: gift.price ?? pagePrice,
+    priceSource: gift.price != null ? gift.priceSource : pagePrice != null ? "PAGE" : null,
     quantity: gift.quantity,
     timingPhrase: gift.timingPhrase,
     membershipPhrase: gift.membershipPhrase,
-    image: meta.image,
+    image: amazon ? null : meta.image,
   }).catch(() => {
     previewSaves.delete(key);
   });
@@ -556,6 +567,9 @@ function OwnerGiftCard({
   const [price, setPrice] = useState(
     gift.price != null ? (gift.price / 100).toFixed(2) : "",
   );
+  const [band, setBand] = useState<PriceBand | "">(
+    gift.priceBand && gift.priceBand !== bandOf(gift.price) ? gift.priceBand : "",
+  );
   const [quantity, setQuantity] = useState(gift.quantity);
   const [timing, setTiming] = useState<TimingPhrase>(
     gift.timingPhrase || "ANYTIME",
@@ -575,6 +589,8 @@ function OwnerGiftCard({
     url: gift.url,
     imageUrl: gift.imageUrl,
     price: gift.price,
+    priceSource: gift.priceSource,
+    priceBand: gift.priceBand,
     goalCents: gift.goalCents,
     notes: gift.notes,
     quantity: gift.quantity,
@@ -601,7 +617,7 @@ function OwnerGiftCard({
         }
       />
       {gift.notes ? <p>{gift.notes}</p> : null}
-      {gift.price != null ? <p>{dollars(gift.price)}</p> : null}
+      <PriceLine gift={gift} />
       {gift.goalCents ? <p>Goal {dollars(gift.goalCents)}</p> : null}
       {showClaims && list.revealedAt && gift.contributedCents ? (
         <section>
@@ -737,13 +753,18 @@ function OwnerGiftCard({
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
+            const priceCents =
+              price && !isAmazonUrl(url) ? Math.round(Number(price) * 100) : null;
             try {
               await updateGift(list.id, gift.id, {
                 title,
                 url,
                 notes,
                 quantity,
-                price: price ? Math.round(Number(price) * 100) : null,
+                price: priceCents,
+                priceSource:
+                  priceCents == null ? null : priceCents === gift.price ? gift.priceSource : "OWNER",
+                priceBand: band || null,
                 timingPhrase: gift.kind === "EXPERIENCE" ? timing : null,
                 membershipPhrase:
                   gift.kind === "MEMBERSHIP" ? membership : null,
@@ -778,14 +799,16 @@ function OwnerGiftCard({
             placeholder="Notes"
             
            />
-          <Input
-            aria-label="Edit price"
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
-            placeholder="Price"
-            
-           />
+          {isAmazonUrl(url) ? null : (
+            <Input
+              aria-label="Edit price"
+              inputMode="decimal"
+              value={price}
+              onChange={(event) => setPrice(event.target.value)}
+              placeholder="Price"
+            />
+          )}
+          <BandSelect value={band} onChange={setBand} />
           <Row as="label" >
             <span>Quantity</span>
             <Input
@@ -1281,7 +1304,7 @@ function ShareView({
 
   const shopperThinBands =
     signedIn && shop
-      ? thinBands(shop.gifts.map((gift) => gift.price))
+      ? thinBands(shop.gifts)
       : [];
 
   return (
@@ -1307,7 +1330,7 @@ function ShareView({
           <Card as="li" id={`gift-${gift.id}`} key={gift.id} >
             <GiftDetails gift={gift} />
             {gift.notes ? <p>{gift.notes}</p> : null}
-            {gift.price != null ? <p>{dollars(gift.price)}</p> : null}
+            <PriceLine gift={gift} />
             {gift.goalCents ? (
               <p>
                 Goal {dollars(gift.goalCents)}

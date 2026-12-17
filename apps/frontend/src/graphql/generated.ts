@@ -6,6 +6,7 @@ export type TimingPhrase = "ANYTIME" | "THIS_SEASON" | "NEXT_SEASON" | "PICK_LAT
 export type MembershipPhrase = "ANNUAL" | "SEASON_PACKAGE" | "DIGITAL";
 export type ClaimStatus = "OPEN" | "RESERVED" | "PURCHASED";
 export type PriceBand = "UNDER_25" | "MID" | "OVER_75";
+export type PriceSource = "OWNER" | "PAGE";
 export type PersonKind = "FRIEND" | "CHILD" | "NAME";
 export type ReceivedSource = "WISHLIST" | "SUGGESTION";
 export type ThankYouGroupKind = "GIVER" | "FRIEND" | "SURPRISE" | "UNCONFIRMED";
@@ -51,6 +52,8 @@ export type OwnerGift = {
   url: string | null;
   imageUrl: string | null;
   price: number | null;
+  priceSource: PriceSource | null;
+  priceBand: PriceBand | null;
   goalCents: number | null;
   notes: string | null;
   quantity: number;
@@ -121,6 +124,8 @@ export type ShopperGift = {
   url: string | null;
   imageUrl: string | null;
   price: number | null;
+  priceSource: PriceSource | null;
+  priceBand: PriceBand | null;
   goalCents: number | null;
   notes: string | null;
   quantity: number;
@@ -183,6 +188,8 @@ export type GuestGift = {
   url: string | null;
   imageUrl: string | null;
   price: number | null;
+  priceSource: PriceSource | null;
+  priceBand: PriceBand | null;
   goalCents: number | null;
   notes: string | null;
   quantity: number;
@@ -235,6 +242,7 @@ export type PlannedGift = {
   url: string | null;
   imageUrl: string | null;
   price: number | null;
+  priceSource: PriceSource | null;
   notes: string | null;
   timingPhrase: TimingPhrase | null;
   membershipPhrase: MembershipPhrase | null;

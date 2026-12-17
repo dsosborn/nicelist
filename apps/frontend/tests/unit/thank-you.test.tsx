@@ -118,6 +118,8 @@ function ownerGift(over: Partial<OwnerGift>): OwnerGift {
     url: null,
     imageUrl: null,
     price: null,
+    priceSource: null,
+    priceBand: null,
     goalCents: null,
     notes: null,
     quantity: 2,

@@ -31,6 +31,7 @@ import {
   deleteShoppingList,
   dollars,
   fetchFriends,
+  giftPriceText,
   fetchMyLists,
   fetchShoppingList,
   fetchShoppingLists,
@@ -354,11 +355,8 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
         const planned = list.plannedGifts.filter(
           (gift) => gift.personId === person.id,
         );
-        const bands = thinBands([
-          ...personGifts.map((g) => g.price),
-          ...planned.map((g) => g.price),
-        ]);
-        const wishlistBands = thinBands(personGifts.map((g) => g.price));
+        const bands = thinBands([...personGifts, ...planned]);
+        const wishlistBands = thinBands(personGifts);
         return (
           <Card as="section" key={person.id} >
             <h2>{person.name}</h2>
@@ -470,7 +468,7 @@ function PersonGifts({
               <span>
                 {giftTitle(gift)}
                 {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}
-                {gift.price != null ? ` · ${dollars(gift.price)}` : ""} ·{" "}
+                {giftPriceText(gift) ? ` · ${giftPriceText(gift)}` : ""} ·{" "}
                 {slot.status === "OPEN"
                   ? "Available"
                   : slot.status === "PURCHASED"
@@ -602,7 +600,7 @@ function PlannedGifts({
             {giftTitle(gift)}
             {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}{" "}
             {gift.purchased ? "· purchased" : "· still to buy"}{" "}
-            {gift.price != null ? dollars(gift.price) : ""}
+            {giftPriceText(gift) ?? ""}
             {gift.timingPhrase ? ` · ${timingCopy[gift.timingPhrase]}` : ""}
             {gift.membershipPhrase
               ? ` · ${membershipCopy[gift.membershipPhrase]}`
@@ -646,6 +644,7 @@ function PlannedGifts({
       <GiftForm
         submitLabel="Add planned gift"
         allowQuantity={false}
+        allowBand={false}
         initialKind="CUSTOM"
         onAdd={async (input) => {
           await addPlannedGift(personId, input, shoppingListId);

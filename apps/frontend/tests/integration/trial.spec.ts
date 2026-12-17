@@ -47,7 +47,7 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   await page.getByRole("button", { name: "More details" }).click();
   await page.getByLabel("Title").fill("Navy cable sweater");
   await page.getByLabel("Notes").fill("Size M, navy");
-  await page.getByLabel("Price").fill("45");
+  await page.getByLabel("Budget tier").selectOption("MID");
   await page.getByRole("button", { name: "Add gift" }).click();
   await expect(page.getByText("Navy cable sweater")).toBeVisible();
 
