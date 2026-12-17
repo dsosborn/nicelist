@@ -12,7 +12,6 @@ import { isAmazonUrl } from "../lambda/product/amazon.mjs";
 
 export const PRODUCTION_PREFIX = "nicelist";
 export const PRODUCTION_IMAGE_BASE = "https://nicelist.co";
-export const OWNER_PRICE_ALLOWED = true;
 
 const COPIED_ATTRIBUTES = ["imageUrl", "image", "price", "priceSource"];
 const INVALIDATION_CHUNK = 1000;
@@ -67,15 +66,11 @@ export function imageKeyOf(url, imageBase) {
   return `gifts/${id}`;
 }
 
-// The attributes to REMOVE from an Amazon row, or [] when the row is fine.
-export function copiedAttributesOf(item, ownerPriceAllowed = OWNER_PRICE_ALLOWED) {
+// The attributes to REMOVE from an Amazon row, or [] when the row is fine. Option A: an Amazon row
+// keeps no exact price at all, not even one the owner typed.
+export function copiedAttributesOf(item) {
   if (!isAmazonUrl(attr(item, "url"))) return [];
-  const ownerPriced = ownerPriceAllowed && attr(item, "priceSource") === "OWNER";
-  return COPIED_ATTRIBUTES.filter((name) => {
-    if (!has(item, name)) return false;
-    if (name === "price" || name === "priceSource") return !ownerPriced;
-    return true;
-  });
+  return COPIED_ATTRIBUTES.filter((name) => has(item, name));
 }
 
 export function keyOf(item, hashKey) {
@@ -101,12 +96,12 @@ function belongsToGift(claimId, giftIds) {
 }
 
 // Builds every write the cleanup needs from the three scanned tables.
-export function planCleanup({ prefix, gifts, shopping, ratings, imageBase, ownerPriceAllowed = OWNER_PRICE_ALLOWED }) {
+export function planCleanup({ prefix, gifts, shopping, ratings, imageBase }) {
   const updates = { gifts: [], shopping: [], ratings: [] };
   const removedImages = [];
   const keptImages = [];
-  const giftIds = [];
-  const planIds = [];
+  const amazonGiftIds = [];
+  const pricedPlanIds = [];
 
   const keep = (item) => {
     const key = imageKeyOf(attr(item, "imageUrl"), imageBase);
@@ -114,13 +109,13 @@ export function planCleanup({ prefix, gifts, shopping, ratings, imageBase, owner
   };
 
   gifts.forEach((item) => {
-    const names = copiedAttributesOf(item, ownerPriceAllowed);
+    if (isAmazonUrl(attr(item, "url"))) amazonGiftIds.push(attr(item, "id"));
+    const names = copiedAttributesOf(item);
     if (!names.length) {
       keep(item);
       return;
     }
     updates.gifts.push(removeUpdate(tableName(prefix, "gifts"), "listId", item, names));
-    if (names.includes("price")) giftIds.push(attr(item, "id"));
     if (names.includes("imageUrl")) removedImages.push(imageKeyOf(attr(item, "imageUrl"), imageBase));
   });
 
@@ -128,15 +123,15 @@ export function planCleanup({ prefix, gifts, shopping, ratings, imageBase, owner
     const sk = attr(item, "sk");
     let names = [];
     if (sk.indexOf("PLAN#") === 0) {
-      names = copiedAttributesOf(item, ownerPriceAllowed);
+      names = copiedAttributesOf(item);
       if (names.length) {
-        if (names.includes("price")) planIds.push(attr(item, "giftId"));
+        if (names.includes("price")) pricedPlanIds.push(attr(item, "giftId"));
         if (names.includes("imageUrl")) removedImages.push(imageKeyOf(attr(item, "imageUrl"), imageBase));
       } else {
         keep(item);
       }
     } else if (sk.indexOf("GIVEN#") === 0 || sk.indexOf("AGAIN#") === 0) {
-      if (has(item, "price") && belongsToGift(attr(item, "claimId"), giftIds.filter(Boolean))) names = ["price"];
+      if (has(item, "price") && belongsToGift(attr(item, "claimId"), amazonGiftIds.filter(Boolean))) names = ["price"];
     }
     if (names.length) updates.shopping.push(removeUpdate(tableName(prefix, "shopping"), "shopperId", item, names));
   });
@@ -144,7 +139,7 @@ export function planCleanup({ prefix, gifts, shopping, ratings, imageBase, owner
   ratings.forEach((item) => {
     const sk = attr(item, "sk");
     if (sk.indexOf("INBOX#") !== 0 || !has(item, "price")) return;
-    if (!planIds.includes(sk.slice("INBOX#".length))) return;
+    if (!pricedPlanIds.includes(sk.slice("INBOX#".length))) return;
     updates.ratings.push(removeUpdate(tableName(prefix, "ratings"), "recipientId", item, ["price"]));
   });
 

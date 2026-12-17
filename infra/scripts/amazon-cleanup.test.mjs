@@ -33,6 +33,13 @@ const ownerPriced = {
   price: n(2500),
   priceSource: s("OWNER"),
 };
+const noPrice = {
+  listId: s("list-1"),
+  sk: s("2026-11-04#g4"),
+  id: s("g4"),
+  url: s("https://www.amazon.com/dp/B0TEAPOT"),
+  priceBand: s("MID"),
+};
 const oak = {
   listId: s("list-1"),
   sk: s("2026-11-03#g3"),
@@ -56,10 +63,9 @@ test("options need an explicit nicelist prefix and default the image base from i
   assert.equal(bucketName("nicelist-dev"), "nicelist-dev-gift-images");
 });
 
-test("only Amazon rows lose copied attributes and an owner-typed price is kept", () => {
+test("only Amazon rows lose copied attributes, and that includes an owner-typed price", () => {
   assert.deepEqual(copiedAttributesOf(kettle), ["imageUrl", "image", "price"]);
-  assert.deepEqual(copiedAttributesOf(ownerPriced), ["imageUrl"]);
-  assert.deepEqual(copiedAttributesOf(ownerPriced, false), ["imageUrl", "price", "priceSource"]);
+  assert.deepEqual(copiedAttributesOf(ownerPriced), ["imageUrl", "price", "priceSource"]);
   assert.deepEqual(copiedAttributesOf(oak), []);
   assert.deepEqual(copiedAttributesOf({ url: s("https://www.amazon.com/dp/B0"), title: s("No media") }), []);
 });
@@ -83,7 +89,7 @@ test("planCleanup cleans gifts, plans, given and again rows, inbox rows and stor
   const plan = planCleanup({
     prefix: "nicelist",
     imageBase: BASE,
-    gifts: [kettle, ownerPriced, oak],
+    gifts: [kettle, ownerPriced, noPrice, oak],
     shopping: [
       {
         shopperId: s("sam"),
@@ -97,6 +103,7 @@ test("planCleanup cleans gifts, plans, given and again rows, inbox rows and stor
       { shopperId: s("sam"), sk: s("GIVEN#2026#p1#g1#1"), claimId: s("g1#1"), price: n(3500) },
       { shopperId: s("sam"), sk: s("AGAIN#2026#g1#1"), claimId: s("g1#1"), price: n(3500) },
       { shopperId: s("sam"), sk: s("GIVEN#2026#p1#g2#1"), claimId: s("g2#1"), price: n(2500) },
+      { shopperId: s("sam"), sk: s("GIVEN#2026#p1#g4#1"), claimId: s("g4#1"), price: n(2000) },
       { shopperId: s("sam"), sk: s("GIVEN#2026#p1#g3#1"), claimId: s("g3#1"), price: n(1800) },
       { shopperId: s("sam"), sk: s("GIVEN#2026#p1#g10#1"), claimId: s("g10#1"), price: n(100) },
     ],
@@ -106,16 +113,18 @@ test("planCleanup cleans gifts, plans, given and again rows, inbox rows and stor
       { recipientId: s("kid"), sk: s("RATE#g1"), price: n(1) },
     ],
   });
-  assert.deepEqual(summarize(plan), { gifts: 2, shopping: 3, ratings: 1, images: 3 });
+  assert.deepEqual(summarize(plan), { gifts: 2, shopping: 5, ratings: 1, images: 3 });
   assert.equal(plan.updates.gifts[0].table, "nicelist-gifts");
   assert.equal(plan.updates.gifts[0].expression, "REMOVE #a0, #a1, #a2");
-  assert.equal(plan.updates.gifts[1].expression, "REMOVE #a0");
+  assert.equal(plan.updates.gifts[1].expression, "REMOVE #a0, #a1, #a2");
   assert.deepEqual(
     plan.updates.shopping.map((update) => [update.key.sk.S, update.names["#a0"], update.expression]),
     [
       ["PLAN#2026#p1#plan-1", "imageUrl", "REMOVE #a0, #a1"],
       ["GIVEN#2026#p1#g1#1", "price", "REMOVE #a0"],
       ["AGAIN#2026#g1#1", "price", "REMOVE #a0"],
+      ["GIVEN#2026#p1#g2#1", "price", "REMOVE #a0"],
+      ["GIVEN#2026#p1#g4#1", "price", "REMOVE #a0"],
     ],
   );
   assert.equal(plan.updates.ratings[0].key.sk.S, "INBOX#plan-1");
