@@ -360,9 +360,9 @@ Lists have a year. Existing lists are 2026. A past year is read-only: no gift ed
 
 A pasted product URL is fetched for a title, a price, and an image. The fetch uses that exact URL. It does not follow a redirect or a canonical link. Size or color is read only from the query string or structured data on that response. The image is copied into storage. A failed fetch leaves the pasted URL, and a failed image copy still saves the gift. List cards show the image. A public link preview shows the list name and up to two gift titles. Friends-only, private, and unknown tokens show only “Nicelist”.
 
-After reveal, purchased slots include the buyer’s display name. Reserved slots stay unlabeled. The reveal screen is a count first, then a thank-you list.
+After reveal, purchased slots are shown without the buyer’s display name. Reserved slots stay unlabeled. The reveal screen is a count first, then each quantity as purchased or still open.
 
-A custom gift can store a goal. A signed-in shopper can chip in. Shoppers and guests see the goal and progress. Guests do not see contributor names. Until reveal, the owner sees the goal they set and does not see the contributed total or who paid. After reveal they see the balance and who paid, and can receive the net amount. A shopper can refund their own contribution before reveal. There is no refund after reveal.
+A custom gift can store a goal. A signed-in shopper can chip in. Shoppers and guests see the goal and progress. Guests do not see contributor names. Until reveal, the owner sees the goal they set and does not see the contributed total or who paid. After reveal they see the balance received, without who paid, and can receive the net amount. A shopper can refund their own contribution before reveal. There is no refund after reveal.
 
 Shopper views refetch when a gift is reserved, purchased, or released. The owner page does not subscribe to those changes. The owner page hears only that a gift was added, edited, or deleted.
 
