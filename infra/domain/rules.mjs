@@ -950,10 +950,16 @@ function thanksGiverGroups(list, events, profiles, friendIds) {
   });
 }
 
-function thanksSlotRows(gifts, claims, wanted) {
+// AppSync rejects a function argument, so callers pass a claim status. Purchased rows are the
+// surprise group and only include gifts whose buyer turned credit off.
+function thanksSlotRows(gifts, claims, status) {
   return (gifts || []).reduce((acc, gift) => {
     const rows = claimsForGift(claims, gift.id)
-      .filter(wanted)
+      .filter((row) => {
+        if (row.status !== status) return false;
+        if (status === "PURCHASED") return row.credit === false;
+        return true;
+      })
       .map((row) => ({
         id: slotKey(gift.id, row.slot),
         giftId: gift.id,
@@ -968,12 +974,8 @@ function thanksSlotRows(gifts, claims, wanted) {
 function shapeThankYouList(list, gifts, claims, contributions, profiles, friendIds, userId) {
   if (!list || !list.thanksOpenedAt || !canManage(list, userId)) return null;
   const events = thanksEvents(gifts, claims, contributions);
-  const surprise = thanksSlotRows(
-    gifts,
-    claims,
-    (row) => row.status === "PURCHASED" && row.credit === false,
-  );
-  const unconfirmed = thanksSlotRows(gifts, claims, (row) => row.status === "RESERVED");
+  const surprise = thanksSlotRows(gifts, claims, "PURCHASED");
+  const unconfirmed = thanksSlotRows(gifts, claims, "RESERVED");
   const groups = thanksGiverGroups(list, events, profiles, friendIds)
     .concat(
       surprise.length
