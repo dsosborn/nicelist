@@ -1,3 +1,5 @@
+import { isAmazonImageUrl, isAmazonUrl } from "./amazon";
+
 export type ProductPageFields = {
   title: string;
   url: string;
@@ -85,8 +87,6 @@ function readPrice(doc: Document, fromLd: number | null | undefined): number | n
     if (cents != null) return cents;
   }
   const textSelectors = [
-    "#corePriceDisplay_desktop_feature_div .a-offscreen",
-    "#corePrice_feature_div .a-offscreen",
     '[itemprop="price"]',
     "[data-product-price]",
   ];
@@ -131,19 +131,6 @@ function readVariantNote(doc: Document): string {
     parts.push(entry);
   };
 
-  // Amazon variation blocks (#variation_size_name .selection, #variation_color_name .selection, etc.)
-  const amazonBlocks = Array.from(doc.querySelectorAll('[id^="variation_"]'));
-  for (const block of amazonBlocks) {
-    const selection = block.querySelector(".selection");
-    if (!selection) continue;
-    const rawId = block.getAttribute("id") || "";
-    const kind = rawId
-      .replace(/^variation_/, "")
-      .replace(/_name$/, "")
-      .replace(/_/g, " ");
-    push(kind, selection.textContent || "");
-  }
-
   // Native <select> controls with an explicit non-placeholder selected option
   const selects = Array.from(doc.querySelectorAll("select"));
   for (const select of selects) {
@@ -179,24 +166,27 @@ export function readProductFromDocument(
   doc: Document,
   locationHref: string,
 ): ProductPageFields {
+  // Amazon's terms don't allow copying its product data, so an Amazon page gives back only its
+  // address. The owner types the rest.
+  if (isAmazonUrl(locationHref)) {
+    return { title: "", url: locationHref, priceCents: null, variantNote: "", imageUrl: null };
+  }
   const ld = readJsonLd(doc);
   const ogTitle = cleanText(
     doc.querySelector('meta[property="og:title"]')?.getAttribute("content"),
   );
-  const h1 = cleanText(
-    doc.querySelector("#productTitle")?.textContent ||
-      doc.querySelector("h1")?.textContent,
-  );
+  const h1 = cleanText(doc.querySelector("h1")?.textContent);
   const title = ld.title || h1 || ogTitle || cleanText(doc.title);
   const ogImage = cleanText(
     doc.querySelector('meta[property="og:image"]')?.getAttribute("content"),
   );
+  const image = ld.imageUrl || ogImage || null;
   return {
     title: title.slice(0, 200),
     // Never substitute the canonical or parent-product URL; keep exact query and hash.
     url: locationHref,
     priceCents: readPrice(doc, ld.priceCents),
     variantNote: readVariantNote(doc),
-    imageUrl: ld.imageUrl || ogImage || null,
+    imageUrl: isAmazonImageUrl(image) ? null : image,
   };
 }

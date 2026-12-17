@@ -9,6 +9,7 @@ import {
   VisibilityRadio,
 } from "@/components/PhraseRadio";
 import { ShopperPokeSection } from "@/components/ShopperPokeSection";
+import { ThankYouList } from "@/components/ThankYouList";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Container } from "@/ui/Container";
@@ -16,6 +17,7 @@ import { Status } from "@/ui/Status";
 import type {
   MembershipPhrase,
   ShopperGift,
+  ThankYouList as ThankYouData,
   TimingPhrase,
   Visibility,
 } from "@/lib/api";
@@ -38,6 +40,8 @@ const sampleGift: ShopperGift = {
   title: "Navy cable sweater",
   url: "https://www.amazon.com/dp/B00SWEATER?tag=nicelist-20&ascsubtag=claim-1",
   price: 4500,
+  priceSource: null,
+  priceBand: null,
   notes: "Size M, navy",
   quantity: 1,
   timingPhrase: null,
@@ -57,6 +61,8 @@ const sampleGift: ShopperGift = {
       shopperNote: "getting the blue one",
       claimId: "claim-1",
       mine: true,
+      credit: null,
+      fromLabel: null,
     },
   ],
 };
@@ -135,6 +141,7 @@ export const SwitchListMenu = {
               name: "Christmas",
               visibility: "PUBLIC",
               revealedAt: null,
+              thanksOpenedAt: null,
               shareToken: "t1",
               recipientId: "u1",
               recipientName: "Ada",
@@ -147,6 +154,7 @@ export const SwitchListMenu = {
               name: "Leo",
               visibility: "PUBLIC",
               revealedAt: null,
+              thanksOpenedAt: null,
               shareToken: "t2",
               year: 2026,
               readOnly: false,
@@ -196,6 +204,62 @@ export const PokesAndStatusWords = {
             },
           ]}
           onPoked={async () => {}}
+        />
+      </Container>
+    );
+  },
+};
+
+const sampleThanks: ThankYouData = {
+  listId: "list-1",
+  openedAt: "2026-12-26T01:00:00.000Z",
+  groups: [
+    {
+      id: "giver-1",
+      kind: "GIVER",
+      label: "the Smith family",
+      avatarId: "tree",
+      thanked: false,
+      rows: [{ id: "mug#0001", giftId: "mug", title: "Oak mug", count: 2, amountCents: null }],
+    },
+    {
+      id: "giver-2",
+      kind: "FRIEND",
+      label: "A friend",
+      avatarId: null,
+      thanked: false,
+      rows: [{ id: "trip#0000", giftId: "trip", title: "Trip", count: 1, amountCents: 1500 }],
+    },
+    {
+      id: "surprise",
+      kind: "SURPRISE",
+      label: "From someone who wanted to stay a surprise",
+      avatarId: null,
+      thanked: null,
+      rows: [{ id: "book#0001", giftId: "book", title: "Field guide", count: 1, amountCents: null }],
+    },
+    {
+      id: "unconfirmed",
+      kind: "UNCONFIRMED",
+      label: "Reserved, never marked bought",
+      avatarId: null,
+      thanked: null,
+      rows: [{ id: "scarf#0001", giftId: "scarf", title: "Scarf", count: 1, amountCents: null }],
+    },
+  ],
+};
+
+export const WhoGaveWhat = {
+  render: function RenderThankYouList() {
+    const [calls, setCalls] = useState<string[]>([]);
+    return (
+      <Container>
+        <p data-testid="thanked-calls">{calls.join(", ") || "none"}</p>
+        <ThankYouList
+          data={sampleThanks}
+          onSetThanked={async (groupId, thanked) => {
+            setCalls((current) => current.concat([`${groupId}:${thanked}`]));
+          }}
         />
       </Container>
     );

@@ -1,3 +1,5 @@
+import { isAmazonImageUrl, isAmazonUrl } from "./product/amazon.mjs";
+
 const VARIANT_KEYS = /size|color|colour|style|fit|length|width|option|variant/i;
 
 function clean(value) {
@@ -91,10 +93,11 @@ export function parseProductHtml(html, pageUrl) {
     }
   }
   const variantNote = variantFromUrl(pageUrl);
+  const amazon = isAmazonUrl(pageUrl);
   return {
     title: title ? title.slice(0, 200) : null,
-    price: price || null,
-    imageUrl: imageUrl || null,
+    price: amazon ? null : price || null,
+    imageUrl: amazon || isAmazonImageUrl(imageUrl) ? null : imageUrl || null,
     variantNote: variantNote || null,
   };
 }

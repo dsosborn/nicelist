@@ -91,3 +91,80 @@ test("does not follow a redirect onto a private address", async () => {
   );
   assert.equal(page.title, null);
 });
+
+const amazonHtml = `<html><head>
+  <meta property="og:image" content="https://m.media-amazon.com/images/I/kettle.jpg" />
+  <script type="application/ld+json">
+    {"@type":"Product","name":"Electric kettle","image":"https://m.media-amazon.com/images/I/kettle.jpg","offers":{"price":"35.00"}}
+  </script>
+</head></html>`;
+
+const pageResponse = (body) => ({
+  status: 200,
+  ok: true,
+  headers: { get: (name) => (name === "content-type" ? "text/html" : null) },
+  body: null,
+  text: async () => body,
+});
+
+const redirectTo = (location) => ({
+  status: 301,
+  ok: false,
+  headers: { get: (name) => (name === "location" ? location : null) },
+});
+
+const publicLookup = async () => [{ address: "93.184.216.34" }];
+
+test("a short link that redirects to Amazon returns the title but no price or image", async () => {
+  const seen = [];
+  const page = await fetchProduct(
+    "https://amzn.to/x",
+    async (url) => {
+      seen.push(String(url));
+      if (String(url).startsWith("https://amzn.to")) return redirectTo("https://www.amazon.com/dp/B0KETTLE");
+      return pageResponse(amazonHtml);
+    },
+    publicLookup,
+  );
+  assert.equal(seen.length, 2);
+  assert.equal(page.title, "Electric kettle");
+  assert.equal(page.price, null);
+  assert.equal(page.priceAsOf, null);
+  assert.equal(page.image, null);
+  assert.equal(page.imageExpiresAt, null);
+});
+
+test("a redirect from another shop onto Amazon also drops price and image", async () => {
+  const page = await fetchProduct(
+    "https://short.example/x",
+    async (url) =>
+      String(url).startsWith("https://short.example")
+        ? redirectTo("https://www.amazon.com/dp/B0KETTLE")
+        : pageResponse(amazonHtml),
+    publicLookup,
+  );
+  assert.equal(page.title, "Electric kettle");
+  assert.equal(page.price, null);
+  assert.equal(page.image, null);
+});
+
+test("a non-Amazon redirect still returns price and image", async () => {
+  const page = await fetchProduct(
+    "https://short.example/x",
+    async (url) =>
+      String(url).startsWith("https://short.example")
+        ? redirectTo("https://shop.example/sweater")
+        : pageResponse(html),
+    publicLookup,
+  );
+  assert.equal(page.title, "Navy cable sweater");
+  assert.equal(page.price, 4800);
+  assert.equal(page.image, "https://cdn.example/sweater.jpg");
+});
+
+test("a non-Amazon page whose images are on the Amazon CDN returns no image", async () => {
+  const page = await fetchProduct("https://shop.example/kettle", async () => pageResponse(amazonHtml), publicLookup);
+  assert.equal(page.title, "Electric kettle");
+  assert.equal(page.price, 3500);
+  assert.equal(page.image, null);
+});

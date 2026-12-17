@@ -6,6 +6,7 @@ import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { creditChanged, myClaimSlot } from "@/lib/credit";
 import { variantLine, viewOnLabel } from "@/lib/productPage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
@@ -30,6 +31,7 @@ import {
   deleteShoppingList,
   dollars,
   fetchFriends,
+  giftPriceText,
   fetchMyLists,
   fetchShoppingList,
   fetchShoppingLists,
@@ -41,6 +43,7 @@ import {
   reserveGift,
   setAgainNextYear,
   setPlannedPurchased,
+  setGiftCredit,
   setPurchased,
   setStandingNote,
   startNextSeason,
@@ -342,10 +345,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
         const planned = list.plannedGifts.filter(
           (gift) => gift.personId === person.id,
         );
-        const bands = thinBands([
-          ...personGifts.map((g) => g.price),
-          ...planned.map((g) => g.price),
-        ]);
+        const bands = thinBands([...personGifts, ...planned]);
         return (
           <Card as="section" key={person.id} >
             <h2>{person.name}</h2>
@@ -370,7 +370,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
               </Button>
             </Row>
             {personLists.map((personList) => {
-              const wishlistBands = thinBands(personList.gifts.map((g) => g.price));
+              const wishlistBands = thinBands(personList.gifts);
               return (
                 <Stack as="section" key={personList.id} aria-label={`${person.name}: ${personList.name}`}>
                   {personLists.length > 1 && personList.gifts.length > 0 ? (
@@ -473,7 +473,7 @@ function PersonGifts({
               <span>
                 {giftTitle(gift)}
                 {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}
-                {gift.price != null ? ` · ${dollars(gift.price)}` : ""} ·{" "}
+                {giftPriceText(gift) ? ` · ${giftPriceText(gift)}` : ""} ·{" "}
                 {slot.status === "OPEN"
                   ? "Available"
                   : slot.status === "PURCHASED"
@@ -485,7 +485,7 @@ function PersonGifts({
                   type="button"
                   disabled={locked}
                   onClick={async () => {
-                    const updated = await reserveGift(gift.listId ?? listId, gift.id);
+                    const updated = await reserveGift(listId, gift.id);
                     setPending(updated);
                     await onChange();
                   }}
@@ -507,7 +507,7 @@ function PersonGifts({
                   type="button"
                   
                   onClick={async () => {
-                    await setPurchased(gift.listId ?? listId, gift.id, slot.index, false);
+                    await setPurchased(listId, gift.id, slot.index, false);
                     await onChange();
                   }}
                 >
@@ -519,7 +519,7 @@ function PersonGifts({
                   type="button"
                   
                   onClick={async () => {
-                    await releaseGift(gift.listId ?? listId, gift.id, slot.index);
+                    await releaseGift(listId, gift.id, slot.index);
                     await onChange();
                   }}
                 >
@@ -555,14 +555,22 @@ function PersonGifts({
           gift={pending}
           note={note}
           setNote={setNote}
-          onAnswer={async (bought) => {
-            const slot =
-              pending.slots.find(
-                (item) => item.mine && item.status === "RESERVED",
-              ) || pending.slots.find((item) => item.mine);
+          onAnswer={async (bought, choice) => {
+            const slot = myClaimSlot(pending);
             if (!slot) return;
-            await setPurchased(pending.listId ?? listId, pending.id, slot.index, bought, note, personId);
+            await setPurchased(listId, pending.id, slot.index, bought, note, personId);
+            if (creditChanged(slot, choice)) {
+              await setGiftCredit(listId, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setNote("");
+            setPending(null);
+            await onChange();
+          }}
+          onNotYet={async (choice) => {
+            const slot = myClaimSlot(pending);
+            if (slot && creditChanged(slot, choice)) {
+              await setGiftCredit(listId, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setPending(null);
             await onChange();
           }}
@@ -597,7 +605,7 @@ function PlannedGifts({
             {giftTitle(gift)}
             {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}{" "}
             {gift.purchased ? "· purchased" : "· still to buy"}{" "}
-            {gift.price != null ? dollars(gift.price) : ""}
+            {giftPriceText(gift) ?? ""}
             {gift.timingPhrase ? ` · ${timingCopy[gift.timingPhrase]}` : ""}
             {gift.membershipPhrase
               ? ` · ${membershipCopy[gift.membershipPhrase]}`
@@ -641,6 +649,7 @@ function PlannedGifts({
       <GiftForm
         submitLabel="Add planned gift"
         allowQuantity={false}
+        allowBand={false}
         initialKind="CUSTOM"
         onAdd={async (input) => {
           await addPlannedGift(personId, input, shoppingListId);

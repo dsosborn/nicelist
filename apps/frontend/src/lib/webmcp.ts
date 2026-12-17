@@ -1,6 +1,7 @@
 "use client";
 
 import * as api from "@/lib/api";
+import { isAmazonUrl } from "@/lib/amazon";
 import { trackTrialEvent } from "@/lib/analytics";
 
 export type Tool = {
@@ -66,13 +67,19 @@ function str(input: Record<string, unknown>, key: string) {
   return input[key] == null ? undefined : String(input[key]);
 }
 
+const AMAZON_NOTE =
+  " On Amazon links the image and price are ignored, because Amazon's terms don't allow copying them.";
+
 function giftInput(input: Record<string, unknown>): api.GiftInput {
+  const url = str(input, "url");
+  const amazon = isAmazonUrl(url);
   return {
     kind: String(input.kind || "CUSTOM") as api.GiftKind,
     title: str(input, "title"),
-    url: str(input, "url"),
-    imageUrl: str(input, "imageUrl") ?? null,
-    price: input.price == null ? null : Number(input.price),
+    url,
+    imageUrl: amazon ? null : (str(input, "imageUrl") ?? null),
+    price: amazon || input.price == null ? null : Number(input.price),
+    priceSource: null,
     goalCents: input.goalCents == null ? null : Number(input.goalCents),
     notes: str(input, "notes"),
     quantity: input.quantity == null ? undefined : Number(input.quantity),
@@ -142,7 +149,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_read_list",
         description:
-          "Read a list this adult manages. Their own list omits shopper names until reveal. After reveal, a purchased gift includes the buyer's display name. Reserved slots stay unlabeled.",
+          "Read a list this adult manages. Their own list never includes buyer names. After reveal, purchased quantities are shown without buyer names. Names for thank-you notes come only from nicelist_thank_you_list.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },
@@ -174,7 +181,8 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_add_gift",
         description:
-          "Add a product, custom gift, experience, or membership to a managed list. This does not reserve it.",
+          "Add a product, custom gift, experience, or membership to a managed list. This does not reserve it." +
+          AMAZON_NOTE,
         inputSchema: {
           type: "object",
           properties: { listId: { type: "string" }, ...giftProps },
@@ -185,7 +193,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       },
       {
         name: "nicelist_edit_gift",
-        description: "Edit a gift's title, link, notes, price, or quantity.",
+        description: "Edit a gift's title, link, notes, price, or quantity." + AMAZON_NOTE,
         inputSchema: {
           type: "object",
           properties: {
@@ -325,7 +333,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_reveal",
         description:
-          "Reveal a list. This ends the surprise. Afterward the owner sees which gifts were purchased and the buyer's name, for a thank-you.",
+          "Reveal a list. This ends the surprise. Afterward the owner sees which gifts were purchased, without buyer names.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },
@@ -337,7 +345,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_preview_product",
         description:
-          "Read title, price, image, and a variant note from one product URL. A failure returns empty fields and the URL stays as pasted.",
+          "Read title, price, image, and a variant note from one product URL. A failure returns empty fields and the URL stays as pasted. Amazon links return only the title and variant note.",
         inputSchema: {
           type: "object",
           properties: { url: { type: "string" } },
@@ -526,6 +534,42 @@ export function buildNicelistTools(options: Options): Tool[] {
             ),
         },
         {
+          name: "nicelist_thank_you_list",
+          description:
+            "After reveal, open the thank-you list for a list this adult manages: who gave what, for thank-you notes. The first call opens it for good, and from then on givers can no longer switch their name off. Opted-out gifts are not named.",
+          inputSchema: {
+            type: "object",
+            properties: { listId: { type: "string" } },
+            required: ["listId"],
+          },
+          annotations: { destructiveHint: true },
+          execute: (input) =>
+            run(() => api.openThankYouList(String(input.listId))),
+        },
+        {
+          name: "nicelist_set_thanked",
+          description:
+            "Mark a giver group on the opened thank-you list as thanked, or clear the mark. Only the owner sees this.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              listId: { type: "string" },
+              groupId: { type: "string" },
+              thanked: { type: "boolean" },
+            },
+            required: ["listId", "groupId", "thanked"],
+          },
+          execute: (input) =>
+            run(async () => {
+              await api.setThanked(
+                String(input.listId),
+                String(input.groupId),
+                Boolean(input.thanked),
+              );
+              return { ok: true };
+            }),
+        },
+        {
           name: "nicelist_rate",
           description: "After reveal, rate a purchased gift from 1 to 5 stars.",
           inputSchema: {
@@ -605,7 +649,8 @@ export function buildNicelistTools(options: Options): Tool[] {
         {
           name: "nicelist_add_planned_gift",
           description:
-            "Add a private planned gift. It never appears on the recipient's list.",
+            "Add a private planned gift. It never appears on the recipient's list." +
+            AMAZON_NOTE,
           inputSchema: {
             type: "object",
             properties: { personId: { type: "string" }, ...giftProps },
@@ -618,7 +663,7 @@ export function buildNicelistTools(options: Options): Tool[] {
         },
         {
           name: "nicelist_edit_planned_gift",
-          description: "Edit a private planned gift.",
+          description: "Edit a private planned gift." + AMAZON_NOTE,
           inputSchema: {
             type: "object",
             properties: {
@@ -636,7 +681,10 @@ export function buildNicelistTools(options: Options): Tool[] {
               api.updatePlannedGift(String(input.personId), String(input.id), {
                 title: str(input, "title"),
                 url: str(input, "url"),
-                price: input.price == null ? null : Number(input.price),
+                price:
+                  input.price == null || isAmazonUrl(str(input, "url"))
+                    ? null
+                    : Number(input.price),
                 notes: str(input, "notes"),
               }),
             ),
@@ -834,6 +882,32 @@ export function buildNicelistTools(options: Options): Tool[] {
                 Number(input.slot),
                 Boolean(input.purchased),
                 str(input, "note"),
+              ),
+            ),
+        },
+        {
+          name: "nicelist_set_gift_credit",
+          description:
+            "Choose whether the owner's thank-you list names this shopper for a claimed gift, and what name to show. Works before and after reveal until the owner opens the thank-you list.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              listId: { type: "string" },
+              giftId: { type: "string" },
+              slot: { type: "number" },
+              credit: { type: "boolean" },
+              fromLabel: { type: "string" },
+            },
+            required: ["listId", "giftId", "slot", "credit"],
+          },
+          execute: (input) =>
+            run(() =>
+              api.setGiftCredit(
+                String(input.listId),
+                String(input.giftId),
+                Number(input.slot),
+                Boolean(input.credit),
+                str(input, "fromLabel"),
               ),
             ),
         },

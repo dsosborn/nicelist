@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
+import { isAmazonUrl } from "../content/amazon";
 import {
   readProductFromDocument,
   type ProductPageFields,
@@ -111,12 +112,14 @@ export function PopupApp() {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [price, setPrice] = useState("");
+  const [priceTouched, setPriceTouched] = useState(false);
   const [notes, setNotes] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const amazon = isAmazonUrl(url);
 
   async function loadOwnerView() {
     const [ownerLists, product] = await Promise.all([
@@ -245,9 +248,10 @@ export function PopupApp() {
               listId,
               title: title.trim(),
               url: url.trim(),
-              priceCents: price ? Math.round(Number(price) * 100) : null,
+              priceCents: price && !amazon ? Math.round(Number(price) * 100) : null,
+              priceSource: priceTouched ? "OWNER" : price ? "PAGE" : null,
               notes: notes.trim(),
-              imageUrl,
+              imageUrl: amazon ? null : imageUrl,
             });
             setSaved(true);
           } catch (err) {
@@ -292,16 +296,21 @@ export function PopupApp() {
             {...stylex.props(styles.input)}
           />
         </label>
-        <label {...stylex.props(styles.label)}>
-          <span>Price</span>
-          <input
-            aria-label="Price"
-            inputMode="decimal"
-            value={price}
-            onChange={(event) => setPrice(event.target.value)}
-            {...stylex.props(styles.input)}
-          />
-        </label>
+        {amazon ? null : (
+          <label {...stylex.props(styles.label)}>
+            <span>Price</span>
+            <input
+              aria-label="Price"
+              inputMode="decimal"
+              value={price}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setPriceTouched(true);
+              }}
+              {...stylex.props(styles.input)}
+            />
+          </label>
+        )}
         <label {...stylex.props(styles.label)}>
           <span>Notes (size, color, or variant)</span>
           <input

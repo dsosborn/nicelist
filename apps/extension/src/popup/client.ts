@@ -207,13 +207,14 @@ export async function addProductGiftFromExtension(input: {
   title: string;
   url: string;
   priceCents: number | null;
+  priceSource?: "OWNER" | "PAGE" | null;
   notes: string;
   imageUrl?: string | null;
 }) {
   const data = await appSync<{ addGift: { id: string; title: string | null } }>(
-    `mutation ($listId: ID!, $title: String, $url: String, $imageUrl: String, $price: Int, $notes: String) {
-      addGift(listId: $listId, kind: PRODUCT, title: $title, url: $url, imageUrl: $imageUrl, price: $price, notes: $notes, quantity: 1) {
-        id title url imageUrl price notes quantity
+    `mutation ($listId: ID!, $title: String, $url: String, $imageUrl: String, $price: Int, $priceSource: PriceSource, $notes: String) {
+      addGift(listId: $listId, kind: PRODUCT, title: $title, url: $url, imageUrl: $imageUrl, price: $price, priceSource: $priceSource, notes: $notes, quantity: 1) {
+        id title url imageUrl price priceSource notes quantity
       }
     }`,
     {
@@ -222,6 +223,7 @@ export async function addProductGiftFromExtension(input: {
       url: input.url,
       imageUrl: input.imageUrl || null,
       price: input.priceCents,
+      priceSource: input.priceCents == null ? null : input.priceSource ?? null,
       notes: input.notes || null,
     },
   );
