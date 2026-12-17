@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP } from "node:net";
-import { Readable } from "node:stream";
+import { Readable, pipeline } from "node:stream";
 import zlib from "node:zlib";
 
 const BLOCKED = new BlockList();
@@ -31,6 +31,8 @@ BLOCKED.addSubnet("fec0::", 10, "ipv6");
 const NAMED_HOSTS = new Set(["localhost", "metadata", "metadata.google.internal"]);
 const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_REDIRECTS = 3;
+// Statuses that must not be given a body. 101 arrives as `upgrade`, not `response`.
+const NULL_BODY_STATUS = new Set([101, 103, 204, 205, 304]);
 
 function blockedHost(hostname) {
   const host = String(hostname || "")
@@ -210,9 +212,9 @@ function decodedBody(incoming) {
     });
     return failed;
   }
-  const stream = incoming.pipe(decoder);
-  stream.on("error", () => {});
-  return stream;
+  // pipeline destroys the other side when either stream closes or errors, so
+  // canceling a decoded body also destroys the upstream socket.
+  return pipeline(incoming, decoder, () => {});
 }
 
 function responseFromIncoming(incoming) {
@@ -222,6 +224,10 @@ function responseFromIncoming(incoming) {
     else if (value != null) headers.append(key, String(value));
   }
   const status = incoming.statusCode || 0;
+  if (NULL_BODY_STATUS.has(status)) {
+    incoming.destroy();
+    return new Response(null, { status, headers });
+  }
   const redirect = status >= 300 && status < 400;
   let stream = incoming;
   if (!redirect && contentEncoding(incoming)) {
@@ -232,7 +238,7 @@ function responseFromIncoming(incoming) {
   return new Response(Readable.toWeb(stream), { status, headers });
 }
 
-function requestPinned(url, { headers, signal, addresses }) {
+function requestPinned(url, { headers, signal, addresses, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const lib = url.protocol === "https:" ? https : http;
   const agent = new lib.Agent({ keepAlive: false, maxSockets: 1 });
   const failAgent = () => {
@@ -262,13 +268,54 @@ function requestPinned(url, { headers, signal, addresses }) {
         signal,
       },
       (incoming) => {
-        if (settled) return;
-        settled = true;
-        incoming.on("close", failAgent);
-        incoming.on("error", failAgent);
-        resolve(responseFromIncoming(incoming));
+        if (settled) {
+          incoming.destroy();
+          return;
+        }
+        let bodyTimer = null;
+        const stopBody = () => {
+          if (bodyTimer == null) return;
+          clearTimeout(bodyTimer);
+          bodyTimer = null;
+        };
+        incoming.on("close", () => {
+          stopBody();
+          failAgent();
+        });
+        incoming.on("error", () => {
+          stopBody();
+          failAgent();
+        });
+        let response;
+        try {
+          response = responseFromIncoming(incoming);
+          const budget = Number(timeoutMs);
+          if (response.body && !incoming.destroyed && Number.isFinite(budget) && budget > 0) {
+            // Headers have their own abort timer, cleared once they arrive.
+            // This deadline bounds the body so a slow drip cannot hold the
+            // invocation open until the Lambda timeout.
+            bodyTimer = setTimeout(() => {
+              const error = new Error("The body read timed out");
+              error.name = "TimeoutError";
+              error.code = "ETIMEOUT";
+              incoming.destroy(error);
+            }, budget);
+            if (typeof bodyTimer.unref === "function") bodyTimer.unref();
+          }
+          settled = true;
+          resolve(response);
+        } catch (error) {
+          stopBody();
+          if (!incoming.destroyed) incoming.destroy();
+          fail(error);
+        }
       },
     );
+    req.on("upgrade", (incoming, socket) => {
+      if (socket && !socket.destroyed) socket.destroy();
+      if (incoming && !incoming.destroyed) incoming.destroy();
+      fail(Object.assign(new Error("unsupported upgrade"), { code: "EUPGRADE" }));
+    });
     req.on("error", fail);
     req.end();
   });
@@ -305,8 +352,11 @@ export async function sendPublic(raw, options = {}) {
           headers,
           signal: controller.signal,
           addresses,
+          timeoutMs,
         });
       } finally {
+        // Connecting and headers only. requestPinned keeps a body deadline
+        // of the same length after this returns.
         clearTimeout(timer);
       }
       if (!response) return null;
