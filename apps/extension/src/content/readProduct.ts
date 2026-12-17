@@ -1,3 +1,5 @@
+import { isAmazonImageUrl, isAmazonUrl } from "./amazon";
+
 export type ProductPageFields = {
   title: string;
   url: string;
@@ -85,8 +87,6 @@ function readPrice(doc: Document, fromLd: number | null | undefined): number | n
     if (cents != null) return cents;
   }
   const textSelectors = [
-    "#corePriceDisplay_desktop_feature_div .a-offscreen",
-    "#corePrice_feature_div .a-offscreen",
     '[itemprop="price"]',
     "[data-product-price]",
   ];
@@ -191,12 +191,16 @@ export function readProductFromDocument(
   const ogImage = cleanText(
     doc.querySelector('meta[property="og:image"]')?.getAttribute("content"),
   );
+  // Amazon's terms don't allow copying its prices or images, so those pages give back only the
+  // title, address and variant note. Amazon CDN images on any other page are refused too.
+  const amazon = isAmazonUrl(locationHref);
+  const image = ld.imageUrl || ogImage || null;
   return {
     title: title.slice(0, 200),
     // Never substitute the canonical or parent-product URL; keep exact query and hash.
     url: locationHref,
-    priceCents: readPrice(doc, ld.priceCents),
+    priceCents: amazon ? null : readPrice(doc, ld.priceCents),
     variantNote: readVariantNote(doc),
-    imageUrl: ld.imageUrl || ogImage || null,
+    imageUrl: amazon || isAmazonImageUrl(image) ? null : image,
   };
 }

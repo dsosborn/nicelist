@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readProductFromDocument } from "../src/content/readProduct";
 
 describe("readProductFromDocument", () => {
-  it("keeps the exact URL (ignoring canonical), reads JSON-LD price, and puts selected Amazon variants in the note", () => {
+  it("keeps the exact URL (ignoring canonical) and puts selected Amazon variants in the note, without price or image", () => {
     const doc = new DOMParser().parseFromString(
       `<!doctype html>
       <html>
@@ -24,9 +24,53 @@ describe("readProductFromDocument", () => {
     const result = readProductFromDocument(doc, exactUrl);
     expect(result.title).toBe("Merino Crew Sweater");
     expect(result.url).toBe(exactUrl);
-    expect(result.priceCents).toBe(6850);
+    expect(result.priceCents).toBeNull();
     expect(result.variantNote).toBe("size: Medium, color: Navy");
-    expect(result.imageUrl).toBe("https://cdn.example/sweater.jpg");
+    expect(result.imageUrl).toBeNull();
+  });
+
+  it("returns no price or image on an Amazon page, whatever the page offers", () => {
+    const doc = new DOMParser().parseFromString(
+      `<!doctype html>
+      <html>
+        <head>
+          <meta property="og:image" content="https://m.media-amazon.com/images/I/kettle.jpg" />
+          <script type="application/ld+json">
+            {"@type":"Product","name":"Electric Kettle","image":"https://m.media-amazon.com/images/I/kettle.jpg","offers":{"price":"35.00"}}
+          </script>
+        </head>
+        <body>
+          <div id="corePrice_feature_div"><span class="a-offscreen">$35.00</span></div>
+          <div id="variation_color_name"><span class="selection">Steel</span></div>
+        </body>
+      </html>`,
+      "text/html",
+    );
+    const url = "https://www.amazon.com/dp/B0TEST?th=1";
+    const result = readProductFromDocument(doc, url);
+    expect(result.title).toBe("Electric Kettle");
+    expect(result.url).toBe(url);
+    expect(result.priceCents).toBeNull();
+    expect(result.imageUrl).toBeNull();
+    expect(result.variantNote).toBe("color: Steel");
+    expect(readProductFromDocument(doc, "https://amzn.to/abc").priceCents).toBeNull();
+  });
+
+  it("refuses an Amazon CDN image on a page that is not Amazon", () => {
+    const doc = new DOMParser().parseFromString(
+      `<!doctype html>
+      <html>
+        <head>
+          <meta property="og:title" content="Oak Kettle" />
+          <meta property="og:image" content="https://m.media-amazon.com/images/I/kettle.jpg" />
+          <meta property="product:price:amount" content="40.00" />
+        </head>
+      </html>`,
+      "text/html",
+    );
+    const result = readProductFromDocument(doc, "https://oakshop.example/kettle");
+    expect(result.imageUrl).toBeNull();
+    expect(result.priceCents).toBe(4000);
   });
 
   it("reads a local shop's select and checked radio variants", () => {

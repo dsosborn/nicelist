@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
+import { isAmazonUrl } from "../content/amazon";
 import {
   readProductFromDocument,
   type ProductPageFields,
@@ -79,6 +80,7 @@ const styles = stylex.create({
   },
   error: { color: "#b91c1c", fontSize: "0.875rem", margin: 0 },
   saved: { color: "#166534", fontSize: "0.875rem", margin: 0 },
+  hint: { color: "#52525b", fontSize: "0.8125rem", margin: 0 },
 });
 
 async function readActiveTabProduct(): Promise<ProductPageFields> {
@@ -111,12 +113,14 @@ export function PopupApp() {
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [price, setPrice] = useState("");
+  const [priceTouched, setPriceTouched] = useState(false);
   const [notes, setNotes] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const amazon = isAmazonUrl(url);
 
   async function loadOwnerView() {
     const [ownerLists, product] = await Promise.all([
@@ -246,8 +250,9 @@ export function PopupApp() {
               title: title.trim(),
               url: url.trim(),
               priceCents: price ? Math.round(Number(price) * 100) : null,
+              priceSource: priceTouched ? "OWNER" : price ? "PAGE" : null,
               notes: notes.trim(),
-              imageUrl,
+              imageUrl: amazon ? null : imageUrl,
             });
             setSaved(true);
           } catch (err) {
@@ -298,9 +303,17 @@ export function PopupApp() {
             aria-label="Price"
             inputMode="decimal"
             value={price}
-            onChange={(event) => setPrice(event.target.value)}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              setPriceTouched(true);
+            }}
             {...stylex.props(styles.input)}
           />
+          {amazon ? (
+            <span {...stylex.props(styles.hint)}>
+              Amazon prices aren&apos;t copied. Add one yourself if you&apos;d like shoppers to see it.
+            </span>
+          ) : null}
         </label>
         <label {...stylex.props(styles.label)}>
           <span>Notes (size, color, or variant)</span>
