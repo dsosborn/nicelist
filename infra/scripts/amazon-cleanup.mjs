@@ -9,6 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isAmazonUrl } from "../lambda/product/amazon.mjs";
+import { isGiftImageId } from "../lambda/raster.mjs";
 
 export const PRODUCTION_PREFIX = "nicelist";
 export const PRODUCTION_IMAGE_BASE = "https://nicelist.co";
@@ -62,7 +63,7 @@ export function imageKeyOf(url, imageBase) {
   const head = `${imageBase}/gifts/`;
   if (url.indexOf(head) !== 0) return null;
   const id = url.slice(head.length);
-  if (!/^[A-Za-z0-9-]+$/.test(id)) return null;
+  if (!isGiftImageId(id)) return null;
   return `gifts/${id}`;
 }
 

@@ -72,6 +72,10 @@ test("only Amazon rows lose copied attributes, and that includes an owner-typed 
 
 test("image keys come only from the gift image host", () => {
   assert.equal(imageKeyOf(`${BASE}/gifts/abc-123`, BASE), "gifts/abc-123");
+  assert.equal(imageKeyOf(`${BASE}/gifts/abc-123.jpg`, BASE), "gifts/abc-123.jpg");
+  assert.equal(imageKeyOf(`${BASE}/gifts/abc-123.png`, BASE), "gifts/abc-123.png");
+  assert.equal(imageKeyOf(`${BASE}/gifts/abc-123.svg`, BASE), null);
+  assert.equal(imageKeyOf(`${BASE}/gifts/abc-123.jpg.png`, BASE), null);
   assert.equal(imageKeyOf("https://elsewhere.example/gifts/abc", BASE), null);
   assert.equal(imageKeyOf(`${BASE}/gifts/../secret`, BASE), null);
   assert.equal(imageKeyOf(`${BASE}/gifts/abc`, ""), null);
