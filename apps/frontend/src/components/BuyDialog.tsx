@@ -6,11 +6,12 @@ import { Dialog, DialogDismiss } from "@/ui/Dialog";
 import { Field } from "@/ui/Field";
 import { Input } from "@/ui/Input";
 import { Row } from "@/ui/Row";
+import { GiftImage, httpsImage } from "@/components/GiftImage";
+import { isAmazonUrl } from "@/lib/amazon";
 import { readProduct, type ShopperGift } from "@/lib/api";
 import { variantLine, viewOnLabel, type ProductMeta } from "@/lib/productPage";
 import * as stylex from "@stylexjs/stylex";
 import { ui } from "@/ui/styles";
-import { colors, radius } from "@/ui/tokens.stylex";
 
 export function giftTitle(gift: { title: string | null; url: string | null }) {
   const title = gift.title?.trim();
@@ -39,20 +40,7 @@ const preview = stylex.create({
     gap: "0.15rem",
     minWidth: 0,
   },
-  image: {
-    width: "4.5rem",
-    height: "4.5rem",
-    objectFit: "cover",
-    borderRadius: radius.control,
-    backgroundColor: colors.background,
-    flexShrink: 0,
-  },
 });
-
-function httpsImage(value: string | null | undefined) {
-  if (!value || !value.startsWith("https://")) return null;
-  return value;
-}
 
 export function GiftDetails({
   gift,
@@ -77,7 +65,7 @@ export function GiftDetails({
   useEffect(() => {
     const stored = httpsImage(gift.image) || httpsImage(gift.imageUrl);
     const titled = Boolean(gift.title && !/^https?:\/\//i.test(gift.title));
-    if ((stored && titled) || !gift.url) return;
+    if (!gift.url || (titled && (stored || isAmazonUrl(gift.url)))) return;
     let cancel = false;
     readProduct(gift.url)
       .then((meta) => {
@@ -92,17 +80,17 @@ export function GiftDetails({
       cancel = true;
     };
   }, [gift.url, gift.image, gift.imageUrl, gift.title]);
-  const image = httpsImage(gift.image) || httpsImage(gift.imageUrl) || httpsImage(live?.image);
   const title =
     gift.title && !/^https?:\/\//i.test(gift.title) ? gift.title : live?.title || gift.title;
   const detail = variantLine(gift);
   return (
     <div {...stylex.props(preview.layout)}>
-      {image ? (
-        // Gift images are already on CloudFront. The static export does not optimize them.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={title || ""} {...stylex.props(preview.image)} />
-      ) : null}
+      <GiftImage
+        url={gift.url}
+        image={gift.image}
+        imageUrl={httpsImage(gift.imageUrl) ? gift.imageUrl : live?.image}
+        title={title}
+      />
       <div {...stylex.props(preview.copy)}>
         <strong>{giftTitle({ title, url: gift.url })}</strong>
         {detail ? <p>{detail}</p> : null}

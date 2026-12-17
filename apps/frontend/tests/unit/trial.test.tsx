@@ -77,6 +77,7 @@ describe("trial copy and helpers", () => {
           netCents: null,
           contributors: null,
           price: 4000,
+          priceSource: null,
           notes: null,
           quantity: 2,
           timingPhrase: null,

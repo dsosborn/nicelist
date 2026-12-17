@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { GiftForm } from "@/components/GiftForm";
+import { AMAZON_PRICE_HINT, GiftForm } from "@/components/GiftForm";
 import { ListRail, ListWorkspace } from "@/components/ListRail";
 import {
   MembershipRadio,
@@ -18,6 +18,7 @@ import {
   ShopperPokeSection,
 } from "@/components/ShopperPokeSection";
 import { useAuth } from "@/hooks/useAuth";
+import { isAmazonUrl } from "@/lib/amazon";
 import { pickActiveList, rememberActiveList } from "@/lib/activeList";
 import { rememberReturnTo } from "@/lib/returnTo";
 import { trackTrialEvent } from "@/lib/analytics";
@@ -463,6 +464,11 @@ function OwnView({
 
 const previewSaves = new Set<string>();
 
+function priceText(gift: { url: string | null; price: number | null }) {
+  const amount = dollars(gift.price ?? 0);
+  return isAmazonUrl(gift.url) ? `${amount} · set by the list owner` : amount;
+}
+
 function saveGiftPreview(
   listId: string,
   gift: OwnerGift,
@@ -471,15 +477,18 @@ function saveGiftPreview(
   const key = `${listId}:${gift.id}`;
   if (previewSaves.has(key)) return;
   previewSaves.add(key);
+  const amazon = isAmazonUrl(gift.url);
+  const pagePrice = !amazon && gift.price == null ? meta.price : null;
   void updateGift(listId, gift.id, {
     title: gift.title || meta.title || undefined,
     url: gift.url || undefined,
     notes: gift.notes || undefined,
-    price: gift.price ?? meta.price,
+    price: gift.price ?? pagePrice,
+    priceSource: gift.price != null ? gift.priceSource : pagePrice != null ? "PAGE" : null,
     quantity: gift.quantity,
     timingPhrase: gift.timingPhrase,
     membershipPhrase: gift.membershipPhrase,
-    image: meta.image,
+    image: amazon ? null : meta.image,
   }).catch(() => {
     previewSaves.delete(key);
   });
@@ -522,6 +531,7 @@ function OwnerGiftCard({
     url: gift.url,
     imageUrl: gift.imageUrl,
     price: gift.price,
+    priceSource: gift.priceSource,
     goalCents: gift.goalCents,
     notes: gift.notes,
     quantity: gift.quantity,
@@ -548,7 +558,7 @@ function OwnerGiftCard({
         }
       />
       {gift.notes ? <p>{gift.notes}</p> : null}
-      {gift.price != null ? <p>{dollars(gift.price)}</p> : null}
+      {gift.price != null ? <p>{priceText(gift)}</p> : null}
       {gift.goalCents ? <p>Goal {dollars(gift.goalCents)}</p> : null}
       {showClaims && list.revealedAt && gift.contributedCents ? (
         <section>
@@ -680,13 +690,16 @@ function OwnerGiftCard({
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
+            const priceCents = price ? Math.round(Number(price) * 100) : null;
             try {
               await updateGift(list.id, gift.id, {
                 title,
                 url,
                 notes,
                 quantity,
-                price: price ? Math.round(Number(price) * 100) : null,
+                price: priceCents,
+                priceSource:
+                  priceCents == null ? null : priceCents === gift.price ? gift.priceSource : "OWNER",
                 timingPhrase: gift.kind === "EXPERIENCE" ? timing : null,
                 membershipPhrase:
                   gift.kind === "MEMBERSHIP" ? membership : null,
@@ -729,6 +742,7 @@ function OwnerGiftCard({
             placeholder="Price"
             
            />
+          {isAmazonUrl(url) ? <p>{AMAZON_PRICE_HINT}</p> : null}
           <Row as="label" >
             <span>Quantity</span>
             <Input
@@ -1242,7 +1256,7 @@ function ShareView({
           <Card as="li" id={`gift-${gift.id}`} key={gift.id} >
             <GiftDetails gift={gift} />
             {gift.notes ? <p>{gift.notes}</p> : null}
-            {gift.price != null ? <p>{dollars(gift.price)}</p> : null}
+            {gift.price != null ? <p>{priceText(gift)}</p> : null}
             {gift.goalCents ? (
               <p>
                 Goal {dollars(gift.goalCents)}

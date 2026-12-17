@@ -1,6 +1,7 @@
 "use client";
 
 import * as api from "@/lib/api";
+import { isAmazonUrl } from "@/lib/amazon";
 import { trackTrialEvent } from "@/lib/analytics";
 
 export type Tool = {
@@ -66,13 +67,19 @@ function str(input: Record<string, unknown>, key: string) {
   return input[key] == null ? undefined : String(input[key]);
 }
 
+const AMAZON_NOTE =
+  " On Amazon links the image and price are ignored, because Amazon's terms don't allow copying them.";
+
 function giftInput(input: Record<string, unknown>): api.GiftInput {
+  const url = str(input, "url");
+  const amazon = isAmazonUrl(url);
   return {
     kind: String(input.kind || "CUSTOM") as api.GiftKind,
     title: str(input, "title"),
-    url: str(input, "url"),
-    imageUrl: str(input, "imageUrl") ?? null,
-    price: input.price == null ? null : Number(input.price),
+    url,
+    imageUrl: amazon ? null : (str(input, "imageUrl") ?? null),
+    price: amazon || input.price == null ? null : Number(input.price),
+    priceSource: null,
     goalCents: input.goalCents == null ? null : Number(input.goalCents),
     notes: str(input, "notes"),
     quantity: input.quantity == null ? undefined : Number(input.quantity),
@@ -164,7 +171,8 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_add_gift",
         description:
-          "Add a product, custom gift, experience, or membership to a managed list. This does not reserve it.",
+          "Add a product, custom gift, experience, or membership to a managed list. This does not reserve it." +
+          AMAZON_NOTE,
         inputSchema: {
           type: "object",
           properties: { listId: { type: "string" }, ...giftProps },
@@ -175,7 +183,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       },
       {
         name: "nicelist_edit_gift",
-        description: "Edit a gift's title, link, notes, price, or quantity.",
+        description: "Edit a gift's title, link, notes, price, or quantity." + AMAZON_NOTE,
         inputSchema: {
           type: "object",
           properties: {
@@ -327,7 +335,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_preview_product",
         description:
-          "Read title, price, image, and a variant note from one product URL. A failure returns empty fields and the URL stays as pasted.",
+          "Read title, price, image, and a variant note from one product URL. A failure returns empty fields and the URL stays as pasted. Amazon links return only the title and variant note.",
         inputSchema: {
           type: "object",
           properties: { url: { type: "string" } },
@@ -595,7 +603,8 @@ export function buildNicelistTools(options: Options): Tool[] {
         {
           name: "nicelist_add_planned_gift",
           description:
-            "Add a private planned gift. It never appears on the recipient's list.",
+            "Add a private planned gift. It never appears on the recipient's list." +
+            AMAZON_NOTE,
           inputSchema: {
             type: "object",
             properties: { personId: { type: "string" }, ...giftProps },
@@ -608,7 +617,7 @@ export function buildNicelistTools(options: Options): Tool[] {
         },
         {
           name: "nicelist_edit_planned_gift",
-          description: "Edit a private planned gift.",
+          description: "Edit a private planned gift." + AMAZON_NOTE,
           inputSchema: {
             type: "object",
             properties: {
@@ -626,7 +635,10 @@ export function buildNicelistTools(options: Options): Tool[] {
               api.updatePlannedGift(String(input.personId), String(input.id), {
                 title: str(input, "title"),
                 url: str(input, "url"),
-                price: input.price == null ? null : Number(input.price),
+                price:
+                  input.price == null || isAmazonUrl(str(input, "url"))
+                    ? null
+                    : Number(input.price),
                 notes: str(input, "notes"),
               }),
             ),

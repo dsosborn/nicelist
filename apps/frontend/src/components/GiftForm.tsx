@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert } from "@/ui/Alert";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
@@ -8,6 +8,7 @@ import { Collapsible } from "@/ui/Collapsible";
 import { Input } from "@/ui/Input";
 import { Row } from "@/ui/Row";
 import { MembershipRadio, TimingRadio } from "@/components/PhraseRadio";
+import { isAmazonUrl } from "@/lib/amazon";
 import type {
   GiftInput,
   GiftKind,
@@ -15,6 +16,9 @@ import type {
   ProductPreview,
   TimingPhrase,
 } from "@/lib/api";
+
+export const AMAZON_PRICE_HINT =
+  "Amazon prices aren't copied. Add one yourself if you'd like shoppers to see it.";
 
 const kinds: { id: GiftKind; label: string }[] = [
   { id: "PRODUCT", label: "Product link" },
@@ -44,6 +48,9 @@ export function GiftForm({
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [price, setPrice] = useState("");
+  const [priceTouched, setPriceTouched] = useState(false);
+  const [prefilled, setPrefilled] = useState(false);
+  const latestUrl = useRef(initialUrl.trim());
   const [goal, setGoal] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [showQuantity, setShowQuantity] = useState(false);
@@ -51,6 +58,8 @@ export function GiftForm({
   const [membership, setMembership] = useState<MembershipPhrase>("ANNUAL");
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
+
+  const amazon = isAmazonUrl(url);
 
   if (!open) {
     return (
@@ -86,10 +95,11 @@ export function GiftForm({
             kind,
             title: trimmedTitle,
             url: trimmedUrl,
-            imageUrl,
+            imageUrl: isAmazonUrl(trimmedUrl) ? null : imageUrl,
             notes: notes.trim(),
             quantity: allowQuantity ? quantity : 1,
             price: price ? Math.round(Number(price) * 100) : null,
+            priceSource: !price ? null : priceTouched ? "OWNER" : prefilled ? "PAGE" : null,
             goalCents: kind === "CUSTOM" && goal ? Math.round(Number(goal) * 100) : null,
             timingPhrase: kind === "EXPERIENCE" ? timing : null,
             membershipPhrase: kind === "MEMBERSHIP" ? membership : null,
@@ -99,6 +109,9 @@ export function GiftForm({
           setImageUrl(null);
           setNotes("");
           setPrice("");
+          setPriceTouched(false);
+          setPrefilled(false);
+          latestUrl.current = "";
           setGoal("");
           setQuantity(1);
           setShowQuantity(false);
@@ -132,20 +145,29 @@ export function GiftForm({
           aria-describedby={error ? "gift-form-error" : undefined}
           placeholder="Paste a product link"
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            setUrl(event.target.value);
+            latestUrl.current = event.target.value.trim();
+            setImageUrl(null);
+            if (prefilled && !priceTouched) setPrice("");
+            setPrefilled(false);
+          }}
           onBlur={() => {
             const next = url.trim();
             if (!onPreview || !/^https?:\/\//i.test(next)) return;
+            const fromAmazon = isAmazonUrl(next);
             void onPreview(next)
               .then((preview) => {
+                if (latestUrl.current !== next) return;
                 if (preview.title) setTitle((current) => current || preview.title || "");
-                if (preview.price) {
-                  setPrice((current) => current || (preview.price! / 100).toFixed(2));
+                if (preview.price && !fromAmazon && !price) {
+                  setPrice((preview.price / 100).toFixed(2));
+                  setPrefilled(true);
                 }
                 if (preview.variantNote) {
                   setNotes((current) => current || preview.variantNote || "");
                 }
-                if (preview.imageUrl) setImageUrl(preview.imageUrl);
+                if (preview.imageUrl && !fromAmazon) setImageUrl(preview.imageUrl);
               })
               .catch(() => {});
           }}
@@ -205,8 +227,12 @@ export function GiftForm({
           placeholder="Price"
           inputMode="decimal"
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
+          onChange={(event) => {
+            setPrice(event.target.value);
+            setPriceTouched(true);
+          }}
         />
+        {amazon ? <p>{AMAZON_PRICE_HINT}</p> : null}
         {allowQuantity ? (
           showQuantity || quantity !== 1 ? (
             <Row as="label">

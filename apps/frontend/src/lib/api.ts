@@ -4,6 +4,7 @@ import "@/lib/amplify";
 
 import { generateClient } from "aws-amplify/api";
 import { trackTrialEvent } from "@/lib/analytics";
+import { isAmazonUrl } from "@/lib/amazon";
 import { detailsFromUrl, mergeProduct, type ProductMeta } from "@/lib/productPage";
 import type {
   ClaimStatus,
@@ -23,6 +24,7 @@ import type {
   PlannedGift,
   Poke,
   PriceBand,
+  PriceSource,
   Profile,
   ReceivedGift,
   ReceivedSource,
@@ -111,6 +113,7 @@ export type GiftInput = {
   url?: string;
   imageUrl?: string | null;
   price?: number | null;
+  priceSource?: PriceSource | null;
   goalCents?: number | null;
   notes?: string;
   quantity?: number;
@@ -136,7 +139,7 @@ const summaryFields = `
 const contributorFields = `id displayName amountCents mine`;
 
 const ownerGiftFields = `
-  id listId kind title url imageUrl price goalCents notes quantity timingPhrase membershipPhrase image createdAt
+  id listId kind title url imageUrl price priceSource goalCents notes quantity timingPhrase membershipPhrase image createdAt
   slots { index status shopperName }
   shopperSlots { index status shopperName avatarId shopperNote claimId mine }
   openCount contributedCents netCents
@@ -275,6 +278,7 @@ function giftVars(input: GiftInput) {
     imageUrl: input.imageUrl ?? null,
     goalCents: input.goalCents ?? null,
     price: input.price ?? null,
+    priceSource: input.price != null ? (input.priceSource ?? null) : null,
     notes: input.notes ?? null,
     quantity: input.quantity ?? null,
     timingPhrase: input.timingPhrase ?? null,
@@ -289,6 +293,7 @@ const giftArgs = `
   $url: String
   $imageUrl: String
   $price: Int
+  $priceSource: PriceSource
   $goalCents: Int
   $notes: String
   $quantity: Int
@@ -303,6 +308,7 @@ const giftPass = `
   url: $url
   imageUrl: $imageUrl
   price: $price
+  priceSource: $priceSource
   goalCents: $goalCents
   notes: $notes
   quantity: $quantity
@@ -330,7 +336,12 @@ async function withProductMeta(input: GiftInput): Promise<GiftInput> {
   } catch {
     remote = null;
   }
+  const amazon = isAmazonUrl(url);
   const meta = mergeProduct(detailsFromUrl(url), remote);
+  if (amazon) {
+    meta.price = null;
+    meta.image = null;
+  }
   const detail = [meta.color, meta.size].filter(Boolean).join(" · ");
   const notes = input.notes?.trim() || "";
   const withDetail =
@@ -339,12 +350,16 @@ async function withProductMeta(input: GiftInput): Promise<GiftInput> {
       : notes
         ? `${notes}\n${detail}`
         : detail;
+  const typedPrice = input.price != null;
+  const pagePrice = !typedPrice && meta.price != null;
   return {
     ...input,
     title: input.title?.trim() ? input.title : meta.title || input.title,
-    price: input.price != null ? input.price : meta.price,
+    price: typedPrice ? input.price : meta.price,
+    priceSource: pagePrice ? "PAGE" : input.priceSource,
     notes: withDetail,
-    image: input.image || meta.image,
+    image: amazon ? null : input.image || meta.image,
+    imageUrl: amazon ? null : input.imageUrl,
   };
 }
 
@@ -363,8 +378,8 @@ export async function updateGift(
   input: Omit<GiftInput, "kind"> & { kind?: GiftKind },
 ) {
   const data = await gql<{ updateGift: OwnerGift }>(
-    `mutation ($listId: ID!, $id: ID!, $title: String, $url: String, $imageUrl: String, $price: Int, $goalCents: Int, $notes: String, $quantity: Int, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase, $image: String) {
-      updateGift(listId: $listId, id: $id, title: $title, url: $url, imageUrl: $imageUrl, price: $price, goalCents: $goalCents, notes: $notes, quantity: $quantity, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase, image: $image) {
+    `mutation ($listId: ID!, $id: ID!, $title: String, $url: String, $imageUrl: String, $price: Int, $priceSource: PriceSource, $goalCents: Int, $notes: String, $quantity: Int, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase, $image: String) {
+      updateGift(listId: $listId, id: $id, title: $title, url: $url, imageUrl: $imageUrl, price: $price, priceSource: $priceSource, goalCents: $goalCents, notes: $notes, quantity: $quantity, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase, image: $image) {
         ${ownerGiftFields}
       }
     }`,
@@ -375,6 +390,7 @@ export async function updateGift(
       url: input.url ?? null,
       imageUrl: input.imageUrl ?? null,
       price: input.price ?? null,
+      priceSource: input.price != null ? (input.priceSource ?? null) : null,
       goalCents: input.goalCents ?? null,
       notes: input.notes ?? null,
       quantity: input.quantity ?? null,
@@ -394,7 +410,7 @@ export async function deleteGift(listId: string, id: string) {
 }
 
 const shopperGiftFields = `
-  id listId kind title url imageUrl price goalCents notes quantity timingPhrase membershipPhrase image createdAt
+  id listId kind title url imageUrl price priceSource goalCents notes quantity timingPhrase membershipPhrase image createdAt
   openCount contributedCents netCents
   contributors { ${contributorFields} }
   slots { index status shopperName avatarId shopperNote claimId mine }
@@ -405,7 +421,7 @@ export async function fetchGuestList(token: string) {
     `query ($token: String!) {
       guestList(token: $token) {
         name recipientName recipientAvatarId commissionDisclosure
-        gifts { id kind title url imageUrl price goalCents notes quantity timingPhrase membershipPhrase image createdAt openCount reservedCount purchasedCount contributedCents }
+        gifts { id kind title url imageUrl price priceSource goalCents notes quantity timingPhrase membershipPhrase image createdAt openCount reservedCount purchasedCount contributedCents }
       }
     }`,
     { token },
@@ -535,7 +551,7 @@ export async function removeFriend(userId: string) {
 const shoppingFields = `
   id name year totalCents lastYearTotalCents againClaimIds
   people { id name kind refId standingNote }
-  plannedGifts { id personId kind title url imageUrl price notes timingPhrase membershipPhrase image purchased againNextYear }
+  plannedGifts { id personId kind title url imageUrl price priceSource notes timingPhrase membershipPhrase image purchased againNextYear }
   history { id personId title price againNextYear }
 `;
 
@@ -606,9 +622,9 @@ export async function setStandingNote(personId: string, note: string, shoppingLi
 
 export async function addPlannedGift(personId: string, input: GiftInput, shoppingListId?: string) {
   const data = await gql<{ addPlannedGift: PlannedGift }>(
-    `mutation ($personId: ID!, $shoppingListId: ID, $kind: GiftKind!, $title: String, $url: String, $imageUrl: String, $price: Int, $notes: String, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase, $image: String) {
-      addPlannedGift(personId: $personId, shoppingListId: $shoppingListId, kind: $kind, title: $title, url: $url, imageUrl: $imageUrl, price: $price, notes: $notes, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase, image: $image) {
-        id personId kind title url imageUrl price notes timingPhrase membershipPhrase image purchased againNextYear
+    `mutation ($personId: ID!, $shoppingListId: ID, $kind: GiftKind!, $title: String, $url: String, $imageUrl: String, $price: Int, $priceSource: PriceSource, $notes: String, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase, $image: String) {
+      addPlannedGift(personId: $personId, shoppingListId: $shoppingListId, kind: $kind, title: $title, url: $url, imageUrl: $imageUrl, price: $price, priceSource: $priceSource, notes: $notes, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase, image: $image) {
+        id personId kind title url imageUrl price priceSource notes timingPhrase membershipPhrase image purchased againNextYear
       }
     }`,
     { personId, shoppingListId: shoppingListId ?? null, ...giftVars(await withProductMeta(input)) },
@@ -619,13 +635,13 @@ export async function addPlannedGift(personId: string, input: GiftInput, shoppin
 export async function updatePlannedGift(
   personId: string,
   id: string,
-  input: Pick<GiftInput, "title" | "url" | "price" | "notes" | "timingPhrase" | "membershipPhrase">,
+  input: Pick<GiftInput, "title" | "url" | "price" | "priceSource" | "notes" | "timingPhrase" | "membershipPhrase">,
   shoppingListId?: string,
 ) {
   const data = await gql<{ updatePlannedGift: PlannedGift }>(
-    `mutation ($personId: ID!, $id: ID!, $shoppingListId: ID, $title: String, $url: String, $price: Int, $notes: String, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase) {
-      updatePlannedGift(personId: $personId, id: $id, shoppingListId: $shoppingListId, title: $title, url: $url, price: $price, notes: $notes, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase) {
-        id personId kind title url price notes timingPhrase membershipPhrase image purchased againNextYear
+    `mutation ($personId: ID!, $id: ID!, $shoppingListId: ID, $title: String, $url: String, $price: Int, $priceSource: PriceSource, $notes: String, $timingPhrase: TimingPhrase, $membershipPhrase: MembershipPhrase) {
+      updatePlannedGift(personId: $personId, id: $id, shoppingListId: $shoppingListId, title: $title, url: $url, price: $price, priceSource: $priceSource, notes: $notes, timingPhrase: $timingPhrase, membershipPhrase: $membershipPhrase) {
+        id personId kind title url price priceSource notes timingPhrase membershipPhrase image purchased againNextYear
       }
     }`,
     {
@@ -635,6 +651,7 @@ export async function updatePlannedGift(
       title: input.title ?? null,
       url: input.url ?? null,
       price: input.price ?? null,
+      priceSource: input.price != null ? (input.priceSource ?? null) : null,
       notes: input.notes ?? null,
       timingPhrase: input.timingPhrase ?? null,
       membershipPhrase: input.membershipPhrase ?? null,
@@ -659,7 +676,7 @@ export async function setPlannedPurchased(
   const data = await gql<{ setPlannedPurchased: PlannedGift }>(
     `mutation ($personId: ID!, $id: ID!, $purchased: Boolean!, $shoppingListId: ID) {
       setPlannedPurchased(personId: $personId, id: $id, purchased: $purchased, shoppingListId: $shoppingListId) {
-        id personId kind title url price notes timingPhrase membershipPhrase image purchased againNextYear
+        id personId kind title url price priceSource notes timingPhrase membershipPhrase image purchased againNextYear
       }
     }`,
     { personId, id, purchased, shoppingListId: shoppingListId ?? null },
