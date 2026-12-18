@@ -128,6 +128,9 @@ test("buyers opt in or out, change their mind after reveal, and the owner sees n
   await reveal(page);
   await expect(page.getByText("3 of 4 were purchased")).toBeVisible();
   await page.getByRole("button", { name: "See which gifts were purchased" }).click();
+  const scarf = page.getByRole("listitem").filter({ hasText: "Scarf" });
+  await expect(scarf).toContainText("Reserved, never marked bought");
+  await expect(scarf).not.toContainText("Still open");
   await expectNoNames(page);
   await signOut(page);
 

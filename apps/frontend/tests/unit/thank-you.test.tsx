@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BuyDialog } from "@/components/BuyDialog";
-import { purchasedSummary } from "@/components/ShopperPokeSection";
+import { ownerSlotLabel, ownerSlotTone, purchasedSummary } from "@/components/ShopperPokeSection";
 import { ThankYouList, groupHeading, rowText } from "@/components/ThankYouList";
 import { buildNicelistTools } from "@/lib/webmcp";
 import { creditChanged, creditChoiceOf } from "@/lib/credit";
@@ -175,6 +175,33 @@ describe("purchased summary on managed lists", () => {
       false,
     );
     expect(purchasedSummary(list)).toBe("2 of 2 were purchased");
+  });
+
+  it("counts only purchased slots when some are reserved or open", () => {
+    const list = ownerList(
+      [
+        ownerGift({
+          slots: [
+            { index: 1, status: "PURCHASED", shopperName: null },
+            { index: 2, status: "PURCHASED", shopperName: null },
+            { index: 3, status: "RESERVED", shopperName: null },
+          ],
+        }),
+      ],
+      false,
+    );
+    expect(purchasedSummary(list)).toBe("2 of 3 were purchased");
+  });
+});
+
+describe("owner slot labels after reveal", () => {
+  it("names a reserved slot instead of calling it still open", () => {
+    expect(ownerSlotLabel("PURCHASED")).toBe("Purchased");
+    expect(ownerSlotLabel("RESERVED")).toBe("Reserved, never marked bought");
+    expect(ownerSlotLabel("OPEN")).toBe("Still open");
+    expect(ownerSlotTone("PURCHASED")).toBe("bought");
+    expect(ownerSlotTone("RESERVED")).toBe("taken");
+    expect(ownerSlotTone("OPEN")).toBe("open");
   });
 });
 

@@ -16,6 +16,8 @@ import {
   VisibilityRadio,
 } from "@/components/PhraseRadio";
 import {
+  ownerSlotLabel,
+  ownerSlotTone,
   purchasedSummary,
   ShopperPokeSection,
 } from "@/components/ShopperPokeSection";
@@ -650,11 +652,8 @@ function OwnerGiftCard({
       ) : null}
       {showClaims && list.revealedAt && !list.managing
         ? gift.slots?.map((slot) => (
-            <Status tone={slot.status === "PURCHASED" ? "bought" : "open"}
-              key={slot.index}
-              
-            >
-              {slot.status === "PURCHASED" ? "Purchased" : "Still open"}
+            <Status tone={ownerSlotTone(slot.status)} key={slot.index}>
+              {ownerSlotLabel(slot.status)}
             </Status>
           ))
         : null}

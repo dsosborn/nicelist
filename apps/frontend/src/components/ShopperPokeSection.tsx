@@ -11,6 +11,18 @@ import {
   type PriceBand,
 } from "@/lib/api";
 
+export function ownerSlotLabel(status: string) {
+  if (status === "PURCHASED") return "Purchased";
+  if (status === "RESERVED") return "Reserved, never marked bought";
+  return "Still open";
+}
+
+export function ownerSlotTone(status: string) {
+  if (status === "PURCHASED") return "bought";
+  if (status === "RESERVED") return "taken";
+  return "open";
+}
+
 export function purchasedSummary(list: OwnerList) {
   const slots = list.gifts.flatMap((gift) => gift.slots ?? gift.shopperSlots ?? []);
   const bought = slots.filter((slot) => slot.status === "PURCHASED").length;
