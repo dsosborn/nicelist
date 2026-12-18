@@ -39,6 +39,8 @@ import { Stack } from "@/ui/Stack";
 import { Status } from "@/ui/Status";
 import { ui } from "@/ui/styles";
 import {
+  ApiError,
+  LIST_NOT_FOUND,
   addChild,
   addGift,
   askForIdeas,
@@ -1276,8 +1278,11 @@ function ShareView({
           setGuest(next);
         }
       } catch (err) {
-        if (!cancel) {
-          setError(err instanceof Error ? err.message : "This list wasn't found.");
+        if (cancel) return;
+        if (err instanceof ApiError && err.message === LIST_NOT_FOUND) {
+          setNotFound(true);
+        } else {
+          setError(err instanceof Error ? err.message : LIST_NOT_FOUND);
         }
       }
     })();
