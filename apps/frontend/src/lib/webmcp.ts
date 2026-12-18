@@ -333,7 +333,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_reveal",
         description:
-          "Reveal a list. This ends the surprise. Afterward the owner sees which gifts were purchased, without buyer names.",
+          "Reveal a list. This ends the surprise. Afterward the owner sees each quantity as purchased, reserved but never marked bought, or still open, without buyer names.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },
