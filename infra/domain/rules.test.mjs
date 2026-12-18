@@ -31,6 +31,7 @@ import {
   retailerMedia,
   seasonLockError,
   shapeFriends,
+  guestShareState,
   shapeGuestList,
   shapeMyList,
   shapeReceived,
@@ -1032,4 +1033,20 @@ test("a tiered Amazon gift counts toward the band so the poke rules still work",
   assert.equal(isThin([tiered("a"), tiered("b")], "MID"), true);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "MID"), false);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "UNDER_25"), true);
+});
+
+test("guestShareState tells a missing list from one that needs sign-in", () => {
+  assert.equal(guestShareState(null), "missing");
+  assert.equal(guestShareState({ visibility: "PUBLIC" }), "open");
+  assert.equal(guestShareState({ visibility: "FRIENDS" }), "signIn");
+  assert.equal(guestShareState({ visibility: "PRIVATE" }), "signIn");
+});
+
+test("guest share resolvers flag a missing token and raise the standard not-found", () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src");
+  const byToken = fs.readFileSync(path.join(dir, "queryByToken.js"), "utf8");
+  const pipeline = fs.readFileSync(path.join(dir, "pipeline.js"), "utf8");
+  assert.match(byToken, /if \(ctx\.error\) util\.error/);
+  assert.match(byToken, /ctx\.stash\.guestMissing = true/);
+  assert.match(pipeline, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
 });
