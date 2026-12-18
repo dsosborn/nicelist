@@ -149,7 +149,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_read_list",
         description:
-          "Read a list this adult manages. Their own list never includes buyer names. After reveal, purchased quantities are shown without buyer names. Names for thank-you notes come only from nicelist_thank_you_list.",
+          "Read a list this adult manages. Their own list never includes buyer names. After reveal, each quantity is shown as purchased, reserved but never marked bought, or still open, without buyer names. Names for thank-you notes come only from nicelist_thank_you_list.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },
@@ -333,7 +333,7 @@ export function buildNicelistTools(options: Options): Tool[] {
       {
         name: "nicelist_reveal",
         description:
-          "Reveal a list. This ends the surprise. Afterward the owner sees which gifts were purchased, without buyer names.",
+          "Reveal a list. This ends the surprise. Afterward the owner sees each quantity as purchased, reserved but never marked bought, or still open, without buyer names.",
         inputSchema: {
           type: "object",
           properties: { id: { type: "string" } },

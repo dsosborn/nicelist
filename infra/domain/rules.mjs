@@ -547,13 +547,10 @@ function ownerGiftView(gift, claims, showSlots, extra) {
   if (extra && extra.listId) view.listId = extra.listId;
   if (!showSlots) return view;
   const rows = claimsForGift(claims, gift.id);
-  view.slots = rows.map((row) => {
-    const purchased = row.status === "PURCHASED";
-    return {
-      index: row.slot,
-      status: purchased ? "PURCHASED" : "OPEN",
-    };
-  });
+  view.slots = rows.map((row) => ({
+    index: row.slot,
+    status: row.status === "PURCHASED" || row.status === "RESERVED" ? row.status : "OPEN",
+  }));
   if (extra && extra.contributions) {
     const progress = contributionTotals(gift, extra.contributions, false, null);
     view.contributedCents = progress.contributedCents;
