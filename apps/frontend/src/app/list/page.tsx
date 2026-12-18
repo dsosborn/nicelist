@@ -260,7 +260,9 @@ function OwnView({
         rememberActiveList(id);
         if (next?.revealedAt) setShowRevealedGifts(true);
         if (next?.revealedAt && !next.isChild) {
-          setReceived(await fetchReceivedGifts());
+          const gifts = await fetchReceivedGifts();
+          if (cancel) return;
+          setReceived(gifts);
         }
       } catch (err) {
         if (!cancel) setError(err instanceof Error ? err.message : "Could not load the list.");
@@ -273,15 +275,26 @@ function OwnView({
 
   // Refetch replaces the list object. Subscribing to that object would loop.
   useEffect(() => {
-    if (!list || list.managing) return;
-    return watchList("owner", list.id, () => {
-      void fetchMyList(list.id).then((next) => {
-        if (next) setList(next);
-        else setMissingId(list.id);
+    if (!list || list.managing || list.id !== id) return;
+    const watchedId = list.id;
+    let cancel = false;
+    const stop = watchList("owner", watchedId, () => {
+      void fetchMyList(watchedId).then((next) => {
+        if (cancel) return;
+        if (next) {
+          setList(next);
+        } else {
+          setList(null);
+          setMissingId(watchedId);
+        }
       });
     });
+    return () => {
+      cancel = true;
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list?.id, list?.managing]);
+  }, [list?.id, list?.managing, id]);
 
   if (!user) return <main id="main" {...stylex.props(ui.page)}><p>Loading…</p></main>;
   if (error) return <main id="main" {...stylex.props(ui.page)}><Alert role="alert" >{error}</Alert></main>;
