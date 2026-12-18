@@ -100,10 +100,11 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(ownerSeesClaims(revealed, "ada"), true);
   const view = ownerGiftView(gift, claims, true);
   assert.deepEqual(view.slots, [
-    { index: 1, status: "OPEN" },
+    { index: 1, status: "RESERVED" },
     { index: 2, status: "OPEN" },
   ]);
   assert.equal(JSON.stringify(view).includes("Sam"), false);
+  assert.equal(JSON.stringify(view).includes("blue one"), false);
   const purchased = ownerGiftView(
     gift,
     [{ giftId: "g1", slot: 1, status: "PURCHASED", shopperId: "sam", shopperName: "Sam", claimId: "c1" }],
@@ -114,7 +115,10 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(JSON.stringify(purchased).includes("Sam"), false);
   const list = shapeMyList(revealed, [gift], claims, "ada");
   assert.equal(JSON.stringify(list).includes("Sam"), false);
-  assert.equal(list.gifts[0].slots[0].status, "OPEN");
+  assert.deepEqual(list.gifts[0].slots, [
+    { index: 1, status: "RESERVED" },
+    { index: 2, status: "OPEN" },
+  ]);
   const bought = shapeMyList(
     revealed,
     [gift],
@@ -124,6 +128,31 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(bought.gifts[0].slots[0].status, "PURCHASED");
   assert.equal(Object.hasOwn(bought.gifts[0].slots[0], "shopperName"), false);
   assert.equal(JSON.stringify(bought).includes("Sam"), false);
+});
+
+test("owner payload after reveal labels purchased, reserved and open slots with no claim fields", () => {
+  const revealed = { ...adultList, revealedAt: "2026-12-26T00:00:00.000Z" };
+  const trio = { ...gift, quantity: 3 };
+  const rows = [
+    { giftId: "g1", slot: 1, status: "PURCHASED", shopperId: "sam", shopperName: "Sam", shopperNote: "gift wrapped", credit: true, fromLabel: "the Sams", claimId: "c1" },
+    { giftId: "g1", slot: 2, status: "RESERVED", shopperId: "sam", shopperName: "Sam", shopperNote: "gift wrapped", credit: true, fromLabel: "the Sams", claimId: "c2" },
+    { giftId: "g1", slot: 3, status: "OPEN", claimId: "c3" },
+  ];
+  const list = shapeMyList(revealed, [trio], rows, "ada");
+  assert.deepEqual(list.gifts[0].slots, [
+    { index: 1, status: "PURCHASED" },
+    { index: 2, status: "RESERVED" },
+    { index: 3, status: "OPEN" },
+  ]);
+  for (const slot of list.gifts[0].slots) {
+    assert.deepEqual(Object.keys(slot).sort(), ["index", "status"]);
+  }
+  const json = JSON.stringify(list);
+  for (const leak of ["Sam", "gift wrapped", "the Sams", "shopper", "claimId", "fromLabel", "credit", "c1", "c2"]) {
+    assert.equal(json.includes(leak), false, leak);
+  }
+  const before = shapeMyList(adultList, [trio], rows, "ada");
+  assert.equal(before.gifts[0].slots, undefined);
 });
 
 test("shopper and managing adult payloads include who claimed the gift", () => {
