@@ -17,6 +17,7 @@ import {
   displayPrice,
   giftBand,
   guestGiftView,
+  guestShareState,
   ideaContext,
   isThin,
   listSummary,
@@ -1032,4 +1033,11 @@ test("a tiered Amazon gift counts toward the band so the poke rules still work",
   assert.equal(isThin([tiered("a"), tiered("b")], "MID"), true);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "MID"), false);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "UNDER_25"), true);
+});
+
+test("guestShareState separates a missing list from one that needs sign-in", () => {
+  assert.equal(guestShareState(null), "missing");
+  assert.equal(guestShareState({ ...adultList, visibility: "PUBLIC" }), "open");
+  assert.equal(guestShareState({ ...adultList, visibility: "FRIENDS" }), "signIn");
+  assert.equal(guestShareState({ ...adultList, visibility: "PRIVATE" }), "signIn");
 });

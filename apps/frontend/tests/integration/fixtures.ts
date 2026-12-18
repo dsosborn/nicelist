@@ -676,6 +676,7 @@ this.profileMap(),
         }
         if (field === "guestList") {
           const list = this.lists.find((l) => l.shareToken === vars.token);
+          if (!list) return fail("This list wasn't found.");
           return reply({
             guestList: shapeGuestList(
               list,

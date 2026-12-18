@@ -82,6 +82,8 @@ const client = generateClient();
 type GqlError = { message?: string };
 type GqlResult<T> = { data?: T; errors?: GqlError[] };
 
+export const LIST_NOT_FOUND = "This list wasn't found.";
+
 export class ApiError extends Error {}
 
 function messageOf(err: unknown): string {

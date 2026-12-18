@@ -802,6 +802,11 @@ function shapeMyList(list, gifts, claims, userId, tag, pokes, profiles, contribu
   return summary;
 }
 
+function guestShareState(list) {
+  if (!list) return "missing";
+  return list.visibility === "PUBLIC" ? "open" : "signIn";
+}
+
 function shapeGuestList(list, gifts, claims, tag, profiles, contributions) {
   if (!list || list.visibility !== "PUBLIC") return null;
   const recipientName = list.isChild
@@ -1426,6 +1431,7 @@ export {
   pickShoppingList,
   shoppingPersonLists,
   shapeShoppingPerson,
+  guestShareState,
   shapeGuestList,
   shapeShopperList,
   thanksGiverIds,

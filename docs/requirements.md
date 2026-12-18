@@ -91,7 +91,7 @@ The owner can always see and edit their own list. A shopper is anyone else allow
 | Public | Anyone with the link, including someone who is signed out | Any signed-in person |
 
 - A public link shows the gifts before an account exists: title or link, price, notes, and whether each quantity is open, reserved, or purchased. That guest view has no shopper names. Sign-in starts when they tap **I’ll get this**, and Google or email sign-in returns them to that gift.
-- A signed-out visitor who opens a friends-only or private link is sent to sign in and then back. If they still are not allowed, the response is the same not-found as a missing list.
+- A signed-out visitor who opens a friends-only or private link is sent to sign in and then back. If they still are not allowed, the response is the same not-found as a missing list. A signed-out visitor on a deleted or unknown link sees that same not-found without being sent to sign in.
 - A signed-in shopper sees who reserved or purchased each gift, the shopping notes, and the price. They cannot rename the list, change its visibility, edit gifts, or delete gifts.
 - A friend sees a friend’s friends-only and public lists, separate from lists they own. They do not see that friend’s private lists.
 - Changing a list from friends-only or public to private hides it from everyone except the owner. Existing reservations stay stored. Those shoppers can release a reservation again only if the list becomes visible to them.
