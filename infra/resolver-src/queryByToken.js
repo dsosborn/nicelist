@@ -13,6 +13,7 @@ export function request(ctx) {
 }
 
 export function response(ctx) {
+  if (ctx.error) util.error(ctx.error.message, ctx.error.type);
   const items = itemsOf(ctx.result);
   const list = items.length ? items[0] : null;
   if (!list) {

@@ -1041,3 +1041,12 @@ test("guestShareState tells a missing list from one that needs sign-in", () => {
   assert.equal(guestShareState({ visibility: "FRIENDS" }), "signIn");
   assert.equal(guestShareState({ visibility: "PRIVATE" }), "signIn");
 });
+
+test("guest share resolvers flag a missing token and raise the standard not-found", () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src");
+  const byToken = fs.readFileSync(path.join(dir, "queryByToken.js"), "utf8");
+  const pipeline = fs.readFileSync(path.join(dir, "pipeline.js"), "utf8");
+  assert.match(byToken, /if \(ctx\.error\) util\.error/);
+  assert.match(byToken, /ctx\.stash\.guestMissing = true/);
+  assert.match(pipeline, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
+});

@@ -1252,6 +1252,9 @@ function ShareView({
     (async () => {
       try {
         setNotFound(false);
+        setError("");
+        setGuest(null);
+        setShop(null);
         if (signedIn) {
           const next = await fetchShopList(token);
           if (cancel) return;
