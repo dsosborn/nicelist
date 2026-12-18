@@ -18,11 +18,12 @@ export function response(ctx) {
   if (!list) {
     ctx.stash.notFound = true;
     ctx.stash.list = null;
+    if (ctx.stash.shape === "guest") ctx.stash.guestMissing = true;
     return null;
   }
   ctx.stash.list = list;
   ctx.stash.listId = list.id;
-  if (ctx.stash.shape === "guest" && list.visibility !== "PUBLIC") {
+  if (ctx.stash.shape === "guest" && guestShareState(list) !== "open") {
     ctx.stash.notFound = true;
     ctx.stash.list = null;
   }

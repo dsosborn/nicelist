@@ -31,6 +31,7 @@ import {
   retailerMedia,
   seasonLockError,
   shapeFriends,
+  guestShareState,
   shapeGuestList,
   shapeMyList,
   shapeReceived,
@@ -1032,4 +1033,11 @@ test("a tiered Amazon gift counts toward the band so the poke rules still work",
   assert.equal(isThin([tiered("a"), tiered("b")], "MID"), true);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "MID"), false);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "UNDER_25"), true);
+});
+
+test("guestShareState tells a missing list from one that needs sign-in", () => {
+  assert.equal(guestShareState(null), "missing");
+  assert.equal(guestShareState({ visibility: "PUBLIC" }), "open");
+  assert.equal(guestShareState({ visibility: "FRIENDS" }), "signIn");
+  assert.equal(guestShareState({ visibility: "PRIVATE" }), "signIn");
 });
