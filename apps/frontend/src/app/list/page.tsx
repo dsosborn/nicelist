@@ -224,6 +224,8 @@ function OwnView({
   const { user, loading } = useAuth();
   const [lists, setLists] = useState<ListSummary[]>([]);
   const [list, setList] = useState<OwnerList | null>(null);
+  const [missingId, setMissingId] = useState<string | null>(null);
+  const notFound = missingId === id;
   const [error, setError] = useState("");
   const [received, setReceived] = useState<ReceivedGift[]>([]);
   const [showRevealedGifts, setShowRevealedGifts] = useState(false);
@@ -249,8 +251,13 @@ function OwnView({
         setLists(mine);
         const next = await fetchMyList(id);
         if (cancel) return;
+        if (!next) {
+          setList(null);
+          setMissingId(id);
+          return;
+        }
         setList(next);
-        if (next) rememberActiveList(id);
+        rememberActiveList(id);
         if (next?.revealedAt) setShowRevealedGifts(true);
         if (next?.revealedAt && !next.isChild) {
           setReceived(await fetchReceivedGifts());
@@ -270,6 +277,7 @@ function OwnView({
     return watchList("owner", list.id, () => {
       void fetchMyList(list.id).then((next) => {
         if (next) setList(next);
+        else setMissingId(list.id);
       });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -277,7 +285,27 @@ function OwnView({
 
   if (!user) return <main id="main" {...stylex.props(ui.page)}><p>Loading…</p></main>;
   if (error) return <main id="main" {...stylex.props(ui.page)}><Alert role="alert" >{error}</Alert></main>;
-  if (!list) {
+  if (notFound) {
+    return (
+      <ListWorkspace rail={<ListRail lists={lists} />}>
+        <Stack>
+          <p {...stylex.props(ui.kicker)}>Gift list</p>
+          <Heading>This list wasn&apos;t found.</Heading>
+          <p {...stylex.props(ui.lede)}>
+            It may have been deleted, or it isn&apos;t one you manage.
+          </p>
+          {lists.length > 0 ? (
+            <div>
+              <Button variant="solid" href="/list">
+                Open my lists
+              </Button>
+            </div>
+          ) : null}
+        </Stack>
+      </ListWorkspace>
+    );
+  }
+  if (!list || list.id !== id) {
     return (
       <ListWorkspace rail={<ListRail lists={lists} currentId={id} />}>
         <p>Loading…</p>
