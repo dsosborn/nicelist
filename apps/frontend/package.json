@@ -18,17 +18,17 @@
   "dependencies": {
     "@stylexjs/stylex": "^0.19.2",
     "aws-amplify": "^6.22.2",
-    "next": "16.5.1",
-    "radix-ui": "^1.8.4",
+    "next": "16.5.3",
+    "radix-ui": "^1.9.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.5",
-    "@playwright/test": "^1.65.2",
-    "@storybook/addon-a11y": "^11.0.3",
-    "@storybook/addon-docs": "^11.0.3",
-    "@storybook/react-vite": "^11.0.3",
+    "@babel/core": "^8.1.9",
+    "@playwright/test": "^1.66.1",
+    "@storybook/addon-a11y": "^11.0.7",
+    "@storybook/addon-docs": "^11.0.7",
+    "@storybook/react-vite": "^11.0.7",
     "@stylexjs/babel-plugin": "^0.19.2",
     "@stylexjs/postcss-plugin": "^0.19.2",
     "@testing-library/jest-dom": "^8.0.0",
@@ -41,9 +41,9 @@
     "autoprefixer": "^10.7.1",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^10",
-    "eslint-config-next": "16.5.1",
+    "eslint-config-next": "16.5.3",
     "jsdom": "^31.0.1",
-    "storybook": "^11.0.3",
+    "storybook": "^11.0.7",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }
