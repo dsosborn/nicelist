@@ -20,6 +20,7 @@ jobs:
       - run: node infra/scripts/bundle-resolvers.mjs
       - run: node infra/scripts/lint-resolvers.mjs
       - run: node infra/scripts/generate-types.mjs --check
+      - run: pnpm --filter @nicelist/frontend exec node scripts/generate-tokens.mjs --check
       - run: pnpm --filter @nicelist/frontend exec tsc --noEmit
       - run: pnpm --filter @nicelist/frontend lint
       - run: pnpm --filter @nicelist/extension lint
