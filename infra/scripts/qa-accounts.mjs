@@ -129,6 +129,54 @@ function attribute(user, name) {
   return found ? found.Value : "";
 }
 
+function existingUser(poolId, username, secret) {
+  return allow(
+    () =>
+      awsJson(
+        [
+          "cognito-idp",
+          "admin-get-user",
+          "--user-pool-id",
+          poolId,
+          "--username",
+          username,
+          "--output",
+          "json",
+        ],
+        secret,
+      ),
+    "UserNotFoundException",
+  );
+}
+
+function userInQaGroup(poolId, username, secret) {
+  let token = "";
+  do {
+    const args = [
+      "cognito-idp",
+      "admin-list-groups-for-user",
+      "--user-pool-id",
+      poolId,
+      "--username",
+      username,
+      "--output",
+      "json",
+    ];
+    if (token) args.push("--next-token", token);
+    const page = awsJson(args, secret);
+    if ((page.Groups || []).some((group) => group.GroupName === QA_GROUP)) return true;
+    token = page.NextToken || "";
+  } while (token);
+  return false;
+}
+
+function assertMayReset(poolId, account, secret) {
+  if (!existingUser(poolId, account.email, secret)) return;
+  if (!userInQaGroup(poolId, account.email, secret)) {
+    throw new Error(`Refusing to reset ${account.key}: that account is not already in the QA group.`);
+  }
+}
+
 function ensureUser(poolId, account, dir, secret) {
   const attributes = [
     { Name: "email", Value: account.email },
@@ -156,6 +204,7 @@ function ensureUser(poolId, account, dir, secret) {
     "UsernameExistsException",
   );
   if (!created) {
+    assertMayReset(poolId, account, secret);
     aws(
       [
         "cognito-idp",
@@ -313,6 +362,7 @@ export function main() {
   }
   const accounts = accountsFromEnv(process.env);
   const poolId = findPoolId(secret);
+  for (const account of accounts) assertMayReset(poolId, account, secret);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-qa-"));
   try {
     ensureGroup(poolId, secret);
