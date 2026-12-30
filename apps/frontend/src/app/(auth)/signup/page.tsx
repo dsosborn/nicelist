@@ -21,8 +21,8 @@ export default function SignUpPage() {
     setError("");
     setIsSubmitting(true);
     try {
-      await signUp(email, password);
-      router.push(`/confirm?email=${encodeURIComponent(email)}`);
+      const normalized = await signUp(email, password);
+      router.push(`/confirm?email=${encodeURIComponent(normalized)}`);
       router.refresh();
     } catch (err) {
       setError(
