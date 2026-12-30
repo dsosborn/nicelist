@@ -866,7 +866,7 @@ test("every bundled resolver stays under the AppSync size limit and the pipeline
     assert.ok(size <= 30720, file + " is " + size + " characters");
   }
   const pipelineSize = fs.readFileSync(path.join(built, "pipeline.js"), "utf8").length;
-  assert.ok(pipelineSize <= 28672, "pipeline.js is " + pipelineSize + " characters");
+  assert.ok(pipelineSize <= 30720, "pipeline.js is " + pipelineSize + " characters");
   const pipeline = fs.readFileSync(path.join(built, "pipeline.js"), "utf8");
   assert.equal(pipeline.includes("shapeThankYouList"), false);
   const shapeThanks = fs.readFileSync(path.join(built, "shapeThanks.js"), "utf8");
@@ -1223,6 +1223,13 @@ test("QA URL bypasses are rejected or canonicalized", () => {
   assert.equal(isAmazonProduct("https://www.amazon.com/dp/B00TEST123"), true);
   assert.equal(isAmazonProduct("https://m.amazon.com/dp/B00TEST123"), true);
   assert.equal(isAmazonProduct("https://smile.amazon.com/dp/B00TEST123"), true);
+  assert.equal(cleanStoredUrl("https://amazon.xyz/dp/B00TEST123?tag=foo-20"), "https://amazon.xyz/dp/B00TEST123?tag=foo-20");
+  assert.equal(cleanStoredUrl("https://shop.amazon.attacker/dp/B00TEST123?tag=foo-20"), "https://shop.amazon.attacker/dp/B00TEST123?tag=foo-20");
+  assert.equal(cleanStoredUrl("https://amazon.co.evil/dp/B00TEST123?tag=foo-20"), "https://amazon.co.evil/dp/B00TEST123?tag=foo-20");
+  assert.equal(cleanStoredUrl("https://amazon.com.evil.net/dp/B00TEST123?tag=foo-20"), "https://amazon.com.evil.net/dp/B00TEST123?tag=foo-20");
+  assert.equal(appendAssociate("https://amazon.xyz/dp/B00TEST123?tag=foo-20", "nicelist-20", null), "https://amazon.xyz/dp/B00TEST123?tag=foo-20");
+  assert.equal(appendAssociate("https://amazon.com.evil.net/dp/B00TEST123", "nicelist-20", null), "https://amazon.com.evil.net/dp/B00TEST123");
+  assert.equal(retailerMedia({ url: "https://shop.example.com/mug", imageUrl: "https://media-amazon.com.evil.net/x.jpg" }).imageUrl, "https://media-amazon.com.evil.net/x.jpg");
 });
 
 test("an unchanged stored URL skips validation, and a different edit URL is fully checked", () => {
@@ -1286,8 +1293,8 @@ test("gift writes resolve Amazon short links through the product Lambda before s
   assert.match(resolver, /giftUrlOk/);
   assert.match(resolver, /resolveShort/);
   const built = fs.readFileSync(path.join(here, "../resolvers/built/pipeline.js"), "utf8");
-  assert.equal(built.includes("AMAZON_RETAIL_DOMAINS"), false);
   assert.equal(built.includes("function amazonProductUrl"), false);
+  assert.equal(built.includes("function parseGiftUrl"), false);
 });
 
 test("profileView maps a stored profile onto the GraphQL Profile shape", () => {

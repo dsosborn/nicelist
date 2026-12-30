@@ -63,8 +63,31 @@ resource "aws_cloudwatch_log_group" "ideas" {
 
 data "archive_file" "product" {
   type        = "zip"
-  source_dir  = "${path.module}/lambda/product"
   output_path = "${path.module}/lambda/product.zip"
+  source {
+    content  = file("${path.module}/lambda/product/index.mjs")
+    filename = "lambda/product/index.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/amazon.mjs")
+    filename = "lambda/product/amazon.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/amazonProvider.mjs")
+    filename = "lambda/product/amazonProvider.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/net.mjs")
+    filename = "lambda/product/net.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/productPage.mjs")
+    filename = "lambda/product/productPage.mjs"
+  }
+  source {
+    content  = file("${path.module}/domain/rules.mjs")
+    filename = "domain/rules.mjs"
+  }
 }
 
 resource "aws_iam_role" "product" {
@@ -89,7 +112,7 @@ resource "aws_lambda_function" "product" {
   function_name    = "${local.name_prefix}-product"
   role             = aws_iam_role.product.arn
   runtime          = "nodejs20.x"
-  handler          = "index.handler"
+  handler          = "lambda/product/index.handler"
   filename         = data.archive_file.product.output_path
   source_code_hash = data.archive_file.product.output_base64sha256
   timeout          = 8

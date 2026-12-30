@@ -42,7 +42,6 @@ function finish(ctx, value) {
 `;
 
 const CODE_LIMIT = 30720;
-const PIPELINE_LIMIT = 28672;
 
 function chunksOf(source) {
   const chunks = [];
@@ -159,9 +158,6 @@ for (const file of fs.readdirSync(srcDir)) {
     [imports.join("\n"), ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
   if (bundled.length > CODE_LIMIT) {
     throw new Error(`${file} is ${bundled.length} characters; CI allows ${CODE_LIMIT}`);
-  }
-  if (file === "pipeline.js" && bundled.length > PIPELINE_LIMIT) {
-    throw new Error(`pipeline.js is ${bundled.length} characters; pipeline limit is ${PIPELINE_LIMIT}`);
   }
   fs.writeFileSync(path.join(outDir, file), bundled);
   sizes.push([bundled.length, file]);

@@ -215,13 +215,18 @@ function storedHost(url) {
   return host;
 }
 
+const AMAZON_RETAIL_DOMAINS = "amazon.com amazon.ca amazon.com.mx amazon.com.br amazon.co.uk amazon.de amazon.fr amazon.it amazon.es amazon.nl amazon.se amazon.pl amazon.com.be amazon.com.tr amazon.ae amazon.sa amazon.eg amazon.in amazon.co.jp amazon.sg amazon.com.au amazon.cn amazon.ie amazon.co.za".split(" ");
+const AMAZON_SHORT_DOMAINS = "amzn.to amzn.com amzn.eu amzn.asia a.co".split(" ");
+const AMAZON_IMAGE_DOMAINS = "media-amazon.com ssl-images-amazon.com images-amazon.com amazon-adsystem.com".split(" ");
+
+function hostMatchesDomain(host, domain) {
+  return host === domain || host.substring(host.length - domain.length - 1) === "." + domain;
+}
+
 // One Amazon host check for stored gift URLs. Clickthrough and read-time cleaning both use it.
 function isAmazonStoredHost(host) {
   if (!host) return false;
-  if ("amzn.to a.co amzn.com amzn.eu amzn.asia".split(" ").some((domain) => host === domain || host.substring(host.length - domain.length - 1) === "." + domain)) return true;
-  const labels = host.split(".");
-  if (labels.length >= 2 && labels[labels.length - 2] === "amazon") return true;
-  return labels.length >= 3 && labels[labels.length - 3] === "amazon" && (labels[labels.length - 2] === "co" || labels[labels.length - 2] === "com");
+  return AMAZON_RETAIL_DOMAINS.concat(AMAZON_SHORT_DOMAINS).some((domain) => hostMatchesDomain(host, domain));
 }
 
 function isAmazonStoredUrl(url) {
@@ -258,14 +263,9 @@ function cleanStoredUrl(url) {
 }
 
 function amazonCdnImage(url) {
-  if (!url) return false;
-  const text = ("" + url).toLowerCase();
-  return (
-    text.indexOf("media-amazon.com") !== -1 ||
-    text.indexOf("images-amazon.com") !== -1 ||
-    text.indexOf("ssl-images-amazon.com") !== -1 ||
-    text.indexOf("amazon-adsystem.com") !== -1
-  );
+  const host = storedHost(url);
+  if (!host) return false;
+  return AMAZON_IMAGE_DOMAINS.concat(AMAZON_RETAIL_DOMAINS).some((domain) => hostMatchesDomain(host, domain));
 }
 
 function giftSaveInput(input, resolvedUrl) {
@@ -275,9 +275,8 @@ function giftSaveInput(input, resolvedUrl) {
 function validateGiftInput(input, options) {
   const kind = input.kind;
   const title = clean(input.title);
-  const typedUrl = clean(input.url);
+  const url = clean(input.url);
   const keepUrl = !!(options && options.keepUrl);
-  const url = typedUrl;
   const notes = clean(input.notes);
   const quantity =
     input.quantity === undefined || input.quantity === null ? 1 : input.quantity;
@@ -305,9 +304,9 @@ function validateGiftInput(input, options) {
     }
     goalCents = input.goalCents;
   }
-  if (typedUrl && !keepUrl && !giftUrlOk(typedUrl)) return { error: "Link is invalid." };
+  if (url && !keepUrl && !giftUrlOk(url)) return { error: "Link is invalid." };
   if (kind === "PRODUCT") {
-    if (!typedUrl) return { error: "A product needs a link." };
+    if (!url) return { error: "A product needs a link." };
   } else if (kind === "CUSTOM" || kind === "EXPERIENCE" || kind === "MEMBERSHIP") {
     if (!title) return { error: "A title is required." };
   } else {
@@ -1489,6 +1488,9 @@ export {
   giftSaveInput,
   giftUrlOk,
   cleanStoredUrl,
+  AMAZON_RETAIL_DOMAINS,
+  AMAZON_SHORT_DOMAINS,
+  AMAZON_IMAGE_DOMAINS,
   validateGiftInput,
   validateShopperNote,
   listYear,

@@ -5,41 +5,7 @@
 // and apps/extension/src/content/amazon.ts copy the detection helpers only, checked
 // against infra/domain/amazon-cases.json.
 
-const AMAZON_RETAIL_DOMAINS = [
-  "amazon.com",
-  "amazon.ca",
-  "amazon.com.mx",
-  "amazon.com.br",
-  "amazon.co.uk",
-  "amazon.de",
-  "amazon.fr",
-  "amazon.it",
-  "amazon.es",
-  "amazon.nl",
-  "amazon.se",
-  "amazon.pl",
-  "amazon.com.be",
-  "amazon.com.tr",
-  "amazon.ae",
-  "amazon.sa",
-  "amazon.eg",
-  "amazon.in",
-  "amazon.co.jp",
-  "amazon.sg",
-  "amazon.com.au",
-  "amazon.cn",
-  "amazon.ie",
-  "amazon.co.za",
-];
-
-const AMAZON_SHORT_DOMAINS = ["amzn.to", "amzn.com", "amzn.eu", "amzn.asia", "a.co"];
-
-const AMAZON_IMAGE_DOMAINS = [
-  "media-amazon.com",
-  "ssl-images-amazon.com",
-  "images-amazon.com",
-  "amazon-adsystem.com",
-];
+import { AMAZON_IMAGE_DOMAINS, AMAZON_RETAIL_DOMAINS, AMAZON_SHORT_DOMAINS } from "../../domain/rules.mjs";
 
 function amazonCutAt(text, chars) {
   return chars.split("").reduce((cut, ch) => {
