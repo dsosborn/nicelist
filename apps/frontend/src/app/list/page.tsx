@@ -77,6 +77,8 @@ import {
   startContribution,
   startPayoutOnboarding,
   giftPriceText,
+  LIST_NOT_FOUND,
+  ApiError,
   thinBands,
   watchList,
   timingCopy,
@@ -1287,6 +1289,9 @@ function ShareView({
     (async () => {
       try {
         setNotFound(false);
+        setError("");
+        setGuest(null);
+        setShop(null);
         if (signedIn) {
           const next = await fetchShopList(token);
           if (cancel) return;
@@ -1313,9 +1318,12 @@ function ShareView({
           setGuest(next);
         }
       } catch (err) {
-        if (!cancel) {
-          setError(err instanceof Error ? err.message : "This list wasn't found.");
+        if (cancel) return;
+        if (err instanceof ApiError && err.message === LIST_NOT_FOUND) {
+          setNotFound(true);
+          return;
         }
+        setError(err instanceof Error ? err.message : LIST_NOT_FOUND);
       }
     })();
     return () => {
