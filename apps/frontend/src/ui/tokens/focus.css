@@ -1,0 +1,20 @@
+/* Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+   Edit those JSON files, then run `pnpm tokens`. */
+
+:root {
+  --color-focus: #96691f;
+  --color-focusHalo: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-focus: #d6aa55;
+    --color-focusHalo: #1c1410;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--color-focusHalo);
+}
