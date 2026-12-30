@@ -157,6 +157,11 @@ const keyIndex = args.indexOf("--key");
 const itemIndex = args.indexOf("--item");
 if (keyIndex >= 0) recorded.push("UserId=" + JSON.parse(args[keyIndex + 1]).userId.S);
 if (itemIndex >= 0) recorded.push("UserId=" + JSON.parse(args[itemIndex + 1]).userId.S);
+const valuesIndex = args.indexOf("--expression-attribute-values");
+if (valuesIndex >= 0) {
+  const values = JSON.parse(args[valuesIndex + 1]);
+  if (values[":emailLower"]) recorded.push("EmailLower=" + values[":emailLower"].S);
+}
 calls.push(recorded);
 fs.writeFileSync(logFile, JSON.stringify(calls));
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
@@ -548,12 +553,7 @@ const COMMAND_ACTIONS = {
 };
 
 function allowedActions(grant) {
-  return [
-    ...grant.cognito_actions,
-    ...(grant.profiles ? ["dynamodb:UpdateItem"] : []),
-    ...(grant.profiles_email_index ? ["dynamodb:Query"] : []),
-    ...(grant.relationships ? ["dynamodb:DeleteItem", "dynamodb:PutItem"] : []),
-  ].sort();
+  return [...grant.cognito_actions, ...grant.dynamodb.flatMap((item) => item.actions)].sort();
 }
 
 test("each mode's AWS calls match that role's grants", () => {
@@ -592,4 +592,25 @@ test("each mode's AWS calls match that role's grants", () => {
       item.options || {},
     );
   }
+});
+
+test("reset writes a normalized emailLower when it creates a missing profile", () => {
+  withFakeAws(
+    {
+      ...qaUsers,
+      [USERNAMES.parent]: {
+        sub: "sub-parent",
+        email: "Parent@Example.com",
+        groups: ["qa"],
+      },
+    },
+    ({ calls }) => {
+      main();
+      const lowers = calls()
+        .filter((args) => args[1] === "update-item")
+        .map((args) => (args.find((part) => String(part).startsWith("EmailLower=")) || "").slice(11))
+        .sort();
+      assert.deepEqual(lowers, ["owner@example.com", "parent@example.com", "relative@example.com"]);
+    },
+  );
 });

@@ -329,12 +329,13 @@ function markProfile(account, now, secret, withEmail) {
     ":qa": { BOOL: true },
     ":now": { S: now },
   };
-  let update = "SET displayName = :name, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
+  let update =
+    "SET displayName = :name, qa = :qa, createdAt = if_not_exists(createdAt, :now), emailLower = if_not_exists(emailLower, :emailLower)";
+  values[":emailLower"] = { S: normalizeEmail(account.email) };
   if (withEmail) {
     update =
       "SET displayName = :name, email = :email, emailLower = :emailLower, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
     values[":email"] = { S: account.email };
-    values[":emailLower"] = { S: normalizeEmail(account.email) };
   }
   aws(
     [

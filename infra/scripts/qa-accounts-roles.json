@@ -3,9 +3,7 @@
     "name_suffix": "github-qa-accounts-audit",
     "environment": "qa-accounts",
     "cognito_actions": ["cognito-idp:ListUsersInGroup"],
-    "profiles": false,
-    "profiles_email_index": false,
-    "relationships": false
+    "dynamodb": []
   },
   "accounts": {
     "name_suffix": "github-qa-accounts",
@@ -16,9 +14,10 @@
       "cognito-idp:AdminUpdateUserAttributes",
       "cognito-idp:ListUsers"
     ],
-    "profiles": true,
-    "profiles_email_index": false,
-    "relationships": true
+    "dynamodb": [
+      { "table": "profiles", "actions": ["dynamodb:UpdateItem"] },
+      { "table": "relationships", "actions": ["dynamodb:DeleteItem", "dynamodb:PutItem"] }
+    ]
   },
   "create": {
     "name_suffix": "github-qa-accounts-create",
@@ -31,8 +30,9 @@
       "cognito-idp:GetGroup",
       "cognito-idp:ListUsers"
     ],
-    "profiles": true,
-    "profiles_email_index": true,
-    "relationships": false
+    "dynamodb": [
+      { "table": "profiles", "actions": ["dynamodb:UpdateItem"] },
+      { "table": "profiles", "index": "emailLower-index", "actions": ["dynamodb:Query"] }
+    ]
   }
 }
