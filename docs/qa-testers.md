@@ -26,7 +26,10 @@ The reminder skip ships with the notify Lambda. It starts once this change has b
 An admin does this once, then testers only run **reset**.
 
 1. In GitHub, create environments `qa-accounts` and `qa-accounts-create`. Require a reviewer on both. On each environment, open **Settings > Environments > Deployment branches** and restrict deployments to `main` only. The IAM role trust is environment-scoped, so this branch rule is what keeps the role main-only.
-2. After this change is applied in production, copy Terraform output `github_qa_accounts_role_arn` into repository variable `QA_ACCOUNTS_ROLE_ARN`, and `github_qa_accounts_create_role_arn` into `QA_ACCOUNTS_CREATE_ROLE_ARN`. Reset and audit use the first role. Create uses the second. Neither uses `AWS_DEPLOY_ROLE_ARN`.
+2. After this change is applied in production, set these repository variables from the matching Terraform outputs. None of them uses `AWS_DEPLOY_ROLE_ARN`.
+   - `QA_ACCOUNTS_AUDIT_ROLE_ARN` from `github_qa_accounts_audit_role_arn` (audit, read-only)
+   - `QA_ACCOUNTS_ROLE_ARN` from `github_qa_accounts_role_arn` (reset)
+   - `QA_ACCOUNTS_CREATE_ROLE_ARN` from `github_qa_accounts_create_role_arn` (create)
 3. Run **QA accounts** in mode **audit** to list current `qa` group members. Emails are masked. Remove any real user the old workflow added.
 4. If a persona does not exist yet, run mode **create** with that persona and an unused inbox you control. Create runs only in `qa-accounts-create`. It refuses an email that already exists in Cognito or in the profiles table, including a different capitalization or a Google sign-in. It puts the new user in the Cognito group `qa`. Save the printed user id as the matching `QA_*_SUB` variable.
 5. Confirm `QA_ACCOUNT_PASSWORD` and `NEXT_PUBLIC_COGNITO_USER_POOL_ID` are set.
