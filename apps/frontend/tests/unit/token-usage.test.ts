@@ -20,13 +20,15 @@ const artwork = new Set([
   path.join(repoRoot, "apps/extension/src/popup/marks.tsx"),
 ]);
 
+const rgbaHelper = path.join(frontendRoot, "src/ui/withAlpha.ts");
+
 const scanRoots = [
   path.join(frontendRoot, "src"),
   path.join(frontendRoot, ".storybook"),
   path.join(repoRoot, "apps/extension/src"),
 ];
 
-const colorLiteral = /(?<![\w-])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\((?!from\b)/;
+const colorLiteral = /(?<![\w-])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\(/;
 
 // remove in M1: Sign in becomes strong glass
 const literalAllowlist = [
@@ -36,10 +38,10 @@ const literalAllowlist = [
   },
 ];
 
-function allowedLiteral(file: string, line: string) {
-  return literalAllowlist.some(
-    (entry) => entry.file === file && entry.literals.some((literal) => line.includes(literal)),
-  );
+function withoutAllowedLiterals(file: string, line: string) {
+  const entry = literalAllowlist.find((item) => item.file === file);
+  if (!entry) return line;
+  return entry.literals.reduce((text, literal) => text.replaceAll(literal, ""), line);
 }
 
 function walk(dir: string): string[] {
@@ -56,7 +58,7 @@ function styleSources() {
 }
 
 function shippedStyleSources() {
-  return styleSources().filter((file) => !artwork.has(file));
+  return styleSources().filter((file) => !artwork.has(file) && file !== rgbaHelper);
 }
 
 describe("gold and focus token usage", () => {
@@ -98,7 +100,7 @@ describe("gold and focus token usage", () => {
     const hits = shippedStyleSources().flatMap((file) => {
       const lines = fs.readFileSync(file, "utf8").split("\n");
       return lines.flatMap((line, index) =>
-        colorLiteral.test(line) && !allowedLiteral(file, line)
+        colorLiteral.test(withoutAllowedLiterals(file, line))
           ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`]
           : [],
       );
