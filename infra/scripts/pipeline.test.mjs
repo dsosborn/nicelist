@@ -122,10 +122,6 @@ function memoryStore(data) {
       return { unprocessedItems: {} };
     }
     if (request.operation === "Invoke") {
-      const urls = (request.payload && request.payload.urls) || [];
-      if (request.payload && request.payload.action === "canonicalUrls") {
-        return { items: urls.map((url) => ({ from: url, url, amazon: false })) };
-      }
       return { url: request.payload && request.payload.url, amazon: false, error: null };
     }
     return {};

@@ -70,30 +70,16 @@ export async function resolveGiftUrl(raw, { resolveShort = true, fetchImpl, look
   return { url: canonical, amazon: true, error: null };
 }
 
-export async function canonicalGiftUrls(urls, fetchImpl = globalThis.fetch, lookupImpl = lookup) {
-  const items = [];
-  for (const url of urls || []) {
-    const resolved = await resolveGiftUrl(url, { resolveShort: true, fetchImpl, lookupImpl });
-    items.push({
-      from: url,
-      url: resolved.error ? url : resolved.url || url,
-      amazon: !!resolved.amazon || isAmazonUrl(url),
-    });
-  }
-  return { items };
-}
-
 export const handler = async (event) => {
   try {
-    if (event && event.action === "canonicalUrls") return await canonicalGiftUrls(event.urls);
     if (event && (event.action === "resolveGift" || event.action === "resolve")) {
       return await resolveGiftUrl(event.url, { resolveShort: event.resolveShort !== false });
     }
     return await fetchProduct(event && event.url);
   } catch (err) {
     console.error("product_read_failed", err && err.name ? err.name : "Error");
-    if (event && (event.action === "canonicalUrls" || event.action === "resolveGift" || event.action === "resolve")) {
-      return event.action === "canonicalUrls" ? { items: [] } : { url: null, amazon: false, error: SHORT_LINK_ERROR };
+    if (event && (event.action === "resolveGift" || event.action === "resolve")) {
+      return { url: null, amazon: false, error: SHORT_LINK_ERROR };
     }
     return emptyProduct();
   }

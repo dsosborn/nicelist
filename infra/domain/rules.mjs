@@ -201,6 +201,62 @@ function giftUrlOk(raw) {
   return true;
 }
 
+function storedHost(url) {
+  const text = ("" + (url || "")).trim().toLowerCase();
+  const scheme = text.indexOf("https://") === 0 ? 8 : text.indexOf("http://") === 0 ? 7 : 0;
+  if (!scheme) return "";
+  const rest = text.substring(scheme);
+  const cut = giftUrlCut(rest, "/?#");
+  let host = cut === -1 ? rest : rest.substring(0, cut);
+  const at = host.lastIndexOf("@");
+  if (at !== -1) host = host.substring(at + 1);
+  const colon = host.indexOf(":");
+  if (colon !== -1) host = host.substring(0, colon);
+  return host;
+}
+
+// One Amazon host check for stored gift URLs. Clickthrough and read-time cleaning both use it.
+function isAmazonStoredHost(host) {
+  if (!host) return false;
+  if ("amzn.to a.co amzn.com amzn.eu amzn.asia".split(" ").some((domain) => host === domain || host.substring(host.length - domain.length - 1) === "." + domain)) return true;
+  const labels = host.split(".");
+  if (labels.length >= 2 && labels[labels.length - 2] === "amazon") return true;
+  return labels.length >= 3 && labels[labels.length - 3] === "amazon" && (labels[labels.length - 2] === "co" || labels[labels.length - 2] === "com");
+}
+
+function isAmazonStoredUrl(url) {
+  return isAmazonStoredHost(storedHost(url));
+}
+
+function storedAsin(url) {
+  const text = "" + (url || "");
+  const lower = text.toLowerCase();
+  return "/dp/ /gp/product/ /gp/aw/d/".split(" ").reduce((found, marker) => {
+    if (found) return found;
+    const at = lower.indexOf(marker);
+    if (at === -1) return "";
+    let rest = text.substring(at + marker.length);
+    const cut = giftUrlCut(rest, "/?#");
+    if (cut !== -1) rest = rest.substring(0, cut);
+    if (rest.length !== 10) return "";
+    const upper = rest.toUpperCase();
+    return upper.split("").every((ch) => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(ch) !== -1) ? upper : "";
+  }, "");
+}
+
+// Read-time cleaner. No network. Amazon product URLs become https://host/dp/ASIN.
+// Other Amazon URLs lose the query string and fragment.
+function cleanStoredUrl(url) {
+  if (!url) return url || null;
+  if (!isAmazonStoredUrl(url)) return url;
+  const host = storedHost(url);
+  const asin = storedAsin(url);
+  if (asin) return "https://" + host + "/dp/" + asin;
+  const text = "" + url;
+  const cut = giftUrlCut(text, "?#");
+  return cut === -1 ? text : text.substring(0, cut);
+}
+
 function amazonCdnImage(url) {
   if (!url) return false;
   const text = ("" + url).toLowerCase();
@@ -414,25 +470,19 @@ function encodeQuery(value) {
   return raw.split("").filter((ch) => allowed.indexOf(ch) !== -1).join("");
 }
 
-function appendAssociate(url, tag, subtag, amazon) {
-  if (!url) return null;
-  if (!tag || !amazon) return url;
-  const hashAt = url.indexOf("#");
-  let base = url;
-  let hash = "";
-  if (hashAt !== -1) {
-    base = url.substring(0, hashAt);
-    hash = url.substring(hashAt);
-  }
-  const join = base.indexOf("?") === -1 ? "?" : "&";
-  let next = base + join + "tag=" + encodeQuery(tag);
+function appendAssociate(url, tag, subtag) {
+  const cleaned = cleanStoredUrl(url);
+  if (!cleaned) return null;
+  if (!tag || !isAmazonStoredUrl(cleaned) || !storedAsin(cleaned)) return cleaned;
+  const join = cleaned.indexOf("?") === -1 ? "?" : "&";
+  let next = cleaned + join + "tag=" + encodeQuery(tag);
   if (subtag) next = next + "&ascsubtag=" + encodeQuery(subtag);
-  return next + hash;
+  return next;
 }
 
 function retailerMedia(row, ownerPriceAllowed) {
   const source = row || {};
-  const amazon = source.amazon === true;
+  const amazon = isAmazonStoredUrl(source.url);
   const hasPrice = source.price !== undefined && source.price !== null && source.price !== "";
   const allowed = ownerPriceAllowed === undefined ? AMAZON_OWNER_PRICE_ALLOWED : ownerPriceAllowed;
   const ownerPriced = allowed && source.priceSource === "OWNER";
@@ -464,7 +514,7 @@ function giftFields(gift) {
     listId: gift.listId || null,
     kind: gift.kind,
     title: gift.title || null,
-    url: gift.url || null,
+    url: cleanStoredUrl(gift.url),
     imageUrl: media.imageUrl,
     price: media.price,
     priceSource: media.priceSource,
@@ -620,7 +670,7 @@ function shopperGiftView(gift, claims, shopperId, tag, onlyMine, profiles, contr
   );
   if (onlyMine && tallied.openCount === 0 && !tallied.held) return null;
   const view = giftFields(gift);
-  view.url = appendAssociate(gift.url, tag, tallied.held ? tallied.held.claimId : null, gift.amazon === true);
+  view.url = appendAssociate(gift.url, tag, tallied.held ? tallied.held.claimId : null);
   view.slots = tallied.slots;
   view.openCount = tallied.openCount;
   const progress = contributionTotals(gift, contributions, true, shopperId);
@@ -641,7 +691,7 @@ function guestGiftView(gift, claims, tag, contributions) {
     { openCount: 0, reservedCount: 0, purchasedCount: 0 },
   );
   const view = giftFields(gift);
-  view.url = appendAssociate(gift.url, tag, null, gift.amazon === true);
+  view.url = appendAssociate(gift.url, tag, null);
   view.openCount = counts.openCount;
   view.reservedCount = counts.reservedCount;
   view.purchasedCount = counts.purchasedCount;
@@ -1268,7 +1318,7 @@ function shapeShopping(rows, claimedGifts, selector) {
               personId: row.personId,
               kind: row.kind,
               title: row.title || null,
-              url: row.url || null,
+              url: cleanStoredUrl(row.url),
               imageUrl: media.imageUrl,
               price: media.price,
               priceSource: media.priceSource,
@@ -1438,6 +1488,7 @@ export {
   validateListName,
   giftSaveInput,
   giftUrlOk,
+  cleanStoredUrl,
   validateGiftInput,
   validateShopperNote,
   listYear,

@@ -47,10 +47,8 @@ function savedAmazon(url: unknown) {
   return isAmazonUrl(String(url || ""));
 }
 
-function forClient<T extends { url?: string | null; amazon?: boolean }>(gift: T): T {
-  const raw = gift.url || "";
-  const url = raw ? resolvedGiftUrl(raw) : gift.url;
-  return { ...gift, url, amazon: savedAmazon(raw) || savedAmazon(url) };
+function forClient<T>(gift: T): T {
+  return gift;
 }
 
 type UserRecord = {

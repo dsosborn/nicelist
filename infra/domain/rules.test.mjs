@@ -48,6 +48,7 @@ import {
   validateFromLabel,
   validateGiftInput,
   giftSaveInput,
+  cleanStoredUrl,
   visiblePokes,
 } from "./rules.mjs";
 import {
@@ -848,7 +849,6 @@ test("thank-you resolver pipelines are wired so the claim lock and shaping stay 
     "queryContributions",
     "queryPokes",
     "batchProfiles",
-    "canonicalGiftUrls",
   ]);
   for (const name of ["thanksOpen", "thanksMark", "shapeThanks", "creditWrite"]) {
     assert.ok(manifest.datasources[name], name);
@@ -1151,8 +1151,7 @@ test("validateGiftInput rejects an unresolved Amazon short link and leaves other
 test("clickthrough adds only Nicelist's tag, even if a stored Amazon URL still has a third-party tag", () => {
   const dirty = {
     ...gift,
-    url: clientGiftUrl("https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar"),
-    amazon: true,
+    url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
   };
   const shopper = shopperGiftView(dirty, claims, "sam", "nicelist-20", false);
   assert.equal(shopper.url, "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20&ascsubtag=c1");
@@ -1167,14 +1166,33 @@ test("clickthrough adds only Nicelist's tag, even if a stored Amazon URL still h
   assert.equal(owner.url, "https://www.amazon.com/dp/B00TEST123");
   assert.equal(owner.url.includes("tag="), false);
 
+  const planned = shapeShopping(
+    [
+      { sk: "LIST", name: "Christmas 2026" },
+      { sk: "PERSON#p1", personId: "p1", name: "Sam", personKind: "NAME" },
+      {
+        sk: "PLAN#2026#p1#az1",
+        giftId: "az1",
+        personId: "p1",
+        kind: "PRODUCT",
+        title: "Kettle",
+        url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
+      },
+    ],
+    [],
+    2026,
+  );
+  assert.equal(planned.plannedGifts[0].url, "https://www.amazon.com/dp/B00TEST123");
+
   assert.equal(
-    appendAssociate(clientGiftUrl("https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar"), "nicelist-20", null, true),
+    appendAssociate("https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar", "nicelist-20", null),
     "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20",
   );
   assert.equal(
-    appendAssociate(clientGiftUrl("https://www.amazon.com/dp/B00TEST123?tag=foo-20"), "", null, true),
+    appendAssociate("https://www.amazon.com/dp/B00TEST123?tag=foo-20", "", null),
     "https://www.amazon.com/dp/B00TEST123",
   );
+  assert.equal(cleanStoredUrl("https://www.amazon.com/s?k=kettle&tag=foo-20"), "https://www.amazon.com/s");
   assert.equal(canonicalAmazonUrl("https://shop.example.com/x?tag=foo-20"), null);
   assert.equal(clientGiftUrl("https://shop.example.com/x?tag=foo-20"), "https://shop.example.com/x?tag=foo-20");
 });
@@ -1250,9 +1268,19 @@ test("gift writes resolve Amazon short links through the product Lambda before s
     assert.ok(steps.indexOf("resolveAmazonUrl") < steps.findIndex((step) => step === "putGift" || step === "updateGiftItem" || step === "shoppingWrite"), field);
   }
   assert.ok(manifest.pipelines["Mutation.updateGift"].indexOf("queryGifts") < manifest.pipelines["Mutation.updateGift"].indexOf("resolveAmazonUrl"));
-  assert.ok(manifest.pipelines["Mutation.updateGift"].indexOf("canonicalGiftUrls") < manifest.pipelines["Mutation.updateGift"].indexOf("syncClaims"));
-  assert.ok(manifest.pipelines["Query.myList"].includes("canonicalGiftUrls"));
-  assert.ok(manifest.pipelines["Query.shoppingList"].includes("canonicalGiftUrls"));
+  assert.equal(JSON.stringify(manifest).includes("canonicalGiftUrls"), false);
+  assert.deepEqual(manifest.pipelines["Mutation.setPurchased"], [
+    "getProfile",
+    "putProfileIfMissing",
+    "getListOpen",
+    "queryFriendIds",
+    "queryGifts",
+    "queryClaims",
+    "claimUpdate",
+    "recordGiven",
+    "queueDigest",
+    "invokeNotify",
+  ]);
   const resolver = fs.readFileSync(path.join(here, "../resolver-src/resolveAmazonUrl.js"), "utf8");
   assert.match(resolver, /resolveGift/);
   assert.match(resolver, /giftUrlOk/);
