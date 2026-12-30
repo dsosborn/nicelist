@@ -98,27 +98,38 @@ test("the printed cursor round-trips through --cursor and carries unresolved and
   assert.equal(parsed.cursor.token, "page-2");
 });
 
-test("migration reports print gift and list ids only", () => {
+test("migration reports print gift and list ids with hostname only", () => {
   const line = formatReportLine("unresolved", {
     giftId: "gift-9",
     listId: "list-9",
-    host: "amzn.to",
+    host: maskHost("https://amzn.to/3abcXYZ?tag=secret"),
     email: "person@example.com",
     name: "Secret Name",
   });
-  assert.equal(line, "unresolved gift gift-9 list list-9");
-  assert.equal(line.includes("amzn.to"), false);
+  assert.equal(line, "unresolved gift gift-9 list list-9 host amzn.to");
+  assert.match(line, /\bhost amzn\.to$/);
+  assert.equal(line.includes("/3abcXYZ"), false);
+  assert.equal(line.includes("tag=secret"), false);
   assert.equal(line.includes("person@example.com"), false);
   assert.equal(line.includes("Secret Name"), false);
+  const fromUrl = formatReportLine("write failed", {
+    giftId: "gift-1",
+    listId: "list-1",
+    url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20",
+  });
+  assert.equal(fromUrl, "write failed gift gift-1 list list-1 host www.amazon.com");
+  assert.equal(fromUrl.includes("/dp/"), false);
+  assert.equal(fromUrl.includes("tag="), false);
 });
 
 test("migration dry-run workflow never applies and only uses the dry-run role", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/migration-dryrun.yml"), "utf8");
   assert.equal(workflow.includes("--apply"), false);
-  assert.equal(workflow.includes("apply:"), false);
+  assert.equal(/\bapply\b/.test(workflow.replace(/#.*/g, "")), false);
   assert.match(workflow, /MIGRATION_DRYRUN_ROLE_ARN/);
   assert.equal(workflow.includes("MIGRATION_APPLY_ROLE_ARN"), false);
   assert.equal(workflow.includes("migration-apply"), false);
+  assert.equal(fs.existsSync(path.join(root, ".github/actions/amazon-url-migrate")), false);
 });
 
 test("migration dry-run role grants reads only and apply adds UpdateItem", () => {

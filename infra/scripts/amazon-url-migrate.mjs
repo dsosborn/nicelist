@@ -202,7 +202,8 @@ function writeUrl(table, hashKey, item, url, region) {
 }
 
 export function formatReportLine(kind, item) {
-  return `${kind} gift ${item.giftId} list ${item.listId}`;
+  const host = item.host || (item.url ? maskHost(item.url) : "invalid-host");
+  return `${kind} gift ${item.giftId} list ${item.listId} host ${host}`;
 }
 
 function printReports(plan) {
@@ -238,6 +239,7 @@ async function scanTable(kind, options, state, scanImpl) {
             formatReportLine("write failed", {
               giftId: attr(item.row, "id") || attr(item.row, "giftId"),
               listId: attr(item.row, "listId"),
+              host: maskHost(item.from),
             }),
           );
         }
