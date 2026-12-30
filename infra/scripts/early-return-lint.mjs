@@ -7,13 +7,22 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ALLOWLIST = path.join(here, "early-return-allowlist.json");
 const UTILS = "@aws-appsync/utils";
 
-function walk(node, parent, visit) {
+function walk(node, ancestors, visit) {
   if (!node || typeof node !== "object") return;
-  visit(node, parent);
+  visit(node, ancestors);
+  const next = ancestors.concat(node);
   for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((child) => walk(child, node, visit));
-    else if (value && typeof value.type === "string") walk(value, node, visit);
+    if (Array.isArray(value)) value.forEach((child) => walk(child, next, visit));
+    else if (value && typeof value.type === "string") walk(value, next, visit);
   }
+}
+
+function parentOf(ancestors) {
+  return ancestors.length ? ancestors[ancestors.length - 1] : null;
+}
+
+function grandparentOf(ancestors) {
+  return ancestors.length > 1 ? ancestors[ancestors.length - 2] : null;
 }
 
 function patternNames(node, names) {
@@ -66,7 +75,9 @@ export function inspectResolverSource(source, functionName) {
   let importedRuntime = false;
   const calls = [];
 
-  walk(ast, null, (node, parent) => {
+  walk(ast, [], (node, ancestors) => {
+    const parent = parentOf(ancestors);
+    const grandparent = grandparentOf(ancestors);
     if (node.type === "ImportDeclaration" && node.source && node.source.value === UTILS) {
       for (const specifier of node.specifiers) {
         if (specifier.type === "ImportNamespaceSpecifier") {
@@ -105,11 +116,7 @@ export function inspectResolverSource(source, functionName) {
         parent &&
         parent.type === "MemberExpression" &&
         parent.object === node &&
-        allowedEarlyReturnCall(
-          // The member is allowed only when it is the direct callee of a non-optional call.
-          findParentCall(ast, parent),
-          source,
-        );
+        allowedEarlyReturnCall(grandparent, source);
       if (!importBinding && !callObject) {
         bugs.push({ function: functionName, reason: functionName + " references runtime outside runtime.earlyReturn(...)" });
       }
@@ -121,7 +128,7 @@ export function inspectResolverSource(source, functionName) {
         parent.type === "MemberExpression" &&
         parent.property === node &&
         !parent.computed &&
-        allowedEarlyReturnCall(findParentCall(ast, parent), source);
+        allowedEarlyReturnCall(grandparent, source);
       if (!allowedProperty) {
         bugs.push({ function: functionName, reason: functionName + " names earlyReturn outside runtime.earlyReturn(...)" });
       }
@@ -150,19 +157,6 @@ export function inspectResolverSource(source, functionName) {
   }
 
   return { bugs, calls };
-}
-
-function findParentCall(ast, member) {
-  let found = null;
-  walk(ast, null, (node, parent) => {
-    if (node === member && parent && (parent.type === "CallExpression" || parent.type === "ChainExpression")) found = parent;
-    if (node === member && parent && parent.type === "ChainExpression") {
-      walk(ast, null, (inner, innerParent) => {
-        if (inner === parent && innerParent && innerParent.type === "CallExpression") found = innerParent;
-      });
-    }
-  });
-  return found && found.type === "CallExpression" ? found : null;
 }
 
 function loadAllowlist(allowlistPath) {
@@ -256,7 +250,7 @@ export function pipelinesFor(manifest, functionName) {
 export function stashWrites(source) {
   const ast = parseSource(source);
   const writes = new Set();
-  walk(ast, null, (node) => {
+  walk(ast, [], (node) => {
     if (node.type !== "AssignmentExpression" || !node.left || node.left.type !== "MemberExpression") return;
     const object = node.left.object;
     if (!object || object.type !== "MemberExpression") return;

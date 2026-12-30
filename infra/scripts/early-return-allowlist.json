@@ -247,6 +247,12 @@
       "reason": "The shopper subscription handshake only authorizes canShop; the gift payload is delivered by the mutation, not this return."
     },
     {
+      "function": "syncClaims",
+      "arg": "{ ok: true }",
+      "count": 1,
+      "reason": "Quantity did not change and currentGift is absent, so stash.result is left as the earlier updateGiftItem value."
+    },
+    {
       "function": "thanksOpen",
       "arg": "null",
       "count": 2,

@@ -12,10 +12,21 @@ function cell(value) {
   return String(value).replaceAll("|", "\\|").replaceAll("\n", " ");
 }
 
+const priorResultNotes = {
+  "batchShopping:36": "queryShopping does not set stash.result; finish(true) matches the finish() that already ran before the old earlyReturn.",
+  "batchShoppingNext:7": "batchShopping sets stash.result to true when it ran; the empty second window already called finish(true) before earlyReturn.",
+  "pokeWrite:36": "putProfileIfMissing sets stash.result, and pokeWrite already overwrote it with the poke payload before the old earlyReturn.",
+  "removeChildEdges:18": "deleteListRow sets stash.result, and the old empty-key path already called finish(true) before earlyReturn.",
+  "shapeThanks:7": "No earlier thank-you function sets stash.result; finish(null) matches the stash.result = null write this path already did.",
+  "shapeThanks:18": "No earlier thank-you function sets stash.result; finish(shaped) matches the stash.result write this path already did.",
+  "syncClaims:7": "updateGiftItem sets stash.result on a successful edit; this finish() replaces it with the owner gift view, same as before.",
+  "syncClaims:9": "updateGiftItem can set stash.result; a missing currentGift returns { ok: true } and leaves that earlier value untouched.",
+};
+
 const { calls } = collectEarlyReturnCalls({ srcDir });
 const rows = [
-  "| file:line | argument | allowlisted or finish() | pipelines | stash writes | reason |",
-  "|---|---|---|---|---|---|",
+  "| file:line | argument | allowlisted or finish() | pipelines | stash writes | reason | prior stash.result |",
+  "|---|---|---|---|---|---|---|",
 ];
 
 for (const call of calls) {
@@ -30,7 +41,7 @@ for (const call of calls) {
     removeChildEdges: "finish(ctx, true) stores the Boolean removeChild result when there are no relationship keys to delete.",
     reserveWrite: "The caller already reserved the gift; finish() returns the shopper gift view without writing again.",
     shapeThanks: "finish() stores the thank-you payload, or null for a missing query list, before the response handler is skipped.",
-    syncClaims: "Quantity did not change, so finish() returns the owner gift view and skips the claim write.",
+    syncClaims: "Quantity did not change and the gift is present, so finish() returns the owner gift view and skips the claim write.",
   };
   const reason = call.finish
     ? finishReasons[call.function] || "finish() writes stash.result before the response handler is skipped."
@@ -38,6 +49,7 @@ for (const call of calls) {
       ? entry.reason
       : "missing allowlist reason";
   const writes = stashWrites(source);
+  const prior = priorResultNotes[call.function + ":" + call.line] || "This call does not write stash.result.";
   rows.push(
     "| " +
       [
@@ -47,6 +59,7 @@ for (const call of calls) {
         pipelinesFor(manifest, call.function).join(", ") || "(none)",
         writes.length ? writes.join(", ") : "(none)",
         reason,
+        prior,
       ]
         .map(cell)
         .join(" | ") +
