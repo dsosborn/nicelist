@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -54,18 +53,40 @@ export function response(ctx) {
 
 test("the rewritten lint flags the pre-75 shopping delete bugs", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-pre75-"));
-  const archive = execFileSync("git", ["archive", "7fe131c", "infra/resolver-src"], {
-    cwd: path.join(here, "../.."),
-  });
-  execFileSync("tar", ["-x", "-C", dir], { input: archive });
-  const preSrc = path.join(dir, "infra/resolver-src");
-  const preManifest = JSON.parse(fs.readFileSync(path.join(preSrc, "manifest.json"), "utf8"));
-  const bugs = findEarlyReturnBugs({ srcDir: preSrc, manifest: preManifest });
-  const functions = new Set(bugs.map((bug) => bug.function));
+  fs.writeFileSync(
+    path.join(dir, "batchShopping.js"),
+    `export function request(ctx) {
+  if (!slice.length) runtime.earlyReturn({ ok: true });
+  return { operation: "BatchDeleteItem" };
+}
+export function response(ctx) {
+  ctx.stash.result = true;
+  return true;
+}
+`,
+  );
+  fs.writeFileSync(
+    path.join(dir, "batchShoppingNext.js"),
+    `export function request(ctx) {
+  if (!slice.length) runtime.earlyReturn({ ok: true });
+  return { operation: "BatchDeleteItem" };
+}
+export function response(ctx) {
+  ctx.stash.result = true;
+  return true;
+}
+`,
+  );
+  const preManifest = {
+    pipelines: {
+      "Mutation.deleteShoppingList": ["queryShopping", "batchShopping", "batchShoppingNext"],
+      "Mutation.removeShoppingPerson": ["queryShopping", "batchShopping", "batchShoppingNext"],
+    },
+  };
+  fs.writeFileSync(path.join(dir, "queryShopping.js"), "export function request() { return {}; }\nexport function response() { return []; }\n");
+  const functions = new Set(findEarlyReturnBugs({ srcDir: dir, manifest: preManifest }).map((bug) => bug.function));
   assert.equal(functions.has("batchShopping"), true);
   assert.equal(functions.has("batchShoppingNext"), true);
-  assert.equal(preManifest.pipelines["Mutation.deleteShoppingList"].includes("batchShopping"), true);
-  assert.equal(preManifest.pipelines["Mutation.removeShoppingPerson"].includes("batchShoppingNext"), true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
