@@ -201,10 +201,15 @@ function writeUrl(table, hashKey, item, url, region) {
   );
 }
 
+export function formatReportLine(kind, item) {
+  const host = item.host || (item.url ? maskHost(item.url) : "invalid-host");
+  return `${kind} gift ${item.giftId} list ${item.listId} host ${host}`;
+}
+
 function printReports(plan) {
-  plan.unresolved.forEach((item) => console.log(`unresolved gift ${item.giftId} list ${item.listId} host ${item.host}`));
-  plan.unsafe.forEach((item) => console.log(`unsafe gift ${item.giftId} list ${item.listId} host ${item.host}`));
-  plan.unparseable.forEach((item) => console.log(`unparseable gift ${item.giftId} list ${item.listId} host ${item.host}`));
+  plan.unresolved.forEach((item) => console.log(formatReportLine("unresolved", item)));
+  plan.unsafe.forEach((item) => console.log(formatReportLine("unsafe", item)));
+  plan.unparseable.forEach((item) => console.log(formatReportLine("unparseable", item)));
 }
 
 async function scanTable(kind, options, state, scanImpl) {
@@ -230,7 +235,13 @@ async function scanTable(kind, options, state, scanImpl) {
           writeUrl(table, hash, item.row, item.to, options.region);
         } catch {
           totals.failed += 1;
-          console.error(`write failed for gift ${attr(item.row, "id") || attr(item.row, "giftId")} host ${maskHost(item.from)}`);
+          console.error(
+            formatReportLine("write failed", {
+              giftId: attr(item.row, "id") || attr(item.row, "giftId"),
+              listId: attr(item.row, "listId"),
+              host: maskHost(item.from),
+            }),
+          );
         }
       }
     }

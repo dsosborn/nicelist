@@ -1,0 +1,53 @@
+# Apply Amazon URL migration against production gifts and shopping tables.
+# Write OIDC role, gated by the migration-apply environment.
+name: Migration apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: migration-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: migration-apply
+    steps:
+      - name: Only rewrite production from main
+        id: role
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow from the main branch."
+            exit 1
+          fi
+          if [ -z "$MIGRATION_APPLY_ROLE_ARN" ]; then
+            echo "Repository variable MIGRATION_APPLY_ROLE_ARN is not set."
+            exit 1
+          fi
+          echo "arn=$MIGRATION_APPLY_ROLE_ARN" >> "$GITHUB_OUTPUT"
+        env:
+          MIGRATION_APPLY_ROLE_ARN: ${{ vars.MIGRATION_APPLY_ROLE_ARN }}
+
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ steps.role.outputs.arn }}
+          aws-region: us-east-1
+
+      - name: Apply Amazon URL migration
+        run: |
+          set -o pipefail
+          node infra/scripts/amazon-url-migrate.mjs --prefix nicelist --apply 2>&1 | tee migration.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: amazon-url-migration-log
+          path: migration.log
+          if-no-files-found: error

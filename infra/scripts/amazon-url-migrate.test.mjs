@@ -1,16 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   canonicalStoredUrl,
   decodeCursor,
   encodeCursor,
+  formatReportLine,
   inspectStoredUrl,
   maskHost,
   parseArgs,
   planUrlMigration,
 } from "./amazon-url-migrate.mjs";
+import roleGrants from "./qa-accounts-roles.json" with { type: "json" };
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const DYNAMO_WRITE_ACTIONS = new Set([
+  "dynamodb:BatchWriteItem",
+  "dynamodb:CreateTable",
+  "dynamodb:DeleteItem",
+  "dynamodb:DeleteTable",
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+]);
 
 const s = (value) => ({ S: value });
+
+function grantActions(grant) {
+  return [...(grant.cognito_actions || []), ...(grant.dynamodb || []).flatMap((item) => item.actions)];
+}
 
 test("migration parseArgs defaults to dry run and rejects an unknown prefix", () => {
   assert.equal(parseArgs(["--prefix", "nicelist-dev"]).apply, false);
@@ -77,4 +96,67 @@ test("the printed cursor round-trips through --cursor and carries unresolved and
   assert.equal(parsed.cursor.unparseable, 2);
   assert.equal(parsed.cursor.table, "shopping");
   assert.equal(parsed.cursor.token, "page-2");
+});
+
+test("migration reports print gift and list ids with hostname only", () => {
+  const line = formatReportLine("unresolved", {
+    giftId: "gift-9",
+    listId: "list-9",
+    host: maskHost("https://amzn.to/3abcXYZ?tag=secret"),
+    email: "person@example.com",
+    name: "Secret Name",
+  });
+  assert.equal(line, "unresolved gift gift-9 list list-9 host amzn.to");
+  assert.match(line, /\bhost amzn\.to$/);
+  assert.equal(line.includes("/3abcXYZ"), false);
+  assert.equal(line.includes("tag=secret"), false);
+  assert.equal(line.includes("person@example.com"), false);
+  assert.equal(line.includes("Secret Name"), false);
+  const fromUrl = formatReportLine("write failed", {
+    giftId: "gift-1",
+    listId: "list-1",
+    url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20",
+  });
+  assert.equal(fromUrl, "write failed gift gift-1 list list-1 host www.amazon.com");
+  assert.equal(fromUrl.includes("/dp/"), false);
+  assert.equal(fromUrl.includes("tag="), false);
+});
+
+test("migration dry-run workflow never applies and only uses the dry-run role", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/migration-dryrun.yml"), "utf8");
+  assert.equal(workflow.includes("--apply"), false);
+  assert.equal(/\bapply\b/.test(workflow.replace(/#.*/g, "")), false);
+  assert.match(workflow, /MIGRATION_DRYRUN_ROLE_ARN/);
+  assert.equal(workflow.includes("MIGRATION_APPLY_ROLE_ARN"), false);
+  assert.equal(workflow.includes("migration-apply"), false);
+  assert.equal(fs.existsSync(path.join(root, ".github/actions/amazon-url-migrate")), false);
+});
+
+test("migration dry-run role grants reads only and apply adds UpdateItem", () => {
+  const dryrun = roleGrants.migration_dryrun;
+  const apply = roleGrants.migration_apply;
+  assert.equal(dryrun.ref, "refs/heads/main");
+  assert.equal(dryrun.environment, undefined);
+  assert.equal(apply.environment, "migration-apply");
+  assert.equal(apply.ref, undefined);
+  const dryActions = grantActions(dryrun);
+  const applyActions = grantActions(apply);
+  for (const action of dryActions) {
+    assert.equal(DYNAMO_WRITE_ACTIONS.has(action), false, action);
+  }
+  assert.equal(dryActions.includes("dynamodb:UpdateItem"), false);
+  assert.equal(applyActions.includes("dynamodb:UpdateItem"), true);
+  assert.deepEqual(
+    [...new Set(dryActions)].sort(),
+    ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"].sort(),
+  );
+  assert.deepEqual(
+    [...new Set(applyActions)].sort(),
+    ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan", "dynamodb:UpdateItem"].sort(),
+  );
+  for (const table of ["gifts", "shopping"]) {
+    assert.ok(dryrun.dynamodb.some((item) => item.table === table && !item.index));
+    assert.ok(dryrun.dynamodb.some((item) => item.table === table && item.index === "*"));
+    assert.ok(apply.dynamodb.some((item) => item.table === table && !item.index && item.actions.includes("dynamodb:UpdateItem")));
+  }
 });
