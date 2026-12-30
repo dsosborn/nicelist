@@ -44,7 +44,7 @@ pnpm storybook
 
 ## Release flow
 
-Development PRs target `integration`. A merge there applies Terraform to the dev workspace only. Production deploys when a release PR from `integration` (or an emergency `hotfix/*` PR) merges into `main`. After the Amazon URL migration roles are applied, operators run **Migration dry-run** then **Migration apply** from Actions on `main` (see [`docs/release.md`](docs/release.md)).
+Development PRs target `integration`. A merge there applies Terraform to the dev workspace only. Production deploys when a release PR from `integration` (or an emergency `hotfix/*` PR) merges into `main`. Create GitHub environment `migration-apply` (required reviewer `dsosborn`, deployment branches limited to `main`) before that release's Terraform apply. After the Amazon URL migration roles are applied, operators run **Migration dry-run** then **Migration apply** from Actions on `main` (see [`docs/release.md`](docs/release.md)).
 
 ## Terraform and workspaces
 

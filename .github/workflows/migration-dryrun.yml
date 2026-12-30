@@ -50,3 +50,4 @@ jobs:
           name: amazon-url-migration-log
           path: migration.log
           if-no-files-found: error
+          retention-days: 7
