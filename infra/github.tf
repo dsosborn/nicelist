@@ -47,9 +47,22 @@ resource "aws_iam_role" "github_deploy" {
   })
 }
 
-resource "aws_iam_role" "github_qa_accounts" {
-  count = local.is_prod && var.github_repository != "" ? 1 : 0
-  name  = "${var.project_name}-github-qa-accounts"
+locals {
+  github_qa_roles = local.is_prod && var.github_repository != "" ? {
+    accounts = {
+      name        = "${var.project_name}-github-qa-accounts"
+      environment = "qa-accounts"
+    }
+    create = {
+      name        = "${var.project_name}-github-qa-accounts-create"
+      environment = "qa-accounts-create"
+    }
+  } : {}
+}
+
+resource "aws_iam_role" "github_qa" {
+  for_each = local.github_qa_roles
+  name     = each.value.name
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -63,10 +76,8 @@ resource "aws_iam_role" "github_qa_accounts" {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           "token.actions.githubusercontent.com:sub" = [
-            "repo:${var.github_repository}:environment:qa-accounts",
-            "repo:${var.github_repository}:environment:qa-accounts-create",
-            "${var.github_oidc_sub_prefix}:environment:qa-accounts",
-            "${var.github_oidc_sub_prefix}:environment:qa-accounts-create",
+            "repo:${var.github_repository}:environment:${each.value.environment}",
+            "${var.github_oidc_sub_prefix}:environment:${each.value.environment}",
           ]
         }
       }
@@ -75,46 +86,60 @@ resource "aws_iam_role" "github_qa_accounts" {
 }
 
 resource "aws_iam_role_policy" "github_qa_accounts" {
-  count = local.is_prod && var.github_repository != "" ? 1 : 0
-  name  = "github-qa-accounts"
-  role  = aws_iam_role.github_qa_accounts[0].id
+  for_each = local.github_qa_roles
+  name     = each.value.name
+  role     = aws_iam_role.github_qa[each.key].id
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "QaCognitoPool"
-        Effect = "Allow"
-        Action = [
-          "cognito-idp:AdminAddUserToGroup",
-          "cognito-idp:AdminCreateUser",
-          "cognito-idp:AdminGetUser",
-          "cognito-idp:AdminListGroupsForUser",
-          "cognito-idp:AdminSetUserPassword",
-          "cognito-idp:AdminUpdateUserAttributes",
-          "cognito-idp:CreateGroup",
-          "cognito-idp:GetGroup",
-          "cognito-idp:ListUsers",
-          "cognito-idp:ListUsersInGroup",
-        ]
-        Resource = aws_cognito_user_pool.main.arn
-      },
-      {
-        Sid      = "QaProfiles"
-        Effect   = "Allow"
-        Action   = ["dynamodb:UpdateItem"]
-        Resource = aws_dynamodb_table.profiles.arn
-      },
-      {
-        Sid    = "QaRelationships"
-        Effect = "Allow"
-        Action = [
-          "dynamodb:DeleteItem",
-          "dynamodb:PutItem",
-        ]
-        Resource = aws_dynamodb_table.relationships.arn
-      },
-    ]
+    Statement = concat(
+      [
+        {
+          Sid    = "QaCognitoPool"
+          Effect = "Allow"
+          Action = each.key == "create" ? [
+            "cognito-idp:AdminAddUserToGroup",
+            "cognito-idp:AdminCreateUser",
+            "cognito-idp:AdminSetUserPassword",
+            "cognito-idp:CreateGroup",
+            "cognito-idp:GetGroup",
+            "cognito-idp:ListUsers",
+            ] : [
+            "cognito-idp:AdminListGroupsForUser",
+            "cognito-idp:AdminSetUserPassword",
+            "cognito-idp:AdminUpdateUserAttributes",
+            "cognito-idp:GetGroup",
+            "cognito-idp:ListUsers",
+            "cognito-idp:ListUsersInGroup",
+          ]
+          Resource = aws_cognito_user_pool.main.arn
+        },
+        {
+          Sid      = "QaProfiles"
+          Effect   = "Allow"
+          Action   = ["dynamodb:UpdateItem"]
+          Resource = aws_dynamodb_table.profiles.arn
+        },
+      ],
+      each.key == "create" ? [
+        {
+          Sid      = "QaProfileEmailIndex"
+          Effect   = "Allow"
+          Action   = ["dynamodb:Query"]
+          Resource = "${aws_dynamodb_table.profiles.arn}/index/emailLower-index"
+        },
+        ] : [
+        {
+          Sid    = "QaRelationships"
+          Effect = "Allow"
+          Action = [
+            "dynamodb:DeleteItem",
+            "dynamodb:PutItem",
+          ]
+          Resource = aws_dynamodb_table.relationships.arn
+        },
+      ],
+    )
   })
 }
 
@@ -127,9 +152,9 @@ resource "aws_iam_role_policy" "github_deploy" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "SiteAndStateBuckets"
-        Effect   = "Allow"
-        Action   = ["s3:*"]
+        Sid    = "SiteAndStateBuckets"
+        Effect = "Allow"
+        Action = ["s3:*"]
         Resource = [
           aws_s3_bucket.site[0].arn,
           "${aws_s3_bucket.site[0].arn}/*",
@@ -148,18 +173,18 @@ resource "aws_iam_role_policy" "github_deploy" {
         Resource = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:rule/${var.project_name}-*"
       },
       {
-        Sid      = "ProjectDynamoTables"
-        Effect   = "Allow"
-        Action   = ["dynamodb:*"]
+        Sid    = "ProjectDynamoTables"
+        Effect = "Allow"
+        Action = ["dynamodb:*"]
         Resource = [
           "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-*",
           "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-*/index/*",
         ]
       },
       {
-        Sid      = "ProjectIamRoles"
-        Effect   = "Allow"
-        Action   = ["iam:*"]
+        Sid    = "ProjectIamRoles"
+        Effect = "Allow"
+        Action = ["iam:*"]
         Resource = [
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-*",
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com",

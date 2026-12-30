@@ -46,8 +46,8 @@ jobs:
             echo "Run this workflow from the main branch. It writes to the production user pool."
             exit 1
           fi
-          if [ -z "$QA_ACCOUNTS_ROLE_ARN" ]; then
-            echo "Repository variable QA_ACCOUNTS_ROLE_ARN is not set."
+          if [ -z "$QA_ROLE_ARN" ]; then
+            echo "Repository variable for this mode's QA accounts role is not set."
             exit 1
           fi
           if [ "$MODE" = "reset" ]; then
@@ -67,7 +67,7 @@ jobs:
             exit 1
           fi
         env:
-          QA_ACCOUNTS_ROLE_ARN: ${{ vars.QA_ACCOUNTS_ROLE_ARN }}
+          QA_ROLE_ARN: ${{ inputs.mode == 'create' && vars.QA_ACCOUNTS_CREATE_ROLE_ARN || vars.QA_ACCOUNTS_ROLE_ARN }}
           MODE: ${{ inputs.mode }}
           QA_PARENT_SUB: ${{ vars.QA_PARENT_SUB }}
           QA_RELATIVE_SUB: ${{ vars.QA_RELATIVE_SUB }}
@@ -80,7 +80,7 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.QA_ACCOUNTS_ROLE_ARN }}
+          role-to-assume: ${{ inputs.mode == 'create' && vars.QA_ACCOUNTS_CREATE_ROLE_ARN || vars.QA_ACCOUNTS_ROLE_ARN }}
           aws-region: us-east-1
 
       - name: Reset, create, or audit QA accounts

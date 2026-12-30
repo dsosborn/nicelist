@@ -28,18 +28,27 @@ function env(overrides = {}) {
   };
 }
 
+const USERNAMES = {
+  parent: "11111111-1111-4111-8111-111111111111",
+  relative: "22222222-2222-4222-8222-222222222222",
+  owner: "33333333-3333-4333-8333-333333333333",
+  real: "44444444-4444-4444-8444-444444444444",
+  existing: "55555555-5555-4555-8555-555555555555",
+  google: "66666666-6666-4666-8666-666666666666",
+};
+
 const qaUsers = {
-  "parent@example.com": {
+  [USERNAMES.parent]: {
     sub: "sub-parent",
     email: "parent@example.com",
     groups: ["qa"],
   },
-  "relative@example.com": {
+  [USERNAMES.relative]: {
     sub: "sub-relative",
     email: "relative@example.com",
     groups: ["qa"],
   },
-  "owner@example.com": {
+  [USERNAMES.owner]: {
     sub: "sub-owner",
     email: "owner@example.com",
     groups: ["qa"],
@@ -105,11 +114,12 @@ const WRITE_COMMANDS = new Set([
   "put-item",
 ]);
 
-function withFakeAws(users, run, overrides = {}) {
+function withFakeAws(users, run, overrides = {}, options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qa-aws-"));
   const stateFile = path.join(dir, "state.json");
   const logFile = path.join(dir, "calls.json");
-  fs.writeFileSync(stateFile, JSON.stringify({ users, group: true }));
+  const profiles = options.profiles || Object.values(users).map((user) => String(user.email || "").toLowerCase());
+  fs.writeFileSync(stateFile, JSON.stringify({ users, group: true, profiles, changeEmail: !!options.changeEmail }));
   fs.writeFileSync(logFile, "[]");
   const awsPath = path.join(dir, "aws");
   fs.writeFileSync(
@@ -120,7 +130,10 @@ const stateFile = ${JSON.stringify(stateFile)};
 const logFile = ${JSON.stringify(logFile)};
 const args = process.argv.slice(2);
 const calls = JSON.parse(fs.readFileSync(logFile, "utf8"));
-calls.push(args);
+const specIndex = args.indexOf("--cli-input-json");
+const spec = specIndex >= 0 ? args[specIndex + 1] : "";
+const body = spec.startsWith("file://") ? JSON.parse(fs.readFileSync(spec.slice(7), "utf8")) : null;
+calls.push(body && body.Username ? args.concat(["Username=" + body.Username]) : args);
 fs.writeFileSync(logFile, JSON.stringify(calls));
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(state));
@@ -165,6 +178,12 @@ if (command === "list-user-pools") {
 } else if (command === "list-users") {
   const users = filterUsers(flag("--filter")).map((user) => asCognito(user.username, user));
   process.stdout.write(JSON.stringify({ Users: users }));
+  if (state.changeEmail && String(flag("--filter")).startsWith("sub = ")) {
+    for (const user of Object.values(state.users)) {
+      user.email = "changed-" + user.sub + "@example.com";
+    }
+    save();
+  }
 } else if (command === "list-users-in-group") {
   const users = entries()
     .filter((user) => (user.groups || []).includes(flag("--group-name")))
@@ -181,15 +200,27 @@ if (command === "list-user-pools") {
 } else if (command === "admin-create-user") {
   const body = input();
   const email = ((body.UserAttributes || []).find((item) => item.Name === "email") || {}).Value || body.Username;
-  if (userOf(body.Username) || entries().some((user) => (user.email || user.username) === email)) {
+  if (userOf(body.Username) || entries().some((user) => (user.email || "") === email)) {
     fail("UsernameExistsException");
   }
-  state.users[body.Username] = { sub: "sub-" + body.Username, email, groups: [] };
+  const username = "77777777-7777-4777-8777-777777777777";
+  const sub = "88888888-8888-4888-8888-888888888888";
+  state.users[username] = { sub, email, groups: [] };
   save();
-  process.stdout.write(JSON.stringify({ User: { Username: body.Username } }));
-} else if (command === "admin-update-user-attributes" || command === "admin-set-user-password") {
+  process.stdout.write(JSON.stringify({ User: asCognito(username, state.users[username]) }));
+} else if (command === "admin-update-user-attributes") {
   const body = input();
   if (!userOf(body.Username)) fail("UserNotFoundException");
+  const names = (body.UserAttributes || []).map((item) => item.Name);
+  if (names.includes("email") || names.includes("email_verified")) fail("reset must not change email");
+} else if (command === "admin-set-user-password") {
+  const body = input();
+  if (!userOf(body.Username)) fail("UserNotFoundException");
+} else if (command === "query") {
+  const values = JSON.parse(flag("--expression-attribute-values") || "{}");
+  const email = values[":email"] && values[":email"].S;
+  const items = (state.profiles || []).filter((value) => value === email).map((value) => ({ emailLower: { S: value } }));
+  process.stdout.write(JSON.stringify({ Items: items }));
 } else if (command === "get-group") {
   if (!state.group) fail("ResourceNotFoundException");
   process.stdout.write(JSON.stringify({ Group: { GroupName: "qa" } }));
@@ -266,6 +297,7 @@ test("a reset by sub succeeds", () => {
     assert.equal(writes().filter((args) => args[1] === "admin-update-user-attributes").length, 3);
     assert.equal(writes().filter((args) => args[1] === "admin-set-user-password").length, 3);
     assert.equal(writes().some((args) => args[1] === "admin-create-user"), false);
+    assert.equal(writes().some((args) => args[1] === "admin-add-user-to-group"), false);
     assert.equal(logs().includes("parent@example.com"), false);
     assert.equal(logs().includes("relative@example.com"), false);
     assert.equal(logs().includes("owner@example.com"), false);
@@ -283,7 +315,7 @@ test("a non-qa sub is refused with zero writes", () => {
   withFakeAws(
     {
       ...qaUsers,
-      "relative@example.com": {
+      [USERNAMES.relative]: {
         sub: "sub-relative",
         email: "relative@example.com",
         groups: [],
@@ -304,7 +336,7 @@ test("an email swap cannot redirect a reset", () => {
   withFakeAws(
     {
       ...qaUsers,
-      "real-person@example.com": {
+      [USERNAMES.real]: {
         sub: "sub-real",
         email: "real-person@example.com",
         groups: [],
@@ -314,15 +346,15 @@ test("an email swap cannot redirect a reset", () => {
       main();
       assert.equal(writes().filter((args) => args[1] === "admin-set-user-password").length, 3);
       assert.equal(
-        calls().some((args) => args.includes("real-person@example.com")),
+        calls().some((args) => args.includes("real-person@example.com") || args.includes(USERNAMES.real)),
         false,
       );
       assert.equal(
         calls().some((args) => args[1] === "list-users" && args.includes('sub = "sub-parent"')),
         true,
       );
-      assert.equal(users()["real-person@example.com"].groups.includes("qa"), false);
-      assert.deepEqual(users()["parent@example.com"].groups, ["qa"]);
+      assert.equal(users()[USERNAMES.real].groups.includes("qa"), false);
+      assert.deepEqual(users()[USERNAMES.parent].groups, ["qa"]);
     },
     {
       PARENT_EMAIL: "real-person@example.com",
@@ -335,7 +367,7 @@ test("an email swap cannot redirect a reset", () => {
 test("create refuses an existing email regardless of case", () => {
   withFakeAws(
     {
-      "Parent@Example.com": {
+      [USERNAMES.existing]: {
         sub: "sub-existing",
         email: "Parent@Example.com",
         groups: [],
@@ -362,7 +394,7 @@ test("create refuses an existing email regardless of case", () => {
 test("create refuses an existing federated email", () => {
   withFakeAws(
     {
-      Google_123: {
+      [USERNAMES.google]: {
         sub: "sub-google",
         email: "taken@example.com",
         groups: [],
@@ -384,7 +416,7 @@ test("audit makes zero writes and masks emails", () => {
   withFakeAws(
     {
       ...qaUsers,
-      "real-person@example.com": {
+      [USERNAMES.real]: {
         sub: "sub-real",
         email: "real-person@example.com",
         groups: ["qa"],
@@ -400,5 +432,67 @@ test("audit makes zero writes and masks emails", () => {
       assert.equal(output.includes("real-person@example.com"), false);
     },
     { QA_ACCOUNTS_MODE: "audit", QA_ACCOUNT_PASSWORD: "" },
+  );
+});
+
+test("create refuses an email already stored on a profile", () => {
+  withFakeAws(
+    {},
+    ({ writes }) => {
+      assert.throws(() => main(), /already has an account/);
+      assert.deepEqual(writes(), []);
+    },
+    {
+      QA_ACCOUNTS_MODE: "create",
+      QA_CREATE_PERSONA: "parent",
+      QA_CREATE_EMAIL: "Parent@Example.com",
+    },
+    { profiles: ["parent@example.com"] },
+  );
+});
+
+test("create takes the sub from AdminCreateUser and does not look the user up by email", () => {
+  withFakeAws(
+    {},
+    ({ calls, logs }) => {
+      main();
+      assert.equal(calls().some((args) => args[1] === "admin-get-user"), false);
+      assert.match(logs(), /88888888-8888-4888-8888-888888888888/);
+      assert.equal(
+        calls().some(
+          (args) =>
+            (args[1] === "admin-set-user-password" || args[1] === "admin-add-user-to-group") &&
+            args.includes("parent@example.com"),
+        ),
+        false,
+      );
+    },
+    {
+      QA_ACCOUNTS_MODE: "create",
+      QA_CREATE_PERSONA: "parent",
+      QA_CREATE_EMAIL: "parent@example.com",
+    },
+  );
+});
+
+test("an email change mid-run still resets the pinned sub", () => {
+  withFakeAws(
+    qaUsers,
+    ({ calls, writes, users }) => {
+      main();
+      const passwordUsers = writes()
+        .filter((args) => args[1] === "admin-set-user-password")
+        .map((args) => (args.find((part) => String(part).startsWith("Username=")) || "").slice(9))
+        .sort();
+      assert.deepEqual(passwordUsers, [USERNAMES.parent, USERNAMES.relative, USERNAMES.owner].sort());
+      assert.equal(
+        calls().some((args) => args.includes("changed-sub-parent@example.com")),
+        false,
+      );
+      assert.equal(users()[USERNAMES.parent].email, "changed-sub-parent@example.com");
+      assert.equal(users()[USERNAMES.real], undefined);
+    },
+    {},
+    { changeEmail: true },
   );
 });

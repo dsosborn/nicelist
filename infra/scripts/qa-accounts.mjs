@@ -189,7 +189,27 @@ function emailTaken(poolId, rawEmail, secret) {
   for (const value of new Set([want, trimmed].filter(Boolean))) {
     if (listUsers(poolId, secret, `email = "${quoteFilter(value)}"`).length) return true;
   }
-  return listUsers(poolId, secret).some((user) => normalizeEmail(attribute(user, "email")) === want);
+  if (listUsers(poolId, secret).some((user) => normalizeEmail(attribute(user, "email")) === want)) {
+    return true;
+  }
+  const page = awsJson(
+    [
+      "dynamodb",
+      "query",
+      "--table-name",
+      PROFILES_TABLE,
+      "--index-name",
+      "emailLower-index",
+      "--key-condition-expression",
+      "emailLower = :email",
+      "--expression-attribute-values",
+      JSON.stringify({ ":email": { S: want } }),
+      "--output",
+      "json",
+    ],
+    secret,
+  );
+  return (page.Items || []).length > 0;
 }
 
 function userInQaGroup(poolId, username, secret) {
@@ -305,7 +325,19 @@ function setPassword(poolId, username, dir, key, secret) {
   );
 }
 
-function markProfile(account, now, secret) {
+function markProfile(account, now, secret, withEmail) {
+  const values = {
+    ":name": { S: account.displayName },
+    ":qa": { BOOL: true },
+    ":now": { S: now },
+  };
+  let update = "SET displayName = :name, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
+  if (withEmail) {
+    update =
+      "SET displayName = :name, email = :email, emailLower = :emailLower, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
+    values[":email"] = { S: account.email };
+    values[":emailLower"] = { S: normalizeEmail(account.email) };
+  }
   aws(
     [
       "dynamodb",
@@ -315,15 +347,9 @@ function markProfile(account, now, secret) {
       "--key",
       JSON.stringify(profileKey(account.sub)),
       "--update-expression",
-      "SET displayName = :name, email = :email, emailLower = :emailLower, qa = :qa, createdAt = if_not_exists(createdAt, :now)",
+      update,
       "--expression-attribute-values",
-      JSON.stringify({
-        ":name": { S: account.displayName },
-        ":email": { S: account.email },
-        ":emailLower": { S: normalizeEmail(account.email) },
-        ":qa": { BOOL: true },
-        ":now": { S: now },
-      }),
+      JSON.stringify(values),
     ],
     secret,
   );
@@ -367,17 +393,13 @@ function resetAccount(poolId, account, dir, secret) {
       `file://${writeJson(dir, `attrs-${account.key}.json`, {
         UserPoolId: poolId,
         Username: account.username,
-        UserAttributes: [
-          { Name: "email_verified", Value: "true" },
-          { Name: "name", Value: account.displayName },
-        ],
+        UserAttributes: [{ Name: "name", Value: account.displayName }],
       })}`,
     ],
     secret,
   );
   setPassword(poolId, account.username, dir, account.key, secret);
-  addToGroup(poolId, account.username, secret);
-  markProfile(account, new Date().toISOString(), secret);
+  markProfile(account, new Date().toISOString(), secret, false);
 }
 
 function resetAll(secret) {
@@ -387,7 +409,6 @@ function resetAll(secret) {
   const ready = accounts.map((account) => resolvePinnedUser(poolId, account, secret));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-qa-"));
   try {
-    ensureGroup(poolId, secret);
     for (const account of ready) {
       resetAccount(poolId, account, dir, secret);
       console.log(`Reset ${account.key} (${account.sub}).`);
@@ -439,25 +460,13 @@ function createAccount(secret) {
     if (!created) {
       throw new Error(`Refusing to create ${account.key}: that email already has an account.`);
     }
-    const username = (created.User && created.User.Username) || account.email;
+    const user = created.User || {};
+    const username = user.Username || "";
+    const sub = attribute(user, "sub");
+    if (!username || !sub) throw new Error(`Cognito did not return a user id for ${account.key}.`);
     setPassword(poolId, username, dir, account.key, secret);
     addToGroup(poolId, username, secret);
-    const user = awsJson(
-      [
-        "cognito-idp",
-        "admin-get-user",
-        "--user-pool-id",
-        poolId,
-        "--username",
-        username,
-        "--output",
-        "json",
-      ],
-      secret,
-    );
-    const sub = attribute(user, "sub");
-    if (!sub) throw new Error(`Cognito did not return a user id for ${account.key}.`);
-    markProfile({ ...account, username, sub }, new Date().toISOString(), secret);
+    markProfile({ ...account, username, sub }, new Date().toISOString(), secret, true);
     console.log(`Created ${account.key}. Save this user id as ${PERSONAS.find((item) => item.key === account.key).subEnv}:`);
     console.log(sub);
   } finally {

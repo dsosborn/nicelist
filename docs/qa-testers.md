@@ -12,9 +12,8 @@ Testers use the live site, [https://nicelist.co](https://nicelist.co), with thre
 
 Sign-in is email and password. The password is the `QA_ACCOUNT_PASSWORD` repository secret. It is not written in this repo.
 
-Reset the accounts from the Actions tab: **QA accounts**, branch **main**, mode **reset**. Day-to-day runs take no email inputs. Each persona is pinned to a Cognito user id stored as `QA_PARENT_SUB`, `QA_RELATIVE_SUB`, and `QA_OWNER_SUB`. Re-running resets the password and does not send Cognito mail. If a user id is unset or that user is not already in the QA group, the workflow fails and writes nothing. The workflow also:
+Reset the accounts from the Actions tab: **QA accounts**, branch **main**, mode **reset**. Day-to-day runs take no email inputs. Each persona is pinned to a Cognito user id stored as `QA_PARENT_SUB`, `QA_RELATIVE_SUB`, and `QA_OWNER_SUB`. Re-running resets the password and display name and does not send Cognito mail. A reset does not change the email or mark it verified. If a user id is unset or that user is not already in the QA group, the workflow fails and writes nothing. The workflow also:
 
-- puts each user in the Cognito group `qa`
 - marks their profile `qa` so the daily reminder skips them
 - makes the three accounts friends with one another
 
@@ -27,9 +26,9 @@ The reminder skip ships with the notify Lambda. It starts once this change has b
 An admin does this once, then testers only run **reset**.
 
 1. In GitHub, create environments `qa-accounts` and `qa-accounts-create`. Require a reviewer on both. On each environment, open **Settings > Environments > Deployment branches** and restrict deployments to `main` only. The IAM role trust is environment-scoped, so this branch rule is what keeps the role main-only.
-2. After this change is applied in production, copy the Terraform output `github_qa_accounts_role_arn` into the repository variable `QA_ACCOUNTS_ROLE_ARN`. The workflow uses that role, not `AWS_DEPLOY_ROLE_ARN`.
+2. After this change is applied in production, copy Terraform output `github_qa_accounts_role_arn` into repository variable `QA_ACCOUNTS_ROLE_ARN`, and `github_qa_accounts_create_role_arn` into `QA_ACCOUNTS_CREATE_ROLE_ARN`. Reset and audit use the first role. Create uses the second. Neither uses `AWS_DEPLOY_ROLE_ARN`.
 3. Run **QA accounts** in mode **audit** to list current `qa` group members. Emails are masked. Remove any real user the old workflow added.
-4. If a persona does not exist yet, run mode **create** with that persona and an unused inbox you control. Create runs only in `qa-accounts-create`. It refuses an email that already exists, including a different capitalization or a Google sign-in. Save the printed user id as the matching `QA_*_SUB` variable.
+4. If a persona does not exist yet, run mode **create** with that persona and an unused inbox you control. Create runs only in `qa-accounts-create`. It refuses an email that already exists in Cognito or in the profiles table, including a different capitalization or a Google sign-in. It puts the new user in the Cognito group `qa`. Save the printed user id as the matching `QA_*_SUB` variable.
 5. Confirm `QA_ACCOUNT_PASSWORD` and `NEXT_PUBLIC_COGNITO_USER_POOL_ID` are set.
 
 Mode **audit** is read-only. Mode **reset** never looks accounts up by email.

@@ -60,6 +60,11 @@ output "github_deploy_role_arn" {
 }
 
 output "github_qa_accounts_role_arn" {
-  description = "IAM role ARN assumed by the QA accounts workflow via OIDC"
-  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa_accounts[0].arn : null
+  description = "IAM role ARN assumed by QA reset and audit via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["accounts"].arn : null
+}
+
+output "github_qa_accounts_create_role_arn" {
+  description = "IAM role ARN assumed by QA account creation via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["create"].arn : null
 }
