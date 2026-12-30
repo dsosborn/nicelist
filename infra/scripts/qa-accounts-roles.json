@@ -34,5 +34,67 @@
       { "table": "profiles", "actions": ["dynamodb:UpdateItem"] },
       { "table": "profiles", "index": "emailLower-index", "actions": ["dynamodb:Query"] }
     ]
+  },
+  "migration_dryrun": {
+    "name_suffix": "github-migration-dryrun",
+    "ref": "refs/heads/main",
+    "cognito_actions": [],
+    "dynamodb": [
+      {
+        "table": "gifts",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "gifts",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "shopping",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "shopping",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      }
+    ]
+  },
+  "migration_apply": {
+    "name_suffix": "github-migration-apply",
+    "environment": "migration-apply",
+    "cognito_actions": [],
+    "dynamodb": [
+      {
+        "table": "gifts",
+        "actions": [
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem"
+        ]
+      },
+      {
+        "table": "gifts",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "shopping",
+        "actions": [
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem"
+        ]
+      },
+      {
+        "table": "shopping",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      }
+    ]
   }
 }

@@ -52,12 +52,15 @@ locals {
   github_qa_tables = {
     profiles      = aws_dynamodb_table.profiles.arn
     relationships = aws_dynamodb_table.relationships.arn
+    gifts         = aws_dynamodb_table.gifts.arn
+    shopping      = aws_dynamodb_table.shopping.arn
   }
   github_qa_roles = local.is_prod && var.github_repository != "" ? {
     for key, grant in local.github_qa_role_grants : key => {
       name            = "${var.project_name}-${grant.name_suffix}"
-      environment     = grant.environment
-      cognito_actions = grant.cognito_actions
+      environment     = try(grant.environment, "")
+      ref             = try(grant.ref, "")
+      cognito_actions = try(grant.cognito_actions, [])
       dynamodb = [
         for item in grant.dynamodb : {
           table   = item.table
@@ -65,6 +68,19 @@ locals {
           actions = item.actions
         }
       ]
+      trust_subs = (
+        try(grant.environment, "") != ""
+        ? [
+          "repo:${var.github_repository}:environment:${grant.environment}",
+          "${var.github_oidc_sub_prefix}:environment:${grant.environment}",
+        ]
+        : try(grant.ref, "") != ""
+        ? [
+          "repo:${var.github_repository}:ref:${grant.ref}",
+          "${var.github_oidc_sub_prefix}:ref:${grant.ref}",
+        ]
+        : []
+      )
     }
   } : {}
 }
@@ -84,10 +100,7 @@ resource "aws_iam_role" "github_qa" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = [
-            "repo:${var.github_repository}:environment:${each.value.environment}",
-            "${var.github_oidc_sub_prefix}:environment:${each.value.environment}",
-          ]
+          "token.actions.githubusercontent.com:sub" = each.value.trust_subs
         }
       }
     }]
@@ -102,19 +115,19 @@ resource "aws_iam_role_policy" "github_qa_accounts" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(
-      [
+      length(each.value.cognito_actions) > 0 ? [
         {
           Sid      = "QaCognitoPool"
           Effect   = "Allow"
           Action   = each.value.cognito_actions
           Resource = aws_cognito_user_pool.main.arn
         },
-      ],
+      ] : [],
       [
         for i, grant in each.value.dynamodb : {
-          Sid    = "QaDynamo${i}"
-          Effect = "Allow"
-          Action = grant.actions
+          Sid      = "QaDynamo${i}"
+          Effect   = "Allow"
+          Action   = grant.actions
           Resource = grant.index == "" ? local.github_qa_tables[grant.table] : "${local.github_qa_tables[grant.table]}/index/${grant.index}"
         }
       ],

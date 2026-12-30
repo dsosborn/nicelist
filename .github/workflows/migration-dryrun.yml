@@ -1,0 +1,39 @@
+# Dry-run Amazon URL migration against production gifts and shopping tables.
+# Read-only OIDC role. This workflow never writes.
+name: Migration dry-run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: migration-dryrun
+  cancel-in-progress: false
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only scan production from main
+        id: role
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow from the main branch."
+            exit 1
+          fi
+          if [ -z "$MIGRATION_DRYRUN_ROLE_ARN" ]; then
+            echo "Repository variable MIGRATION_DRYRUN_ROLE_ARN is not set."
+            exit 1
+          fi
+          echo "arn=$MIGRATION_DRYRUN_ROLE_ARN" >> "$GITHUB_OUTPUT"
+        env:
+          MIGRATION_DRYRUN_ROLE_ARN: ${{ vars.MIGRATION_DRYRUN_ROLE_ARN }}
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/amazon-url-migrate
+        with:
+          role-arn: ${{ steps.role.outputs.arn }}
