@@ -15,11 +15,6 @@ const generated = new Set([
   path.join(repoRoot, "apps/extension/src/popup/tokens.css"),
 ]);
 
-const artwork = new Set([
-  path.join(frontendRoot, "src/ui/avatars.tsx"),
-  path.join(repoRoot, "apps/extension/src/popup/marks.tsx"),
-]);
-
 const rgbaHelper = path.join(frontendRoot, "src/ui/withAlpha.ts");
 
 const scanRoots = [
@@ -35,6 +30,35 @@ const literalAllowlist = [
   {
     file: path.join(frontendRoot, "src/app/homeStyles.ts"),
     literals: ["rgba(255, 255, 255, 0.42)", "rgba(255, 255, 255, 0.12)"],
+  },
+  {
+    file: path.join(frontendRoot, "src/ui/avatars.tsx"),
+    literals: [
+      "#e2b657",
+      "#a67c2d",
+      "#fff6e8",
+      "#f3e2c4",
+      "#d4524a",
+      "#6e2430",
+      "#b4333a",
+      "#143528",
+      "#3e9a5c",
+      "#1f5c38",
+      "#2f7d4a",
+      "#f0d48a",
+      "#c4a574",
+      "#4a2c22",
+      "#f6c453",
+      "#3a1d28",
+      "#4a3024",
+      "#6b4226",
+      "#1e3a46",
+      "#fff1c4",
+    ],
+  },
+  {
+    file: path.join(repoRoot, "apps/extension/src/popup/marks.tsx"),
+    literals: ["#6e2430", "#e2b657", "#a67c2d", "#fff6e8", "#f3e2c4", "#f0d48a"],
   },
 ];
 
@@ -58,7 +82,15 @@ function styleSources() {
 }
 
 function shippedStyleSources() {
-  return styleSources().filter((file) => !artwork.has(file) && file !== rgbaHelper);
+  return styleSources().filter((file) => file !== rgbaHelper);
+}
+
+export function literalHits(file: string, source: string) {
+  return source.split("\n").flatMap((line, index) =>
+    colorLiteral.test(withoutAllowedLiterals(file, line))
+      ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`]
+      : [],
+  );
 }
 
 describe("gold and focus token usage", () => {
@@ -97,14 +129,15 @@ describe("gold and focus token usage", () => {
   });
 
   it("does not hard-code hex, rgb(), or rgba() in shipped style sources", () => {
-    const hits = shippedStyleSources().flatMap((file) => {
-      const lines = fs.readFileSync(file, "utf8").split("\n");
-      return lines.flatMap((line, index) =>
-        colorLiteral.test(withoutAllowedLiterals(file, line))
-          ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`]
-          : [],
-      );
-    });
+    const hits = shippedStyleSources().flatMap((file) =>
+      literalHits(file, fs.readFileSync(file, "utf8")),
+    );
     expect(hits).toEqual([]);
+  });
+
+  it("fails when avatars.tsx gains a new hex literal", () => {
+    const file = path.join(frontendRoot, "src/ui/avatars.tsx");
+    const source = `${fs.readFileSync(file, "utf8")}\nconst extra = "#abcdef";\n`;
+    expect(literalHits(file, source).some((hit) => hit.includes("#abcdef"))).toBe(true);
   });
 });

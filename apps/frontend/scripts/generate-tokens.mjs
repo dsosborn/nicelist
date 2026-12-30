@@ -25,6 +25,7 @@ const FONT_VARIABLES = {
 };
 
 const requiredTokens = ["color.focus", "color.focusHalo"];
+const tokenName = /^[A-Za-z][A-Za-z0-9]*$/;
 const dimensionUnits = new Set(["px", "rem"]);
 const hexColor = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const rgbColor =
@@ -75,6 +76,8 @@ const outputs = [
 
 export function validateDocuments(light, dark) {
   assertExportedGroups(light);
+  assertNames(light);
+  assertNames(dark);
 
   const lightTokens = collectTokens(light);
   for (const token of lightTokens) {
@@ -108,6 +111,18 @@ export function validateDocuments(light, dark) {
     if (!darkPaths.has(required)) {
       throw new Error(`dark theme is missing required token ${required}`);
     }
+  }
+}
+
+function assertNames(node, pathName = "") {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return;
+  if ("$value" in node || "$type" in node) return;
+  for (const key of Object.keys(node)) {
+    if (key.startsWith("$")) continue;
+    if (!tokenName.test(key)) {
+      throw new Error(`invalid token name ${pathName}${key}`);
+    }
+    assertNames(node[key], `${pathName}${key}.`);
   }
 }
 

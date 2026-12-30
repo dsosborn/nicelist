@@ -114,6 +114,15 @@ describe("design tokens", () => {
     ).toThrow(/dimension/);
   });
 
+  it("rejects a token name that is not a CSS identifier", () => {
+    expect(() =>
+      validateDocuments(
+        { color: { "evil; } body{color:red} .x": color("#ffffff"), ...required } },
+        { color: { ...required } },
+      ),
+    ).toThrow(/invalid token name/);
+  });
+
   it("fails when focus or focusHalo is missing from either theme", () => {
     expect(() =>
       validateDocuments(
