@@ -32,7 +32,7 @@ export function request(ctx) {
       },
       keepUrl ? null : ctx.stash.resolvedUrl,
     ),
-    { keepUrl: keepUrl },
+    { keepUrl: keepUrl, amazon: !!ctx.stash.amazon },
   );
   if (parsed.error) util.error(parsed.error);
   const change = claimQuantityChange(ctx.stash.claims || [], parsed.value.quantity, current.id, []);
@@ -48,7 +48,7 @@ export function request(ctx) {
   };
   let expression = "SET title = :title, #url = :url, notes = :notes, quantity = :quantity";
   const removes = [];
-  const amazon = isAmazonUrl(parsed.value.url);
+  const amazon = !!ctx.stash.amazon;
   const ownerKept = AMAZON_OWNER_PRICE_ALLOWED && current.priceSource === "OWNER";
   ctx.stash.giftPrice = parsed.value.price;
   ctx.stash.giftPriceSource = parsed.value.priceSource;
@@ -83,10 +83,10 @@ export function request(ctx) {
     if (parsed.value.imageUrl) {
       expression += ", imageUrl = :imageUrl";
       values[":imageUrl"] = parsed.value.imageUrl;
-    } else if (current.imageUrl && isAmazonImageUrl(current.imageUrl)) {
+    } else if (current.imageUrl && amazonCdnImage(current.imageUrl)) {
       removes.push("imageUrl");
     }
-    if (!parsed.value.image && current.image && isAmazonImageUrl(current.image)) removes.push("image");
+    if (!parsed.value.image && current.image && amazonCdnImage(current.image)) removes.push("image");
   }
   if (parsed.value.goalCents) {
     expression += ", goalCents = :goalCents";
@@ -134,5 +134,6 @@ export function response(ctx) {
   gift.membershipPhrase = value.membershipPhrase;
   gift.priceBand = value.priceBand;
   gift.priceBand = giftBand(gift);
-  return finish(ctx, ownerGiftView(gift, [], false));
+  gift.amazon = !!ctx.stash.amazon;
+  return gift;
 }

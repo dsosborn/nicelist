@@ -1,5 +1,3 @@
-import { isAmazonUrl, isAmazonImageUrl, isAmazonShortUrl, parseGiftUrl, amazonProductUrl, canonicalAmazonUrl, clientGiftUrl } from "../lambda/product/amazon.mjs";
-
 const LIMITS = {
   title: 200,
   url: 2048,
@@ -171,6 +169,49 @@ function validateListName(name) {
   return { error: null, value: value };
 }
 
+const GIFT_URL_ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+const GIFT_HOST_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789.-";
+
+function giftUrlCut(text, chars) {
+  return chars.split("").reduce((cut, ch) => {
+    const at = text.indexOf(ch);
+    if (at === -1) return cut;
+    return cut === -1 || at < cut ? at : cut;
+  }, -1);
+}
+
+// Tiny strict scheme and host check. Amazon canonicalization lives in the product Lambda.
+function giftUrlOk(raw) {
+  if (raw === undefined || raw === null) return false;
+  const text = ("" + raw).trim();
+  if (!text || text.indexOf("\\") !== -1 || text.split("").some((ch) => GIFT_URL_ASCII.indexOf(ch) === -1)) return false;
+  const scheme = text.indexOf("https://") === 0 ? 8 : text.indexOf("http://") === 0 ? 7 : 0;
+  if (!scheme) return false;
+  const rest = text.substring(scheme);
+  if (!rest || "/?#".indexOf(rest.charAt(0)) !== -1) return false;
+  const cut = giftUrlCut(rest, "/?#");
+  const authority = cut === -1 ? rest : rest.substring(0, cut);
+  if (!authority || authority.indexOf("@") !== -1) return false;
+  const colon = authority.indexOf(":");
+  const host = (colon === -1 ? authority : authority.substring(0, colon)).toLowerCase();
+  const port = colon === -1 ? "" : authority.substring(colon + 1);
+  if (!host || host.charAt(0) === "." || host.charAt(host.length - 1) === "." || host.indexOf("..") !== -1) return false;
+  if (!host.split("").every((ch) => GIFT_HOST_CHARS.indexOf(ch) !== -1)) return false;
+  if (port && port !== "80" && port !== "443") return false;
+  return true;
+}
+
+function amazonCdnImage(url) {
+  if (!url) return false;
+  const text = ("" + url).toLowerCase();
+  return (
+    text.indexOf("media-amazon.com") !== -1 ||
+    text.indexOf("images-amazon.com") !== -1 ||
+    text.indexOf("ssl-images-amazon.com") !== -1 ||
+    text.indexOf("amazon-adsystem.com") !== -1
+  );
+}
+
 function giftSaveInput(input, resolvedUrl) {
   return Object.assign({}, input || {}, { url: resolvedUrl || (input && input.url) });
 }
@@ -180,9 +221,7 @@ function validateGiftInput(input, options) {
   const title = clean(input.title);
   const typedUrl = clean(input.url);
   const keepUrl = !!(options && options.keepUrl);
-  const parsedUrl = typedUrl && !keepUrl ? parseGiftUrl(typedUrl) : null;
-  const amazonUrl = typedUrl && !keepUrl ? amazonProductUrl(typedUrl) : null;
-  const url = keepUrl ? typedUrl : amazonUrl || (parsedUrl && !isAmazonUrl(typedUrl) ? typedUrl : "");
+  const url = typedUrl;
   const notes = clean(input.notes);
   const quantity =
     input.quantity === undefined || input.quantity === null ? 1 : input.quantity;
@@ -210,13 +249,9 @@ function validateGiftInput(input, options) {
     }
     goalCents = input.goalCents;
   }
-  if (typedUrl && !keepUrl && !parsedUrl) return { error: "Link is invalid." };
-  if (typedUrl && !keepUrl && isAmazonUrl(typedUrl) && !amazonUrl) {
-    return { error: "Paste the Amazon product page link, not a short link." };
-  }
+  if (typedUrl && !keepUrl && !giftUrlOk(typedUrl)) return { error: "Link is invalid." };
   if (kind === "PRODUCT") {
     if (!typedUrl) return { error: "A product needs a link." };
-    if (!keepUrl && !url) return { error: "Link is invalid." };
   } else if (kind === "CUSTOM" || kind === "EXPERIENCE" || kind === "MEMBERSHIP") {
     if (!title) return { error: "A title is required." };
   } else {
@@ -232,7 +267,7 @@ function validateGiftInput(input, options) {
       return { error: "Choose a membership type." };
     }
   }
-  const amazon = isAmazonUrl(url);
+  const amazon = !!(options && options.amazon);
   const typedImage = clipImage(input.image);
   const hasPrice = input.price !== undefined && input.price !== null;
   const priceSource =
@@ -240,7 +275,7 @@ function validateGiftInput(input, options) {
       ? input.priceSource
       : null;
   const keepPrice = !amazon || (AMAZON_OWNER_PRICE_ALLOWED && priceSource === "OWNER");
-  const dropImage = (link) => amazon || isAmazonImageUrl(link);
+  const dropImage = (link) => amazon || amazonCdnImage(link);
   return {
     error: null,
     value: {
@@ -373,26 +408,21 @@ function validateShopperNote(note) {
   return { error: null, value: value };
 }
 
-function isAmazonProduct(url) {
-  return !!amazonProductUrl(url);
-}
-
 function encodeQuery(value) {
   const raw = "" + value;
   const allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~";
   return raw.split("").filter((ch) => allowed.indexOf(ch) !== -1).join("");
 }
 
-function appendAssociate(url, tag, subtag) {
+function appendAssociate(url, tag, subtag, amazon) {
   if (!url) return null;
-  const cleaned = clientGiftUrl(url);
-  if (!tag || !isAmazonProduct(cleaned)) return cleaned;
-  const hashAt = cleaned.indexOf("#");
-  let base = cleaned;
+  if (!tag || !amazon) return url;
+  const hashAt = url.indexOf("#");
+  let base = url;
   let hash = "";
   if (hashAt !== -1) {
-    base = cleaned.substring(0, hashAt);
-    hash = cleaned.substring(hashAt);
+    base = url.substring(0, hashAt);
+    hash = url.substring(hashAt);
   }
   const join = base.indexOf("?") === -1 ? "?" : "&";
   let next = base + join + "tag=" + encodeQuery(tag);
@@ -402,7 +432,7 @@ function appendAssociate(url, tag, subtag) {
 
 function retailerMedia(row, ownerPriceAllowed) {
   const source = row || {};
-  const amazon = isAmazonUrl(source.url);
+  const amazon = source.amazon === true;
   const hasPrice = source.price !== undefined && source.price !== null && source.price !== "";
   const allowed = ownerPriceAllowed === undefined ? AMAZON_OWNER_PRICE_ALLOWED : ownerPriceAllowed;
   const ownerPriced = allowed && source.priceSource === "OWNER";
@@ -411,8 +441,8 @@ function retailerMedia(row, ownerPriceAllowed) {
   const image = source.image || null;
   const explicitBand = BANDS[source.priceBand] ? source.priceBand : null;
   return {
-    imageUrl: amazon || isAmazonImageUrl(imageUrl) ? null : imageUrl,
-    image: amazon || isAmazonImageUrl(image) ? null : image,
+    imageUrl: amazon || amazonCdnImage(imageUrl) ? null : imageUrl,
+    image: amazon || amazonCdnImage(image) ? null : image,
     price: price,
     priceSource: price === null ? null : source.priceSource || null,
     priceBand: explicitBand || (price === null ? null : bandOf(price)),
@@ -434,7 +464,7 @@ function giftFields(gift) {
     listId: gift.listId || null,
     kind: gift.kind,
     title: gift.title || null,
-    url: clientGiftUrl(gift.url),
+    url: gift.url || null,
     imageUrl: media.imageUrl,
     price: media.price,
     priceSource: media.priceSource,
@@ -590,7 +620,7 @@ function shopperGiftView(gift, claims, shopperId, tag, onlyMine, profiles, contr
   );
   if (onlyMine && tallied.openCount === 0 && !tallied.held) return null;
   const view = giftFields(gift);
-  view.url = appendAssociate(gift.url, tag, tallied.held ? tallied.held.claimId : null);
+  view.url = appendAssociate(gift.url, tag, tallied.held ? tallied.held.claimId : null, gift.amazon === true);
   view.slots = tallied.slots;
   view.openCount = tallied.openCount;
   const progress = contributionTotals(gift, contributions, true, shopperId);
@@ -611,7 +641,7 @@ function guestGiftView(gift, claims, tag, contributions) {
     { openCount: 0, reservedCount: 0, purchasedCount: 0 },
   );
   const view = giftFields(gift);
-  view.url = appendAssociate(gift.url, tag, null);
+  view.url = appendAssociate(gift.url, tag, null, gift.amazon === true);
   view.openCount = counts.openCount;
   view.reservedCount = counts.reservedCount;
   view.purchasedCount = counts.purchasedCount;
@@ -1238,7 +1268,7 @@ function shapeShopping(rows, claimedGifts, selector) {
               personId: row.personId,
               kind: row.kind,
               title: row.title || null,
-              url: clientGiftUrl(row.url),
+              url: row.url || null,
               imageUrl: media.imageUrl,
               price: media.price,
               priceSource: media.priceSource,
@@ -1407,6 +1437,7 @@ export {
   validateDisplayName,
   validateListName,
   giftSaveInput,
+  giftUrlOk,
   validateGiftInput,
   validateShopperNote,
   listYear,
@@ -1420,10 +1451,6 @@ export {
   shoppingActiveYear,
   claimMailUserIds,
   contributionTotals,
-  isAmazonProduct,
-  isAmazonShortUrl,
-  canonicalAmazonUrl,
-  clientGiftUrl,
   appendAssociate,
   AMAZON_OWNER_PRICE_ALLOWED,
   retailerMedia,

@@ -48,14 +48,11 @@ export function response(ctx) {
     `import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  const change = ctx.stash.claimChange || { put: [], remove: [] };
-  if (!change.put.length && !change.remove.length) runtime.earlyReturn({ ok: true });
-  return { operation: "BatchPutItem" };
+  runtime.earlyReturn({ ok: true });
 }
 
 export function response(ctx) {
-  ctx.stash.result = ctx.stash.currentGift;
-  return ctx.stash.result;
+  return ctx.result;
 }
 `,
   );

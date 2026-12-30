@@ -63,7 +63,7 @@ export async function previewEvent(event, deps = {}) {
   const parsed = parseProductHtml(html, pageUrl);
   const resolved = amazonProductUrl(pageUrl);
   if (isAmazonUrl(pageUrl)) {
-    return { ...parsed, ...(await lookupAmazonProduct(pageUrl)), url: resolved };
+    return { ...parsed, ...(await lookupAmazonProduct(pageUrl)), url: resolved, amazon: true };
   }
   if (parsed.imageUrl && !isAmazonImageUrl(parsed.imageUrl)) {
     try {
@@ -74,7 +74,7 @@ export async function previewEvent(event, deps = {}) {
   } else {
     parsed.imageUrl = null;
   }
-  return { ...parsed, url: resolved };
+  return { ...parsed, url: resolved, amazon: false };
 }
 
 export async function handler(event) {

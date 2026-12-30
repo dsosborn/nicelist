@@ -11,7 +11,6 @@ function sourceWithoutExports(file) {
 }
 
 const domain = sourceWithoutExports("domain/rules.mjs");
-const amazon = sourceWithoutExports("lambda/product/amazon.mjs");
 
 const preamble = `
 const PREFIX = "\${name_prefix}";
@@ -42,7 +41,8 @@ function finish(ctx, value) {
 }
 `;
 
-const CODE_LIMIT = 32768;
+const CODE_LIMIT = 30720;
+const PIPELINE_LIMIT = 28672;
 
 function chunksOf(source) {
   const chunks = [];
@@ -136,7 +136,7 @@ function keptChunks(library, body) {
   return library.filter((chunk) => keep.has(chunk.name));
 }
 
-const library = chunksOf(domain).concat(chunksOf(amazon), chunksOf(preamble));
+const library = chunksOf(domain).concat(chunksOf(preamble));
 const srcDir = path.join(root, "resolver-src");
 const outDir = path.join(root, "resolvers/built");
 fs.mkdirSync(outDir, { recursive: true });
@@ -158,7 +158,10 @@ for (const file of fs.readdirSync(srcDir)) {
   const bundled =
     [imports.join("\n"), ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
   if (bundled.length > CODE_LIMIT) {
-    throw new Error(`${file} is ${bundled.length} characters; AppSync allows ${CODE_LIMIT}`);
+    throw new Error(`${file} is ${bundled.length} characters; CI allows ${CODE_LIMIT}`);
+  }
+  if (file === "pipeline.js" && bundled.length > PIPELINE_LIMIT) {
+    throw new Error(`pipeline.js is ${bundled.length} characters; pipeline limit is ${PIPELINE_LIMIT}`);
   }
   fs.writeFileSync(path.join(outDir, file), bundled);
   sizes.push([bundled.length, file]);
@@ -166,4 +169,4 @@ for (const file of fs.readdirSync(srcDir)) {
 
 sizes.sort((a, b) => b[0] - a[0]);
 console.log("bundled", sizes.length, "resolvers");
-for (const [size, file] of sizes.slice(0, 5)) console.log(size, file);
+for (const [size, file] of sizes) console.log(size, file);

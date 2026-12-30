@@ -123,6 +123,7 @@ export function request(ctx) {
     const keepUrl = !!(existingPlan && incomingUrl === existingPlan.url);
     const parsed = validateGiftInput(giftSaveInput(Object.assign({}, ctx.args, { url: incomingUrl }), keepUrl ? null : ctx.stash.resolvedUrl), {
       keepUrl: keepUrl,
+      amazon: !!ctx.stash.amazon,
     });
     if (parsed.error) util.error(parsed.error);
     const id = field === "updatePlannedGift" ? ctx.args.id : util.autoId();
@@ -130,7 +131,7 @@ export function request(ctx) {
     const existing = rows.find((row) => row.sk === namedPlan);
     const carriedImage =
       ctx.args.image === undefined && existing ? existing.image || null : parsed.value.image;
-    const image = isAmazonUrl(parsed.value.url) || isAmazonImageUrl(carriedImage) ? null : carriedImage;
+    const image = ctx.stash.amazon || amazonCdnImage(carriedImage) ? null : carriedImage;
     const planSortKey =
       listId && listId !== "primary" ? namedPlan : existingPlan ? existingPlan.sk : planKey(year, ctx.args.personId, id);
     ctx.stash.planSk = planSortKey;
@@ -152,6 +153,7 @@ export function request(ctx) {
       image: image,
       purchased: false,
       againNextYear: false,
+      amazon: !!ctx.stash.amazon,
     };
     const media = retailerMedia(ctx.stash.savedPlan);
     ctx.stash.savedPlan.imageUrl = media.imageUrl;
