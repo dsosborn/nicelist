@@ -38,7 +38,7 @@ export type AuthState = {
   signInWithGoogle: () => Promise<void>;
   redirectError: string | null;
   signOut: () => Promise<void>;
-  signUp: (username: string, password: string) => Promise<void>;
+  signUp: (username: string, password: string) => Promise<string>;
   confirmSignUp: (username: string, confirmationCode: string) => Promise<void>;
   resendCode: (username: string) => Promise<void>;
   resetPassword: (username: string) => Promise<void>;
@@ -145,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       });
       trackTrialEvent("sign_up");
+      return email;
     },
     []
   );

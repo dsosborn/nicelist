@@ -42,7 +42,9 @@ describe("auth email handling", () => {
       createElement(AuthProvider, null, children);
     const { result } = renderHook(() => useAuthContext(), { wrapper });
 
-    await result.current.signUp("  Ada@Example.COM ", "Winter2026");
+    await expect(result.current.signUp("  Ada@Example.COM ", "Winter2026")).resolves.toBe(
+      "ada@example.com",
+    );
     expect(amplifySignUp).toHaveBeenCalledWith({
       username: "ada@example.com",
       password: "Winter2026",

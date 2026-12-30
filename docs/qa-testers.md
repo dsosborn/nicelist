@@ -26,7 +26,7 @@ The reminder skip ships with the notify Lambda. It starts once this change has b
 
 An admin does this once, then testers only run **reset**.
 
-1. In GitHub, create environments `qa-accounts` and `qa-accounts-create`. Require a reviewer on both.
+1. In GitHub, create environments `qa-accounts` and `qa-accounts-create`. Require a reviewer on both. On each environment, open **Settings > Environments > Deployment branches** and restrict deployments to `main` only. The IAM role trust is environment-scoped, so this branch rule is what keeps the role main-only.
 2. After this change is applied in production, copy the Terraform output `github_qa_accounts_role_arn` into the repository variable `QA_ACCOUNTS_ROLE_ARN`. The workflow uses that role, not `AWS_DEPLOY_ROLE_ARN`.
 3. Run **QA accounts** in mode **audit** to list current `qa` group members. Emails are masked. Remove any real user the old workflow added.
 4. If a persona does not exist yet, run mode **create** with that persona and an unused inbox you control. Create runs only in `qa-accounts-create`. It refuses an email that already exists, including a different capitalization or a Google sign-in. Save the printed user id as the matching `QA_*_SUB` variable.
