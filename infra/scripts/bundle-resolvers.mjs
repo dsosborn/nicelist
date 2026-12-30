@@ -157,87 +157,6 @@ function bundleBody(imports, body) {
   return [imports, ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
 }
 
-function shapesOf(source) {
-  const start = source.indexOf("const shapes = {");
-  const end = source.indexOf("};", start);
-  const shapes = {};
-  for (const match of source.slice(start, end).matchAll(/(\w+):\s*"(\w+)"/g)) shapes[match[1]] = match[2];
-  return shapes;
-}
-
-function skipQuoted(body, j) {
-  const quote = body[j];
-  j += 1;
-  while (j < body.length) {
-    if (body[j] === "\\") {
-      j += 2;
-      continue;
-    }
-    if (body[j] === quote) return j + 1;
-    j += 1;
-  }
-  return j;
-}
-
-function matchPair(body, openAt, open, close) {
-  let depth = 0;
-  for (let j = openAt; j < body.length; j += 1) {
-    const char = body[j];
-    if (char === '"' || char === "'" || char === "`") {
-      j = skipQuoted(body, j) - 1;
-      continue;
-    }
-    if (char === open) depth += 1;
-    else if (char === close) {
-      depth -= 1;
-      if (depth === 0) return j;
-    }
-  }
-  return body.length - 1;
-}
-
-function topLevelStatements(body) {
-  const statements = [];
-  let i = 0;
-  while (i < body.length) {
-    while (i < body.length && /\s/.test(body[i])) i += 1;
-    if (i >= body.length) break;
-    let j = i;
-    if (body.startsWith("if", i)) {
-      const condEnd = matchPair(body, body.indexOf("(", i), "(", ")");
-      j = condEnd + 1;
-      while (j < body.length && /\s/.test(body[j])) j += 1;
-      if (body[j] === "{") j = matchPair(body, j, "{", "}") + 1;
-      else {
-        while (j < body.length && body[j] !== ";") j += 1;
-        if (body[j] === ";") j += 1;
-      }
-    } else {
-      while (j < body.length && body[j] !== ";") j += 1;
-      if (body[j] === ";") j += 1;
-    }
-    statements.push(body.slice(i, j).trim());
-    i = j;
-  }
-  return statements;
-}
-
-function pipelineSourceFor(source, field) {
-  const shapes = shapesOf(source);
-  const shape = shapes[field] || "";
-  const requestAt = source.indexOf("export function request");
-  const responseAt = source.indexOf("export function response");
-  const request = source.slice(requestAt, responseAt).trim();
-  const responseBody = source.slice(source.indexOf("{", responseAt) + 1, source.lastIndexOf("}"));
-  const kept = topLevelStatements(responseBody).filter((statement) => {
-    if (statement.startsWith("if (stash.shape === ")) return statement.startsWith(`if (stash.shape === "${shape}")`);
-    if (statement.startsWith('if (ctx.info.fieldName === "me")')) return field === "me";
-    if (statement.startsWith('if (ctx.info.fieldName === "updateGift")')) return field === "updateGift";
-    return true;
-  });
-  return `${source.slice(0, requestAt)} ${request}\n\nexport function response(ctx) {\n  ${kept.join("\n  ")}\n}\n`;
-}
-
 const sizes = [];
 function writeBundle(file, source) {
   const { imports, body } = splitResolver(source);
@@ -254,6 +173,8 @@ if (fs.existsSync(stalePipeline)) fs.unlinkSync(stalePipeline);
 
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.json"), "utf8"));
 const pipelineSource = fs.readFileSync(path.join(srcDir, "pipeline.js"), "utf8");
+const shapes = manifest.shapes || {};
+const libraryNames = new Set(library.map((chunk) => chunk.name));
 
 for (const file of fs.readdirSync(srcDir)) {
   if (!file.endsWith(".js") || file === "pipeline.js") continue;
@@ -261,8 +182,10 @@ for (const file of fs.readdirSync(srcDir)) {
 }
 
 for (const key of Object.keys(manifest.pipelines)) {
-  const field = key.split(".")[1];
-  writeBundle(`pipeline.${key}.js`, pipelineSourceFor(pipelineSource, field));
+  const shaper = shapes[key];
+  if (!shaper) throw new Error(`${key} has no shapes entry in manifest.json`);
+  if (!libraryNames.has(shaper)) throw new Error(`${key} names missing shaper ${shaper}`);
+  writeBundle(`pipeline.${key}.js`, `function SHAPE(ctx) { return ${shaper}(ctx); }\n` + pipelineSource);
 }
 
 sizes.sort((a, b) => b[0] - a[0]);

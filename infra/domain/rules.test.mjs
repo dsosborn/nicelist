@@ -1090,7 +1090,8 @@ test("guest share resolvers flag a missing token and raise the standard not-foun
   const pipeline = fs.readFileSync(path.join(dir, "pipeline.js"), "utf8");
   assert.match(byToken, /if \(ctx\.error\) util\.error/);
   assert.match(byToken, /ctx\.stash\.guestMissing = true/);
-  assert.match(pipeline, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
+  const guestShape = fs.readFileSync(path.join(dir, "..", "domain", "rules.mjs"), "utf8");
+  assert.match(guestShape, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
 });
 
 function savedGift(input, options) {

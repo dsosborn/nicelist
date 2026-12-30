@@ -243,14 +243,8 @@
     {
       "function": "resolveAmazonUrl",
       "arg": "null",
-      "count": 1,
-      "reason": "updateGift found no gift with that id, so the product Lambda is skipped and later steps still see the missing gift."
-    },
-    {
-      "function": "resolveAmazonUrl",
-      "arg": "null",
-      "count": 1,
-      "reason": "The gift has no URL, so the product Lambda is skipped and the write stores a gift with no link."
+      "count": 2,
+      "reason": "A missing gift on updateGift, or a gift with no URL, skips the product Lambda; later write functions still run and resolvedUrl stays unset."
     },
     {
       "function": "removeChildEdges",

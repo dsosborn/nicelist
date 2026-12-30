@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import * as rules from "../domain/rules.mjs";
 import { ownerGiftView } from "../domain/rules.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -262,3 +263,185 @@ for (const [name, caller, missing] of [
     assert.equal(data.gifts[0].title, "Wooden train");
   });
 }
+
+const OLD_PIPELINE = `import { util } from "@aws-appsync/utils";
+
+export function request(ctx) {
+  const claims = ctx.identity && ctx.identity.claims ? ctx.identity.claims : {};
+  ctx.stash.userId = ctx.identity ? ctx.identity.sub : null;
+  ctx.stash.email = claims.email || "";
+  ctx.stash.givenName = claims.name || "";
+  ctx.stash.associateTag = "tag-20";
+  const field = ctx.info.fieldName;
+  const shapes = {
+    myList: "myList",
+    revealList: "myList",
+    guestList: "guest",
+    shopList: "shop",
+    friends: "friends",
+    sendFriendRequest: "friends",
+    acceptFriendRequest: "friends",
+    declineFriendRequest: "friends",
+    cancelFriendRequest: "friends",
+    removeFriend: "friends",
+    shoppingList: "shopping",
+    myShoppingLists: "shoppingLists",
+    renameShoppingList: "shopping",
+    shoppingPerson: "shoppingPerson",
+    askForIdeas: "ideas",
+    askForShoppingIdeas: "ideas",
+    receivedGifts: "received",
+    previewProduct: "preview",
+    startContribution: "checkout",
+    startPayoutOnboarding: "checkout",
+    startNextSeason: "shopping",
+  };
+  ctx.stash.shape = shapes[field] || "";
+  if (ctx.args && ctx.args.giftId) ctx.stash.giftId = ctx.args.giftId;
+  if (ctx.args && ctx.args.id && (field === "updateGift" || field === "deleteGift" || field === "rateGift")) {
+    ctx.stash.giftId = ctx.args.id;
+  }
+  return {};
+}
+
+export function response(ctx) {
+  const stash = ctx.stash;
+  if (stash.shape === "myList") {
+    if (!stash.list || stash.notFound) return null;
+    return shapeMyList(stash.list, stash.gifts || [], stash.claims || [], stash.userId, stash.associateTag, stash.pokes || [], stash.profiles || {}, stash.contributions || []);
+  }
+  if (stash.shape === "guest") {
+    if (stash.guestMissing) util.error("This list wasn't found.");
+    if (!stash.list || stash.notFound) return null;
+    return shapeGuestList(stash.list, stash.gifts || [], stash.claims || [], stash.associateTag, stash.profiles || {}, stash.contributions || []);
+  }
+  if (stash.shape === "shop") {
+    if (!stash.list || stash.notFound) return null;
+    return shapeShopperList(stash.list, stash.gifts || [], stash.claims || [], stash.userId, stash.friendIds || [], stash.associateTag, stash.pokes || [], stash.profiles || {}, stash.contributions || []);
+  }
+  if (stash.shape === "friends") return shapeFriends(stash.rows || [], stash.profiles || {});
+  if (stash.shape === "shopping") {
+    const selector = ctx.args && (ctx.args.id || ctx.args.shoppingListId);
+    return shapeShopping(stash.rows || [], [], selector || stash.activeYear);
+  }
+  if (stash.shape === "shoppingLists") return shapeShoppingSummaries(stash.rows || []);
+  if (stash.shape === "preview") {
+    return stash.preview || { title: null, price: null, imageUrl: null, variantNote: null };
+  }
+  if (stash.shape === "checkout") return stash.checkout || null;
+  if (stash.shape === "shoppingPerson") {
+    return shapeShoppingPerson(stash.personId, stash.listId, stash.gifts || [], stash.claims || [], stash.userId, stash.associateTag, stash.pokes || [], stash.profiles || {}, stash.contributions || [], stash.personLists || []);
+  }
+  if (stash.shape === "ideas") {
+    return stash.ideaResult || { ideas: [], message: "Ideas are unavailable right now." };
+  }
+  if (stash.shape === "received") return stash.received || [];
+  if (ctx.info.fieldName === "me") {
+    if (stash.result) return stash.result;
+    if (!stash.profile) return null;
+    return profileView(stash.profile, stash.userId, stash.email, stash.givenName);
+  }
+  if (ctx.info.fieldName === "updateGift") {
+    if (stash.result !== undefined) return stash.result;
+    if (!stash.currentGift) return null;
+    return ownerGiftView(stash.currentGift, [], false);
+  }
+  if (stash.result !== undefined) return stash.result;
+  return null;
+}
+`;
+
+function loadOldPipeline() {
+  let source = OLD_PIPELINE.replace(/import\s+\{[^}]+\}\s+from\s+"@aws-appsync\/utils";\s*/g, "");
+  source = source.replace(/export function /g, "function ");
+  const util = {
+    error(message) {
+      const error = new Error(message);
+      error.name = "AppSyncError";
+      throw error;
+    },
+  };
+  const names = Object.keys(rules);
+  const values = names.map((name) => rules[name]);
+  return new Function("util", ...names, source + "\nreturn { request: request, response: response };")(util, ...values);
+}
+
+function pipelineCtx(type, field, stash) {
+  return {
+    args: { id: "list-1", giftId: "g1", shoppingListId: "primary" },
+    stash: { ...stash },
+    identity: { sub: "ada", claims: { email: "ada@example.com", name: "Ada" } },
+    info: { fieldName: field, parentTypeName: type },
+    result: null,
+    prev: { result: null },
+  };
+}
+
+test("each field pipeline matches the old shared pipeline request and response", () => {
+  const oldPipeline = loadOldPipeline();
+  const list = {
+    id: "list-1",
+    ownerId: "ada",
+    recipientId: "ada",
+    managerIds: ["ada"],
+    visibility: "PUBLIC",
+    name: "Ada",
+  };
+  const scenarios = [
+    {},
+    { result: { ok: true } },
+    { notFound: true, list: null },
+    { guestMissing: true },
+    {
+      list,
+      gifts: [],
+      claims: [],
+      userId: "ada",
+      associateTag: "tag-20",
+      pokes: [],
+      profiles: {},
+      contributions: [],
+      friendIds: [],
+      rows: [],
+      activeYear: 2026,
+      personId: "p1",
+      listId: "primary",
+      personLists: [],
+    },
+    { preview: { title: "x", price: null, imageUrl: null, variantNote: null } },
+    { checkout: { url: "https://pay.example" } },
+    { ideaResult: { ideas: [], message: null } },
+    { received: [] },
+    { profile: { displayName: "Ada", email: "ada@example.com", avatarId: null }, userId: "ada", email: "ada@example.com", givenName: "Ada" },
+    { currentGift: { id: "g1", kind: "CUSTOM", title: "Train", url: null, notes: "", quantity: 1, createdAt: "2026-01-01T00:00:00.000Z" } },
+  ];
+  for (const key of Object.keys(manifest.pipelines)) {
+    const [type, field] = key.split(".");
+    const next = loadResolver("pipeline." + key);
+    for (const stash of scenarios) {
+      const beforeCtx = pipelineCtx(type, field, {});
+      const afterCtx = pipelineCtx(type, field, {});
+      oldPipeline.request(beforeCtx);
+      next.request(afterCtx);
+      assert.deepEqual(afterCtx.stash, beforeCtx.stash, key + " request");
+      Object.assign(beforeCtx.stash, stash);
+      Object.assign(afterCtx.stash, stash);
+      let beforeValue;
+      let afterValue;
+      let beforeError;
+      let afterError;
+      try {
+        beforeValue = oldPipeline.response(beforeCtx);
+      } catch (error) {
+        beforeError = error.message;
+      }
+      try {
+        afterValue = next.response(afterCtx);
+      } catch (error) {
+        afterError = error.message;
+      }
+      assert.equal(afterError, beforeError, key + " error");
+      assert.deepEqual(afterValue, beforeValue, key + " response");
+    }
+  }
+});
