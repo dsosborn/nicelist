@@ -249,12 +249,16 @@ function storedAsin(url) {
   }, "");
 }
 
-// Read-time cleaner. No network. Amazon product URLs become https://host/dp/ASIN.
-// Other Amazon URLs lose the query string and fragment.
+// Read-time cleaner. No network. One predicate: giftUrlOk decides whether a stored
+// URL can be served. Amazon product URLs become https://host/dp/ASIN. Other Amazon
+// URLs lose the query string and fragment. Short links and anything giftUrlOk
+// rejects serve null; the gift itself still shows.
 function cleanStoredUrl(url) {
   if (!url) return url || null;
-  if (!isAmazonStoredUrl(url)) return url;
+  if (!giftUrlOk(url)) return null;
   const host = storedHost(url);
+  if (AMAZON_SHORT_DOMAINS.some((domain) => hostMatchesDomain(host, domain))) return null;
+  if (!isAmazonStoredUrl(url)) return url;
   const asin = storedAsin(url);
   if (asin) return "https://" + host + "/dp/" + asin;
   const text = "" + url;

@@ -295,6 +295,7 @@ export function response(ctx) {
       };
       return ctx.stash.result;
     }
+    if (plan) plan.url = cleanStoredUrl(plan.url);
     ctx.stash.result = plan;
     return plan;
   }

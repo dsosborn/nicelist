@@ -5,9 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
-import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { BuyDialog, GiftLink, giftTitle } from "@/components/BuyDialog";
 import { creditChanged, myClaimSlot } from "@/lib/credit";
-import { variantLine, viewOnLabel } from "@/lib/productPage";
+import { variantLine } from "@/lib/productPage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -611,16 +611,7 @@ function PlannedGifts({
               ? ` · ${membershipCopy[gift.membershipPhrase]}`
               : ""}
           </span>
-          {gift.url ? (
-            <Button variant="quiet"
-              href={gift.url}
-              target="_blank"
-              rel="noreferrer"
-              
-            >
-              {viewOnLabel(gift.url)}
-            </Button>
-          ) : null}
+          <GiftLink url={gift.url} />
           <Button variant="quiet"
             type="button"
             

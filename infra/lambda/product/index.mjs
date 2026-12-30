@@ -12,6 +12,7 @@ import { parsePublicUrl, readLimited, sendPublic } from "./net.mjs";
 
 const MAX_BYTES = 3_000_000;
 const SHORT_LINK_ERROR = "Paste the Amazon product page link, not a short link.";
+const PRODUCT_PAGE_ERROR = "Paste the Amazon product page link, not a search or storefront link.";
 
 export function publicUrl(raw) {
   return parsePublicUrl(raw, ["https:"]);
@@ -50,8 +51,9 @@ export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl
   }
 }
 
-export async function resolveGiftUrl(raw, { resolveShort = true, fetchImpl, lookupImpl } = {}) {
+export async function resolveGiftUrl(raw, { resolveShort = true, keepUrl = false, fetchImpl, lookupImpl } = {}) {
   const text = raw === undefined || raw === null ? "" : String(raw).trim();
+  if (keepUrl) return { url: text || null, amazon: isAmazonUrl(text), error: null };
   if (!text) return { url: null, amazon: false, error: null };
   if (!parseGiftUrl(text)) return { url: null, amazon: false, error: "Link is invalid." };
   const amazon = isAmazonUrl(text);
@@ -66,14 +68,17 @@ export async function resolveGiftUrl(raw, { resolveShort = true, fetchImpl, look
     return { url: amazonProductUrl(canonical), amazon: true, error: null };
   }
   const canonical = amazonProductUrl(text);
-  if (!canonical) return { url: null, amazon: true, error: SHORT_LINK_ERROR };
+  if (!canonical) return { url: null, amazon: true, error: PRODUCT_PAGE_ERROR };
   return { url: canonical, amazon: true, error: null };
 }
 
 export const handler = async (event) => {
   try {
     if (event && (event.action === "resolveGift" || event.action === "resolve")) {
-      return await resolveGiftUrl(event.url, { resolveShort: event.resolveShort !== false });
+      return await resolveGiftUrl(event.url, {
+        resolveShort: event.resolveShort !== false,
+        keepUrl: !!event.keepUrl,
+      });
     }
     return await fetchProduct(event && event.url);
   } catch (err) {

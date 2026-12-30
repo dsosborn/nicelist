@@ -24,7 +24,7 @@ export function request(ctx) {
   ctx.stash.keepUrl = keepUrl;
   return {
     operation: "Invoke",
-    payload: { action: "resolveGift", url: url, resolveShort: !keepUrl },
+    payload: { action: "resolveGift", url: url, resolveShort: !keepUrl, keepUrl: keepUrl },
   };
 }
 

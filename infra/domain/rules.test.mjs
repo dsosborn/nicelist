@@ -49,6 +49,7 @@ import {
   validateGiftInput,
   giftSaveInput,
   cleanStoredUrl,
+  giftUrlOk,
   visiblePokes,
 } from "./rules.mjs";
 import {
@@ -56,6 +57,7 @@ import {
   canonicalAmazonUrl,
   clientGiftUrl,
   isAmazonProduct,
+  isAmazonShortUrl,
   isAmazonUrl,
   parseGiftUrl,
 } from "../lambda/product/amazon.mjs";
@@ -1091,7 +1093,13 @@ function savedGift(input, options) {
   if (raw && !parseGiftUrl(raw)) return { error: "Link is invalid." };
   if (raw && isAmazonUrl(raw)) {
     const canonical = amazonProductUrl(raw);
-    if (!canonical) return { error: "Paste the Amazon product page link, not a short link." };
+    if (!canonical) {
+      return {
+        error: isAmazonShortUrl(raw)
+          ? "Paste the Amazon product page link, not a short link."
+          : "Paste the Amazon product page link, not a search or storefront link.",
+      };
+    }
     return validateGiftInput({ ...input, url: canonical }, { amazon: true });
   }
   return validateGiftInput(input, options);
@@ -1208,7 +1216,9 @@ test("QA URL bypasses are rejected or canonicalized", () => {
     savedGift({ kind: "PRODUCT", url: "https://www.amazon.com/dp/B00TEST123?asc_source=x&asc_campaign=y" }).value.url,
     "https://www.amazon.com/dp/B00TEST123",
   );
-  assert.equal(reject("https://www.amazon.com/sspa/click?url=https://www.amazon.com/dp/B00TEST123"), "Paste the Amazon product page link, not a short link.");
+  assert.equal(reject("https://www.amazon.com/sspa/click?url=https://www.amazon.com/dp/B00TEST123"), "Paste the Amazon product page link, not a search or storefront link.");
+  assert.equal(reject("https://www.amazon.com/s?k=kettle"), "Paste the Amazon product page link, not a search or storefront link.");
+  assert.equal(reject("https://www.amazon.com/hz/wishlist/ls/ABC"), "Paste the Amazon product page link, not a search or storefront link.");
   assert.equal(reject("https:/www.amazon.com/dp/B00TEST123"), "Link is invalid.");
   assert.equal(reject("https:///dp/B00TEST123"), "Link is invalid.");
   assert.equal(reject("https://www.amazon.com\\dp\\B00TEST123"), "Link is invalid.");
@@ -1230,6 +1240,54 @@ test("QA URL bypasses are rejected or canonicalized", () => {
   assert.equal(appendAssociate("https://amazon.xyz/dp/B00TEST123?tag=foo-20", "nicelist-20", null), "https://amazon.xyz/dp/B00TEST123?tag=foo-20");
   assert.equal(appendAssociate("https://amazon.com.evil.net/dp/B00TEST123", "nicelist-20", null), "https://amazon.com.evil.net/dp/B00TEST123");
   assert.equal(retailerMedia({ url: "https://shop.example.com/mug", imageUrl: "https://media-amazon.com.evil.net/x.jpg" }).imageUrl, "https://media-amazon.com.evil.net/x.jpg");
+});
+
+test("read path serves null unless the stored URL passes giftUrlOk", () => {
+  const blocked = [
+    "https:/www.amazon.com/dp/B00TEST123",
+    "https:///dp/B00TEST123",
+    "https:\\www.amazon.com/dp/B00TEST123",
+    "https://www.amazon.com\\dp\\B00TEST123",
+    "https://www.ａｍａｚｏｎ.com/dp/B00TEST123",
+    "https://www.amazon.com\u00ad/dp/B00TEST123",
+    "https://www.amazon.com./dp/B000000000?tag=foo-20",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "file:///etc/passwd",
+    "ftp://shop.example.com/mug",
+  ];
+  for (const url of blocked) {
+    assert.equal(giftUrlOk(url), false, url);
+    assert.equal(cleanStoredUrl(url), null, url);
+    assert.equal(ownerGiftView({ ...gift, url }, [], false).url, null, url);
+    assert.equal(shopperGiftView({ ...gift, url }, claims, "sam", "nicelist-20", false).url, null, url);
+  }
+  for (const url of ["https://amzn.to/3abcXYZ", "https://a.co/d/abc123"]) {
+    assert.equal(giftUrlOk(url), true, url);
+    assert.equal(cleanStoredUrl(url), null, url);
+    assert.equal(ownerGiftView({ ...gift, url }, [], false).url, null, url);
+  }
+  assert.equal(giftUrlOk("https://www.amazon.com./dp/B000000000?tag=foo-20"), false);
+  assert.equal(cleanStoredUrl("https://www.amazon.com./dp/B000000000?tag=foo-20"), null);
+  const kept = ownerGiftView({ ...gift, title: "Old kettle", url: "javascript:alert(1)" }, [], false);
+  assert.equal(kept.title, "Old kettle");
+  assert.equal(kept.url, null);
+  const planned = shapeShopping(
+    [
+      { sk: "LIST", name: "Christmas 2026" },
+      { sk: "PERSON#p1", personId: "p1", name: "Sam", personKind: "NAME" },
+      { sk: "PLAN#2026#p1#bad1", giftId: "bad1", personId: "p1", kind: "PRODUCT", title: "Kettle", url: "https://amzn.to/3abcXYZ" },
+    ],
+    [],
+    2026,
+  );
+  assert.equal(planned.plannedGifts[0].title, "Kettle");
+  assert.equal(planned.plannedGifts[0].url, null);
+});
+
+test("planned-gift mutation responses clean the stored URL", () => {
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src", "shoppingWrite.js"), "utf8");
+  assert.match(source, /plan\.url = cleanStoredUrl\(plan\.url\)/);
 });
 
 test("an unchanged stored URL skips validation, and a different edit URL is fully checked", () => {
@@ -1292,6 +1350,7 @@ test("gift writes resolve Amazon short links through the product Lambda before s
   assert.match(resolver, /resolveGift/);
   assert.match(resolver, /giftUrlOk/);
   assert.match(resolver, /resolveShort/);
+  assert.match(resolver, /keepUrl: keepUrl/);
   const built = fs.readFileSync(path.join(here, "../resolvers/built/pipeline.js"), "utf8");
   assert.equal(built.includes("function amazonProductUrl"), false);
   assert.equal(built.includes("function parseGiftUrl"), false);

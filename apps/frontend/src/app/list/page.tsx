@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
-import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
+import { BuyDialog, GiftBuyButton, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CreditControl } from "@/components/CreditControl";
 import { BandSelect, GiftForm } from "@/components/GiftForm";
@@ -1426,16 +1426,7 @@ function ShareView({
                   {gift.openCount} open, {gift.reservedCount} reserved,{" "}
                   {gift.purchasedCount} purchased
                 </p>
-                {gift.url ? (
-                  <Button variant="quiet"
-                    href={gift.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    
-                  >
-                    Buy
-                  </Button>
-                ) : null}
+                <GiftBuyButton url={gift.url} />
               </>
             ) : null}
             {"slots" in gift ? (

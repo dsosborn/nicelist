@@ -6,11 +6,45 @@
 //
 // Dry run is the default. --apply is required to write. The scan is paged and
 // prints a cursor so a stopped run can resume. Logs contain counts and masked
-// samples only. Unresolved short links are listed by gift id, list id, and host.
+// samples only. Unresolved short links, unsafe schemes, and unparseable URLs are
+// listed by gift id, list id, and host. Apply mode exits non-zero if any remain
+// unless --allow-unresolved is passed.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { amazonProductUrl, isAmazonShortUrl, isAmazonUrl } from "../lambda/product/amazon.mjs";
+import { amazonProductUrl, isAmazonShortUrl, parseGiftUrl } from "../lambda/product/amazon.mjs";
 import { fetchProduct } from "../lambda/product/index.mjs";
+
+const SAFE_PROTOCOLS = { "http:": 1, "https:": 1 };
+
+export function encodeCursor(state) {
+  return JSON.stringify({
+    table: (state && state.table) || "gifts",
+    token: state && state.token ? state.token : null,
+    unresolved: (state && state.unresolved) || 0,
+    unsafe: (state && state.unsafe) || 0,
+    unparseable: (state && state.unparseable) || 0,
+  });
+}
+
+export function decodeCursor(token) {
+  let parsed;
+  try {
+    parsed = typeof token === "string" ? JSON.parse(token) : token;
+  } catch {
+    throw new Error("Pass --cursor with the JSON cursor printed by the previous run.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Pass --cursor with the JSON cursor printed by the previous run.");
+  }
+  const table = parsed.table === "shopping" || parsed.table === "done" ? parsed.table : "gifts";
+  return {
+    table,
+    token: parsed.token || parsed.gifts || parsed.shopping || null,
+    unresolved: Number(parsed.unresolved) || 0,
+    unsafe: Number(parsed.unsafe) || 0,
+    unparseable: Number(parsed.unparseable) || 0,
+  };
+}
 
 export function parseArgs(argv) {
   const options = { apply: false, prefix: "", region: "us-east-1", cursor: null, allowUnresolved: false };
@@ -27,13 +61,7 @@ export function parseArgs(argv) {
   if (!/^nicelist(-[a-z0-9-]+)?$/.test(options.prefix)) {
     throw new Error("Pass --prefix nicelist (production) or --prefix nicelist-dev.");
   }
-  if (options.cursor) {
-    try {
-      options.cursor = JSON.parse(options.cursor);
-    } catch {
-      throw new Error("Pass --cursor with the JSON cursor printed by the previous run.");
-    }
-  }
+  if (options.cursor) options.cursor = decodeCursor(options.cursor);
   return options;
 }
 
@@ -46,41 +74,83 @@ function attr(item, name) {
 
 export function maskHost(url) {
   try {
-    return new URL(url).hostname;
+    return new URL(url).hostname || "invalid-host";
   } catch {
     return "invalid-host";
   }
 }
 
+function reportRow(row, host) {
+  return {
+    giftId: attr(row, "id") || attr(row, "giftId"),
+    listId: attr(row, "listId"),
+    host: host || "invalid-host",
+  };
+}
+
+export function inspectStoredUrl(raw) {
+  const current = raw == null ? "" : String(raw);
+  if (!current) return { status: "empty", host: "", href: "" };
+  let parsed;
+  try {
+    parsed = new URL(current);
+  } catch {
+    return { status: "unparseable", host: "invalid-host", href: "" };
+  }
+  const host = parsed.hostname || parsed.protocol.replace(":", "") || "invalid-host";
+  if (!SAFE_PROTOCOLS[parsed.protocol]) {
+    return { status: "unsafe", host, href: "" };
+  }
+  const href = parsed.href;
+  if (!parseGiftUrl(href)) return { status: "unparseable", host, href: "" };
+  return { status: "ok", host, href };
+}
+
 export async function canonicalStoredUrl(url, resolve = fetchProduct) {
-  if (!url || !isAmazonUrl(url)) return { url: url || "", unresolved: false };
-  const direct = amazonProductUrl(url);
-  if (direct) return { url: direct, unresolved: false };
-  if (!isAmazonShortUrl(url)) return { url: "", unresolved: false };
-  const page = await resolve(url);
+  const inspected = inspectStoredUrl(url);
+  if (inspected.status === "empty") {
+    return { url: url || "", unresolved: false, unsafe: false, unparseable: false };
+  }
+  if (inspected.status === "unsafe") {
+    return { url: "", unresolved: false, unsafe: true, unparseable: false, host: inspected.host };
+  }
+  if (inspected.status === "unparseable") {
+    return { url: "", unresolved: false, unsafe: false, unparseable: true, host: inspected.host };
+  }
+  const href = inspected.href;
+  const direct = amazonProductUrl(href);
+  if (direct) return { url: direct, unresolved: false, unsafe: false, unparseable: false };
+  if (!isAmazonShortUrl(href)) return { url: url, unresolved: false, unsafe: false, unparseable: false };
+  const page = await resolve(href);
   const next = page && page.url ? amazonProductUrl(page.url) || "" : "";
-  return { url: next, unresolved: !next };
+  return { url: next, unresolved: !next, unsafe: false, unparseable: false, host: inspected.host };
 }
 
 export async function planUrlMigration(rows, resolve = fetchProduct) {
   const updates = [];
   const unresolved = [];
+  const unsafe = [];
+  const unparseable = [];
   for (const row of rows || []) {
     const current = attr(row, "url");
-    if (!current || !isAmazonUrl(current)) continue;
+    if (!current) continue;
     const next = await canonicalStoredUrl(current, resolve);
+    if (next.unsafe) {
+      unsafe.push(reportRow(row, next.host || maskHost(current)));
+      continue;
+    }
+    if (next.unparseable) {
+      unparseable.push(reportRow(row, next.host || maskHost(current)));
+      continue;
+    }
     if (next.unresolved) {
-      unresolved.push({
-        giftId: attr(row, "id") || attr(row, "giftId"),
-        listId: attr(row, "listId"),
-        host: maskHost(current),
-      });
+      unresolved.push(reportRow(row, next.host || maskHost(current)));
       continue;
     }
     if (!next.url || next.url === current) continue;
     updates.push({ row, from: current, to: next.url });
   }
-  return { updates, unresolved };
+  return { updates, unresolved, unsafe, unparseable };
 }
 
 function aws(args, region) {
@@ -131,51 +201,77 @@ function writeUrl(table, hashKey, item, url, region) {
   );
 }
 
-async function scanTable(table, region, startKey) {
-  const items = [];
-  let cursor = startKey || null;
+function printReports(plan) {
+  plan.unresolved.forEach((item) => console.log(`unresolved gift ${item.giftId} list ${item.listId} host ${item.host}`));
+  plan.unsafe.forEach((item) => console.log(`unsafe gift ${item.giftId} list ${item.listId} host ${item.host}`));
+  plan.unparseable.forEach((item) => console.log(`unparseable gift ${item.giftId} list ${item.listId} host ${item.host}`));
+}
+
+async function scanTable(kind, options, state, scanImpl) {
+  const table = `${options.prefix}-${kind}`;
+  const hash = kind === "gifts" ? "listId" : "shopperId";
+  let token = state.table === kind ? state.token : null;
+  const totals = { updates: 0, failed: 0 };
   do {
-    const page = scanPage(table, region, cursor);
-    items.push(...page.items);
-    cursor = page.cursor;
-    if (cursor) console.log(`cursor ${table}: ${cursor}`);
-  } while (cursor);
-  return items;
+    const page = scanPage(table, options.region, token, scanImpl);
+    const items = page.items
+      .filter((item) => kind === "gifts" || attr(item, "sk").indexOf("PLAN#") === 0)
+      .map((item) => ({ ...item, table: kind, hash }));
+    const plan = await planUrlMigration(items);
+    state.unresolved += plan.unresolved.length;
+    state.unsafe += plan.unsafe.length;
+    state.unparseable += plan.unparseable.length;
+    totals.updates += plan.updates.length;
+    plan.updates.slice(0, 5).forEach((item) => console.log(`sample ${maskHost(item.from)} -> ${maskHost(item.to)}`));
+    printReports(plan);
+    if (options.apply) {
+      for (const item of plan.updates) {
+        try {
+          writeUrl(table, hash, item.row, item.to, options.region);
+        } catch {
+          totals.failed += 1;
+          console.error(`write failed for gift ${attr(item.row, "id") || attr(item.row, "giftId")} host ${maskHost(item.from)}`);
+        }
+      }
+    }
+    token = page.cursor;
+    state.table = token ? kind : kind === "gifts" ? "shopping" : "done";
+    state.token = token;
+    console.log(encodeCursor(state));
+  } while (token);
+  return totals;
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const start = options.cursor || {};
-  const gifts = (await scanTable(`${options.prefix}-gifts`, options.region, start.gifts || null)).map((item) => ({
-    ...item,
-    table: "gifts",
-    hash: "listId",
-  }));
-  const shopping = (await scanTable(`${options.prefix}-shopping`, options.region, start.shopping || null))
-    .filter((item) => attr(item, "sk").indexOf("PLAN#") === 0)
-    .map((item) => ({ ...item, table: "shopping", hash: "shopperId" }));
-  const plan = await planUrlMigration(gifts.concat(shopping));
+  const state = options.cursor || decodeCursor(encodeCursor({}));
   console.log(`${options.apply ? "APPLY" : "DRY RUN"} for ${options.prefix} in ${options.region}`);
-  console.log(`Amazon URLs to rewrite: ${plan.updates.length}`);
-  console.log(`Unresolved short links: ${plan.unresolved.length}`);
-  plan.updates.slice(0, 5).forEach((item) => console.log(`sample ${maskHost(item.from)} -> ${maskHost(item.to)}`));
-  plan.unresolved.forEach((item) => console.log(`unresolved gift ${item.giftId} list ${item.listId} host ${item.host}`));
-  if (!options.apply) {
-    console.log("Nothing was changed. Run again with --apply to write these changes.");
-    if (plan.unresolved.length) process.exitCode = 0;
-    return;
-  }
+  let updates = 0;
   let failed = 0;
-  for (const item of plan.updates) {
-    try {
-      writeUrl(`${options.prefix}-${item.row.table}`, item.row.hash, item.row, item.to, options.region);
-    } catch (error) {
-      failed += 1;
-      console.error(`write failed for gift ${attr(item.row, "id") || attr(item.row, "giftId")} host ${maskHost(item.from)}`);
+  if (state.table === "gifts") {
+    const gifts = await scanTable("gifts", options, state);
+    updates += gifts.updates;
+    failed += gifts.failed;
+  }
+  if (state.table === "shopping" || state.table === "done") {
+    if (state.table === "shopping") {
+      const shopping = await scanTable("shopping", options, state);
+      updates += shopping.updates;
+      failed += shopping.failed;
     }
   }
-  console.log(`rewrote ${plan.updates.length - failed} rows`);
-  if (failed || (plan.unresolved.length && !options.allowUnresolved)) process.exit(1);
+  console.log(`Amazon URLs to rewrite: ${updates}`);
+  console.log(`Unresolved short links: ${state.unresolved}`);
+  console.log(`Unsafe schemes: ${state.unsafe}`);
+  console.log(`Unparseable URLs: ${state.unparseable}`);
+  console.log(encodeCursor(state));
+  if (!options.apply) {
+    console.log("Nothing was changed. Run again with --apply to write these changes.");
+    return;
+  }
+  console.log(`rewrote ${updates - failed} rows`);
+  const leftover = state.unresolved + state.unsafe + state.unparseable;
+  if (failed || (leftover && !options.allowUnresolved)) process.exit(1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
