@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { isAmazonUrl } from "./amazon.mjs";
+import { amazonProductUrl, isAmazonUrl } from "./amazon.mjs";
 import { lookupAmazonProduct } from "./amazonProvider.mjs";
 import { emptyProduct, parseProductHtml } from "./productPage.mjs";
 import { parsePublicUrl, readLimited, sendPublic } from "./net.mjs";
@@ -26,14 +26,15 @@ export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl
       },
     });
     if (!opened) return emptyProduct();
+    const resolved = amazonProductUrl(opened.url.href);
     const type = opened.response.headers.get("content-type") || "";
-    if (type && !/html|xml|json/i.test(type)) return emptyProduct();
+    if (type && !/html|xml|json/i.test(type)) return { ...emptyProduct(), url: resolved };
     const bytes = await readLimited(opened.response, MAX_BYTES);
-    if (!bytes) return emptyProduct();
+    if (!bytes) return { ...emptyProduct(), url: resolved };
     const parsed = parseProductHtml(bytes.subarray(0, MAX_BYTES).toString("utf8"), opened.url.href);
-    if (!amazon) return parsed;
+    if (!amazon) return { ...parsed, url: resolved };
     const { imageUrl, ...amazonData } = await lookupAmazonProduct(opened.url.href);
-    return { ...parsed, ...amazonData, image: imageUrl };
+    return { ...parsed, ...amazonData, image: imageUrl, url: resolved };
   } catch {
     return emptyProduct();
   }

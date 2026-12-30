@@ -1,6 +1,6 @@
 import { isAmazonImageUrl } from "./amazon.mjs";
 
-const EMPTY = { title: null, price: null, color: null, size: null, variants: [], image: null };
+const EMPTY = { title: null, price: null, color: null, size: null, variants: [], image: null, url: null };
 
 function clean(value) {
   if (value == null) return "";

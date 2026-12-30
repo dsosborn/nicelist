@@ -5,7 +5,24 @@ export function request(ctx) {
   if (ctx.stash.list.revealedAt) util.error("This list is revealed.");
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
-  const parsed = validateGiftInput(ctx.args);
+  const parsed = validateGiftInput({
+    kind: ctx.args.kind,
+    title: ctx.args.title,
+    url: ctx.stash.resolvedUrl ? ctx.stash.resolvedUrl : ctx.args.url,
+    notes: ctx.args.notes,
+    quantity: ctx.args.quantity,
+    price: ctx.args.price,
+    priceSource: ctx.args.priceSource,
+    priceBand: ctx.args.priceBand,
+    imageUrl: ctx.args.imageUrl,
+    goalCents: ctx.args.goalCents,
+    timingPhrase: ctx.args.timingPhrase,
+    membershipPhrase: ctx.args.membershipPhrase,
+    color: ctx.args.color,
+    size: ctx.args.size,
+    variants: ctx.args.variants,
+    image: ctx.args.image,
+  });
   if (parsed.error) util.error(parsed.error);
   const id = util.autoId();
   const now = util.time.nowISO8601();

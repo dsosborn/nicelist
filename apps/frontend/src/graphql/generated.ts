@@ -284,6 +284,7 @@ export type ProductPreview = {
   price: number | null;
   imageUrl: string | null;
   variantNote: string | null;
+  url: string | null;
 };
 
 export type CheckoutLink = {
@@ -336,4 +337,5 @@ export type ProductPage = {
   size: string | null;
   variants: ProductChoice[];
   image: string | null;
+  url: string | null;
 };

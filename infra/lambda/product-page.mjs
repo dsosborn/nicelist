@@ -72,7 +72,7 @@ export function variantFromUrl(pageUrl) {
 }
 
 export function emptyPreview() {
-  return { title: null, price: null, imageUrl: null, variantNote: null };
+  return { title: null, price: null, imageUrl: null, variantNote: null, url: null };
 }
 
 export function parseProductHtml(html, pageUrl) {

@@ -114,6 +114,10 @@ function isAmazonImageUrl(raw) {
   return amazonHostMatches(host, AMAZON_IMAGE_DOMAINS) || amazonHostMatches(host, AMAZON_RETAIL_DOMAINS);
 }
 
+function isAmazonShortUrl(raw) {
+  return amazonHostMatches(amazonHostOf(raw), AMAZON_SHORT_DOMAINS);
+}
+
 const AMAZON_ASIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const AMAZON_ASIN_MARKERS = [
   "/dp/",
@@ -140,7 +144,7 @@ const AMAZON_TRACKING_KEYS = [
 ];
 
 function amazonIsAsin(value) {
-  if (!value) return false;
+  if (!value || ("" + value).length !== 10) return false;
   const upper = ("" + value).toUpperCase();
   return upper.split("").every((ch) => AMAZON_ASIN_ALPHABET.indexOf(ch) !== -1);
 }
@@ -205,7 +209,7 @@ function amazonKeptQuery(query) {
 
 // Stored Amazon gift links keep the shop host and, when the path names a product, the /dp/ASIN
 // form. Third-party affiliate and tracking parameters never stay on the saved URL. Short links
-// are not resolved here; the save path has no fetch, so those keep their path and lose tracking.
+// stay unresolved here; the product Lambda follows them with the existing SSRF guard.
 function canonicalAmazonUrl(raw) {
   if (raw === undefined || raw === null) return raw;
   const text = ("" + raw).trim();
@@ -220,4 +224,17 @@ function canonicalAmazonUrl(raw) {
   return "https://" + host + path + (kept ? "?" + kept : "");
 }
 
-export { amazonHostOf, isAmazonUrl, isAmazonImageUrl, canonicalAmazonUrl };
+function amazonProductUrl(raw) {
+  if (!raw || isAmazonShortUrl(raw) || !isAmazonUrl(raw)) return null;
+  const canonical = canonicalAmazonUrl(raw);
+  return amazonAsinFromPath(amazonPathOf(canonical)) ? canonical : null;
+}
+
+export {
+  amazonHostOf,
+  isAmazonUrl,
+  isAmazonImageUrl,
+  isAmazonShortUrl,
+  canonicalAmazonUrl,
+  amazonProductUrl,
+};

@@ -10,6 +10,7 @@ export type ProductMeta = {
   size: string | null;
   variants: ProductChoice[];
   image: string | null;
+  url?: string | null;
 };
 
 function clip(value: string | null) {
@@ -40,7 +41,7 @@ export function detailsFromUrl(raw: string): ProductMeta {
       image: null,
     };
   } catch {
-    return { title: null, price: null, color: null, size: null, variants: [], image: null };
+    return { title: null, price: null, color: null, size: null, variants: [], image: null, url: null };
   }
 }
 
@@ -53,6 +54,7 @@ export function mergeProduct(local: ProductMeta, remote: ProductMeta | null): Pr
     size: remote.size || local.size,
     variants: remote.variants.length ? remote.variants : local.variants,
     image: remote.image || local.image,
+    url: remote.url || local.url || null,
   };
 }
 

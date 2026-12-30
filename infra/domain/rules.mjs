@@ -1,4 +1,4 @@
-import { isAmazonUrl, isAmazonImageUrl, canonicalAmazonUrl } from "../lambda/product/amazon.mjs";
+import { isAmazonUrl, isAmazonImageUrl, isAmazonShortUrl, canonicalAmazonUrl } from "../lambda/product/amazon.mjs";
 
 const LIMITS = {
   title: 200,
@@ -202,6 +202,9 @@ function validateGiftInput(input) {
       return { error: "Goal amount is invalid." };
     }
     goalCents = input.goalCents;
+  }
+  if (typedUrl && isAmazonShortUrl(typedUrl)) {
+    return { error: "Paste the Amazon product page link, not a short link." };
   }
   if (kind === "PRODUCT") {
     if (!url) return { error: "A product needs a link." };
@@ -1410,6 +1413,7 @@ export {
   claimMailUserIds,
   contributionTotals,
   isAmazonProduct,
+  isAmazonShortUrl,
   canonicalAmazonUrl,
   appendAssociate,
   AMAZON_OWNER_PRICE_ALLOWED,

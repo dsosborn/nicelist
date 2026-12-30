@@ -141,6 +141,7 @@ export type ProductPreview = {
   price: number | null;
   imageUrl: string | null;
   variantNote: string | null;
+  url: string | null;
 };
 
 const summaryFields = `
@@ -334,7 +335,7 @@ const giftPass = `
 export async function readProduct(url: string) {
   const data = await gql<{ readProduct: ProductMeta }>(
     `query ($url: String!) {
-      readProduct(url: $url) { title price color size image variants { color size } }
+      readProduct(url: $url) { title price color size image url variants { color size } }
     }`,
     { url },
   );
@@ -368,6 +369,7 @@ async function withProductMeta(input: GiftInput): Promise<GiftInput> {
   const pagePrice = !typedPrice && meta.price != null;
   return {
     ...input,
+    url: amazon && remote?.url ? remote.url : input.url,
     title: input.title?.trim() ? input.title : meta.title || input.title,
     price: typedPrice ? input.price : meta.price,
     priceSource: pagePrice ? "PAGE" : input.priceSource,
@@ -869,7 +871,7 @@ export async function rateSuggestion(id: string, stars: number) {
 
 export async function previewProduct(url: string): Promise<ProductPreview> {
   const data = await gql<{ previewProduct: ProductPreview }>(
-    `mutation ($url: String!) { previewProduct(url: $url) { title price imageUrl variantNote } }`,
+    `mutation ($url: String!) { previewProduct(url: $url) { title price imageUrl variantNote url } }`,
     { url },
   );
   return data.previewProduct;

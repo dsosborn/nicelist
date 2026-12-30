@@ -14,7 +14,11 @@ export function request(ctx) {
   const parsed = validateGiftInput({
     kind: current.kind,
     title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
-    url: ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url,
+    url: ctx.stash.resolvedUrl
+      ? ctx.stash.resolvedUrl
+      : ctx.args.url === undefined || ctx.args.url === null
+        ? current.url
+        : ctx.args.url,
     notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
     price: nextPrice,
     priceSource: nextPriceSource,

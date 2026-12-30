@@ -34,7 +34,13 @@ import {
   ownerGiftView,
   claimMailUserIds,
 } from "../../../../infra/domain/rules.mjs";
-import { isAmazonUrl } from "../../../../infra/lambda/product/amazon.mjs";
+import { isAmazonShortUrl, isAmazonUrl } from "../../../../infra/lambda/product/amazon.mjs";
+
+function resolvedGiftUrl(url: unknown) {
+  const raw = String(url || "");
+  if (!isAmazonShortUrl(raw)) return raw;
+  return "https://www.amazon.com/dp/B00TEST123";
+}
 
 type UserRecord = {
   sub: string;
@@ -600,6 +606,7 @@ this.profileMap(),
                 size: null,
                 variants: [],
                 image: "https://images.example/mug.jpg",
+                url: null,
               },
             });
           }
@@ -611,6 +618,9 @@ this.profileMap(),
               size: null,
               variants: [],
               image: null,
+              url: isAmazonUrl(String(vars.url || "")) && String(vars.url || "").includes("/dp/")
+                ? String(vars.url).split("?")[0]
+                : null,
             },
           });
         }
@@ -618,7 +628,7 @@ this.profileMap(),
           const list = this.lists.find((l) => l.id === vars.listId);
           if (!list || !canManage(list, userId)) return fail("This list wasn't found.");
           if (list.readOnly) return fail("This season is read-only.");
-          const parsed = validateGiftInput(vars);
+          const parsed = validateGiftInput({ ...vars, url: resolvedGiftUrl(vars.url) });
           if (parsed.error || !parsed.value) return fail(parsed.error || "Invalid gift.");
           const giftId = this.nextId("gift");
           const gift = {
@@ -641,7 +651,7 @@ this.profileMap(),
           const parsed = validateGiftInput({
             kind: current.kind,
             title: vars.title !== undefined ? vars.title : current.title,
-            url: vars.url !== undefined ? vars.url : current.url,
+            url: vars.url !== undefined ? resolvedGiftUrl(vars.url) : current.url,
             notes: vars.notes !== undefined ? vars.notes : current.notes,
             price: vars.price !== undefined ? vars.price : current.price,
             priceSource:
@@ -1020,7 +1030,7 @@ this.mail.push({
           return reply({ removeShoppingPerson: true });
         }
         if (field === "addPlannedGift") {
-          const parsed = validateGiftInput(vars);
+          const parsed = validateGiftInput({ ...vars, url: resolvedGiftUrl(vars.url) });
           if (parsed.error) return fail(parsed.error);
           const id = this.nextId("plan");
           const listId = vars.shoppingListId || "primary";
@@ -1163,6 +1173,7 @@ this.mail.push({
               price: amazon ? null : 1800,
               imageUrl: amazon ? null : "https://images.example/mug.jpg",
               variantNote: variant,
+              url: amazon && url.includes("/dp/") ? url.split("?")[0] : null,
             },
           });
         }

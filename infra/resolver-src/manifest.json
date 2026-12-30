@@ -72,7 +72,8 @@
     "shapeThanks": "lists",
     "subscribeShop": "lists",
     "subscribeOwner": "lists",
-    "invokeProduct": "product"
+    "invokeProduct": "product",
+    "resolveAmazonUrl": "product"
   },
   "pipelines": {
     "Query.me": ["getProfile", "putProfileIfMissing"],
@@ -102,8 +103,8 @@
     "Mutation.removeChild": ["queryRecipientLists", "queryGifts", "queryClaims", "queryPokes", "batchClaims", "batchClaimsNext", "batchGifts", "batchPokes", "deleteListRow", "removeChildEdges"],
     "Mutation.inviteCoManager": ["queryRecipientLists", "lookupEmail", "coManagerWrite"],
     "Mutation.removeCoManager": ["queryRecipientLists", "coManagerWrite"],
-    "Mutation.addGift": ["getListManage", "copyImage", "putGift", "putClaims", "queueDigest"],
-    "Mutation.updateGift": ["getListManage", "queryGifts", "queryClaims", "updateGiftItem", "syncClaims"],
+    "Mutation.addGift": ["getListManage", "resolveAmazonUrl", "copyImage", "putGift", "putClaims", "queueDigest"],
+    "Mutation.updateGift": ["getListManage", "resolveAmazonUrl", "queryGifts", "queryClaims", "updateGiftItem", "syncClaims"],
     "Mutation.deleteGift": ["getListManage", "queryGifts", "queryClaims", "deleteGiftClaims", "deleteGiftItem", "queueDigest"],
     "Mutation.reserveGift": ["getProfile", "putProfileIfMissing", "getListOpen", "queryFriendIds", "queryGifts", "queryClaims", "reserveWrite", "queueDigest", "invokeNotify"],
     "Mutation.setPurchased": ["getProfile", "putProfileIfMissing", "getListOpen", "queryFriendIds", "queryGifts", "queryClaims", "claimUpdate", "recordGiven", "queueDigest", "invokeNotify"],
@@ -120,8 +121,8 @@
     "Mutation.addShoppingPerson": ["queryShopping", "checkShoppingPerson", "shoppingWrite"],
     "Mutation.removeShoppingPerson": ["queryShopping", "batchShopping", "batchShoppingNext"],
     "Mutation.setStandingNote": ["queryShopping", "shoppingWrite"],
-    "Mutation.addPlannedGift": ["queryShopping", "shoppingWrite"],
-    "Mutation.updatePlannedGift": ["queryShopping", "shoppingWrite"],
+    "Mutation.addPlannedGift": ["queryShopping", "resolveAmazonUrl", "shoppingWrite"],
+    "Mutation.updatePlannedGift": ["queryShopping", "resolveAmazonUrl", "shoppingWrite"],
     "Mutation.deletePlannedGift": ["shoppingWrite"],
     "Mutation.setPlannedPurchased": ["queryShopping", "shoppingWrite", "copyPurchasedPlan"],
     "Mutation.setAgainNextYear": ["shoppingWrite"],

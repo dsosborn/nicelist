@@ -904,7 +904,7 @@ test("validateGiftInput strips Amazon images and every Amazon price, even an own
   assert.equal(typed.priceSource, null);
   assert.equal(typed.imageUrl, "");
   assert.equal(typed.image, null);
-  assert.equal(validateGiftInput({ ...base, url: "https://amzn.to/abc", priceSource: "OWNER" }).value.image, null);
+  assert.equal(validateGiftInput({ ...base, url: "https://amzn.to/abc", priceSource: "OWNER" }).error, "Paste the Amazon product page link, not a short link.");
   assert.equal(validateGiftInput({ ...base, price: null, priceSource: "OWNER" }).value.priceSource, null);
 });
 
@@ -1074,37 +1074,40 @@ test("guest share resolvers flag a missing token and raise the standard not-foun
 test("validateGiftInput stores a canonical Amazon product URL with no third-party affiliate params", () => {
   const pasted = validateGiftInput({
     kind: "PRODUCT",
-    url: "amazon.com/dp/ASIN?tag=foo-20&ascsubtag=bar",
+    url: "amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
   }).value;
-  assert.equal(pasted.url, "https://amazon.com/dp/ASIN");
+  assert.equal(pasted.url, "https://amazon.com/dp/B00TEST123");
 
   const messy = validateGiftInput({
     kind: "PRODUCT",
-    url: "https://www.amazon.com/Some-Product-Name/dp/B0KETTLE/ref=sr_1_1?keywords=kettle&qid=1&sr=8-1&tag=foo-20&ascsubtag=bar&linkCode=ll1&linkId=abc&psc=1&th=1&smid=A1&pd_rd_w=x&pf_rd_p=y&_encoding=UTF8&creative=z&camp=1789&ref_=xx#frag",
+    url: "https://www.amazon.com/Some-Product-Name/dp/B0KETTLE12/ref=sr_1_1?keywords=kettle&qid=1&sr=8-1&tag=foo-20&ascsubtag=bar&linkCode=ll1&linkId=abc&psc=1&th=1&smid=A1&pd_rd_w=x&pf_rd_p=y&_encoding=UTF8&creative=z&camp=1789&ref_=xx#frag",
   }).value;
-  assert.equal(messy.url, "https://www.amazon.com/dp/B0KETTLE");
+  assert.equal(messy.url, "https://www.amazon.com/dp/B0KETTLE12");
 
   const uk = validateGiftInput({
     kind: "PRODUCT",
-    url: "https://www.amazon.co.uk/gp/product/B0KETTLE?tag=other-21&psc=1",
+    url: "https://www.amazon.co.uk/gp/product/B0KETTLE12?tag=other-21&psc=1",
   }).value;
-  assert.equal(uk.url, "https://www.amazon.co.uk/dp/B0KETTLE");
+  assert.equal(uk.url, "https://www.amazon.co.uk/dp/B0KETTLE12");
 
   const mobile = validateGiftInput({
     kind: "EXPERIENCE",
     title: "Tickets",
     timingPhrase: "ANYTIME",
-    url: "https://smile.amazon.com/gp/aw/d/B0KETTLE?tag=foo-20",
+    url: "https://smile.amazon.com/gp/aw/d/B0KETTLE12?tag=foo-20",
   }).value;
-  assert.equal(mobile.url, "https://smile.amazon.com/dp/B0KETTLE");
+  assert.equal(mobile.url, "https://smile.amazon.com/dp/B0KETTLE12");
 });
 
-test("validateGiftInput strips tracking from Amazon short links and leaves other shops alone", () => {
-  const short = validateGiftInput({
-    kind: "PRODUCT",
-    url: "https://amzn.to/3abcXYZ?tag=foo-20&ascsubtag=bar",
-  }).value;
-  assert.equal(short.url, "https://amzn.to/3abcXYZ");
+test("validateGiftInput rejects an unresolved Amazon short link and leaves other shops alone", () => {
+  assert.equal(
+    validateGiftInput({ kind: "PRODUCT", url: "https://amzn.to/3abcXYZ?tag=foo-20&ascsubtag=bar" }).error,
+    "Paste the Amazon product page link, not a short link.",
+  );
+  assert.equal(
+    validateGiftInput({ kind: "PRODUCT", url: "https://a.co/d/abc123" }).error,
+    "Paste the Amazon product page link, not a short link.",
+  );
 
   const shop = validateGiftInput({
     kind: "PRODUCT",
@@ -1116,27 +1119,27 @@ test("validateGiftInput strips tracking from Amazon short links and leaves other
 test("clickthrough adds only Nicelist's tag, even if a stored Amazon URL still has a third-party tag", () => {
   const dirty = {
     ...gift,
-    url: "https://www.amazon.com/dp/B00TEST?tag=foo-20&ascsubtag=bar",
+    url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
   };
   const shopper = shopperGiftView(dirty, claims, "sam", "nicelist-20", false);
-  assert.equal(shopper.url, "https://www.amazon.com/dp/B00TEST?tag=nicelist-20&ascsubtag=c1");
+  assert.equal(shopper.url, "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20&ascsubtag=c1");
   assert.equal(shopper.url.includes("foo-20"), false);
   assert.equal(shopper.url.includes("ascsubtag=bar"), false);
 
   const guest = guestGiftView(dirty, claims, "nicelist-20");
-  assert.equal(guest.url, "https://www.amazon.com/dp/B00TEST?tag=nicelist-20");
+  assert.equal(guest.url, "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20");
   assert.equal(guest.url.includes("foo-20"), false);
 
   const owner = ownerGiftView(dirty, claims, false);
   assert.equal(owner.url.includes("tag="), true);
 
   assert.equal(
-    appendAssociate("https://www.amazon.com/dp/B00TEST?tag=foo-20&ascsubtag=bar", "nicelist-20", null),
-    "https://www.amazon.com/dp/B00TEST?tag=nicelist-20",
+    appendAssociate("https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar", "nicelist-20", null),
+    "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20",
   );
   assert.equal(
-    appendAssociate("https://www.amazon.com/dp/B00TEST?tag=foo-20", "", null),
-    "https://www.amazon.com/dp/B00TEST",
+    appendAssociate("https://www.amazon.com/dp/B00TEST123?tag=foo-20", "", null),
+    "https://www.amazon.com/dp/B00TEST123",
   );
   assert.equal(canonicalAmazonUrl("https://shop.example.com/x?tag=foo-20"), "https://shop.example.com/x?tag=foo-20");
 });
@@ -1147,4 +1150,19 @@ test("every gift URL write goes through validateGiftInput", () => {
     const source = fs.readFileSync(path.join(dir, file), "utf8");
     assert.match(source, /validateGiftInput\(/, file);
   }
+});
+
+test("gift writes resolve Amazon short links through the product Lambda before saving", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "../resolver-src/manifest.json"), "utf8"));
+  assert.equal(manifest.datasources.resolveAmazonUrl, "product");
+  for (const field of ["Mutation.addGift", "Mutation.updateGift", "Mutation.addPlannedGift", "Mutation.updatePlannedGift"]) {
+    const steps = manifest.pipelines[field];
+    assert.ok(steps.includes("resolveAmazonUrl"), field);
+    assert.ok(steps.indexOf("resolveAmazonUrl") < steps.findIndex((step) => step === "putGift" || step === "updateGiftItem" || step === "shoppingWrite"), field);
+  }
+  const resolver = fs.readFileSync(path.join(here, "../resolver-src/resolveAmazonUrl.js"), "utf8");
+  assert.match(resolver, /isAmazonShortUrl/);
+  assert.match(resolver, /amazonProductUrl/);
+  assert.match(resolver, /Paste the product page link instead/);
 });

@@ -17,6 +17,7 @@ export function response(ctx) {
     price: !amazon && typeof result.price === "number" ? result.price : null,
     imageUrl: amazon || isAmazonImageUrl(result.imageUrl) ? null : result.imageUrl || null,
     variantNote: result.variantNote || null,
+    url: result.url || null,
   };
   return ctx.stash.preview;
 }
