@@ -20,7 +20,6 @@ export function request(ctx) {
     removeFriend: "friends",
     shoppingList: "shopping",
     myShoppingLists: "shoppingLists",
-    createShoppingList: "shoppingSummary",
     renameShoppingList: "shopping",
     shoppingPerson: "shoppingPerson",
     askForIdeas: "ideas",
@@ -86,7 +85,6 @@ export function response(ctx) {
     return shapeShopping(stash.rows || [], [], selector || stash.activeYear);
   }
   if (stash.shape === "shoppingLists") return shapeShoppingSummaries(stash.rows || []);
-  if (stash.shape === "shoppingSummary") return stash.result;
   if (stash.shape === "preview") {
     return stash.preview || { title: null, price: null, imageUrl: null, variantNote: null };
   }
@@ -109,6 +107,16 @@ export function response(ctx) {
     return stash.ideaResult || { ideas: [], message: "Ideas are unavailable right now." };
   }
   if (stash.shape === "received") return stash.received || [];
+  if (ctx.info.fieldName === "me") {
+    if (stash.result) return stash.result;
+    if (!stash.profile) return null;
+    return profileView(stash.profile, stash.userId, stash.email, stash.givenName);
+  }
+  if (ctx.info.fieldName === "updateGift") {
+    if (stash.result !== undefined) return stash.result;
+    if (!stash.currentGift) return null;
+    return ownerGiftView(stash.currentGift, [], false);
+  }
   if (stash.result !== undefined) return stash.result;
   return null;
 }

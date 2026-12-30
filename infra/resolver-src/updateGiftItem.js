@@ -126,5 +126,5 @@ export function response(ctx) {
   gift.membershipPhrase = value.membershipPhrase;
   gift.priceBand = value.priceBand;
   gift.priceBand = giftBand(gift);
-  return gift;
+  return finish(ctx, ownerGiftView(gift, [], false));
 }

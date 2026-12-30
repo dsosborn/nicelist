@@ -36,6 +36,10 @@ function profileName(ctx) {
   if (ctx.stash.profile && ctx.stash.profile.displayName) return ctx.stash.profile.displayName;
   return displayNameFrom(ctx.stash.givenName, ctx.stash.email);
 }
+function finish(ctx, value) {
+  ctx.stash.result = value;
+  return value;
+}
 `;
 
 const CODE_LIMIT = 32768;
