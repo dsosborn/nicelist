@@ -562,7 +562,7 @@ const previewSaves = new Set<string>();
 
 function PriceLine({ gift }: { gift: Parameters<typeof giftPriceText>[0] }) {
   const text = giftPriceText(gift);
-  return text ? <p>{text}</p> : null;
+  return text ? <p {...stylex.props(ui.price)}>{text}</p> : null;
 }
 
 function saveGiftPreview(

@@ -29,7 +29,7 @@ export function GiftLink({ url }: { url: string | null | undefined }) {
   const href = giftHref(url);
   if (!href) return null;
   return (
-    <a href={href} target="_blank" rel="noreferrer" {...stylex.props(ui.nav)}>
+    <a href={href} target="_blank" rel="noreferrer" {...stylex.props(ui.nav, ui.domain)}>
       {viewOnLabel(href)}
     </a>
   );

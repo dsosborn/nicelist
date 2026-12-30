@@ -1,15 +1,21 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { validateDocuments } from "../../scripts/generate-tokens.mjs";
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const repoRoot = path.resolve(frontendRoot, "../..");
 
 const color = (hex: string) => ({
   $type: "color",
   $value: { colorSpace: "srgb", components: [0, 0, 0], hex },
 });
+
+function read(rel: string) {
+  return fs.readFileSync(path.join(repoRoot, rel), "utf8");
+}
 
 describe("design tokens", () => {
   it("keeps the StyleX file in sync with the DTCG JSON", () => {
@@ -17,6 +23,27 @@ describe("design tokens", () => {
       cwd: frontendRoot,
       stdio: "pipe",
     });
+  });
+
+  it("emits CSS variables and the shared focus ring from the token files", () => {
+    const css = read("apps/frontend/src/ui/tokens/tokens.css");
+    const extensionCss = read("apps/extension/src/popup/tokens.css");
+    for (const sheet of [css, extensionCss]) {
+      expect(sheet).toContain("--color-focus: #96691f;");
+      expect(sheet).toContain("--color-focusHalo: #ffffff;");
+      expect(sheet).toContain("--color-borderStrong: #93765e;");
+      expect(sheet).toContain("--color-accent: #775b47;");
+      expect(sheet).toContain("--blur-card: 28px;");
+      expect(sheet).toContain("outline: 2px solid var(--color-focus);");
+      expect(sheet).toContain("outline-offset: 2px;");
+      expect(sheet).toContain("box-shadow: 0 0 0 6px var(--color-focusHalo);");
+      expect(sheet).toContain("@media (forced-colors: active)");
+      expect(sheet).toContain('[data-theme="dark"]');
+    }
+    expect(css).toContain("--color-statusOpenBg: #40372c;");
+    expect(css).toContain("--color-statusTakenBg: #443528;");
+    expect(css).toContain("--color-statusBoughtBg: #43322a;");
+    expect(css).toContain("--color-errorBg: #46352d;");
   });
 
   it("rejects a dark color that is not in the light file", () => {

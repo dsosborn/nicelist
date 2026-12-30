@@ -38,9 +38,9 @@ export const colors = stylex.defineVars({
 });
 
 export const font = stylex.defineVars({
-  family: "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
-  displayFamily: "Newsreader, Georgia, serif",
-  monoFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+  family: "var(--font-sans, 'Plus Jakarta Sans'), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
+  displayFamily: "var(--font-display, Newsreader), Georgia, serif",
+  monoFamily: "var(--font-mono, 'IBM Plex Mono'), ui-monospace, SFMono-Regular, Menlo, monospace",
   xsSize: "0.75rem",
   smSize: "0.875rem",
   bodySize: "1rem",

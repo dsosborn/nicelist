@@ -9,9 +9,15 @@ const samples = stylex.create({
     fontSize: font.bodySize,
   },
   title: {
-    fontFamily: font.family,
+    fontFamily: font.displayFamily,
     fontSize: font.titleSize,
     fontWeight: font.titleWeight,
+    lineHeight: font.titleLine,
+  },
+  mono: {
+    fontFamily: font.monoFamily,
+    fontSize: font.smSize,
+    lineHeight: font.smLine,
   },
   status: {
     fontFamily: font.family,
@@ -31,9 +37,10 @@ type Story = StoryObj<typeof meta>;
 export const Scale: Story = {
   render: () => (
     <div {...stylex.props(ui.stack)}>
-      <p {...stylex.props(samples.title)}>Title · 2.5rem · weight 500</p>
-      <p {...stylex.props(samples.body)}>Body · 1rem · system font</p>
+      <p {...stylex.props(samples.title)}>Title · Newsreader · 2.5rem · weight 500</p>
+      <p {...stylex.props(samples.body)}>Body · Plus Jakarta Sans · 1rem</p>
       <p {...stylex.props(samples.status)}>Status · 1rem · weight 600</p>
+      <p {...stylex.props(samples.mono)}>$18.42 · IBM Plex Mono</p>
     </div>
   ),
 };

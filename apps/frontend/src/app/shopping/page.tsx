@@ -258,7 +258,9 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
             {list.history.map((item) => (
               <li key={item.id}>
                 <span>{item.title}</span>
-                {item.price != null ? <span> {dollars(item.price)}</span> : null}
+                {item.price != null ? (
+                  <span {...stylex.props(ui.price)}> {dollars(item.price)}</span>
+                ) : null}
                 {item.againNextYear ? <span> Again</span> : null}
                 <Button
                   variant="quiet"
@@ -473,7 +475,12 @@ function PersonGifts({
               <span>
                 {giftTitle(gift)}
                 {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}
-                {giftPriceText(gift) ? ` · ${giftPriceText(gift)}` : ""} ·{" "}
+                {giftPriceText(gift) ? (
+                  <span {...stylex.props(ui.price)}> · {giftPriceText(gift)}</span>
+                ) : (
+                  ""
+                )}{" "}
+                ·{" "}
                 {slot.status === "OPEN"
                   ? "Available"
                   : slot.status === "PURCHASED"
@@ -605,7 +612,11 @@ function PlannedGifts({
             {giftTitle(gift)}
             {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}{" "}
             {gift.purchased ? "· purchased" : "· still to buy"}{" "}
-            {giftPriceText(gift) ?? ""}
+            {giftPriceText(gift) ? (
+              <span {...stylex.props(ui.price)}>{giftPriceText(gift)}</span>
+            ) : (
+              ""
+            )}
             {gift.timingPhrase ? ` · ${timingCopy[gift.timingPhrase]}` : ""}
             {gift.membershipPhrase
               ? ` · ${membershipCopy[gift.membershipPhrase]}`

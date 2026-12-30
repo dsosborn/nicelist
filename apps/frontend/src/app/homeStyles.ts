@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, font } from "@/ui/tokens.stylex";
+import { blur, colors, font, radius } from "@/ui/tokens.stylex";
 
 const HOVER = "@media (hover: hover) and (pointer: fine)";
 const NARROW = "@media (max-width: 800px)";
@@ -56,8 +56,9 @@ export const homeStyles = stylex.create({
     },
   },
   brand: {
-    fontSize: 18,
-    fontWeight: 600,
+    fontFamily: font.displayFamily,
+    fontSize: font.lgSize,
+    fontWeight: font.statusWeight,
     letterSpacing: "-0.04em",
     color: "#fff",
     textDecoration: "none",
@@ -108,11 +109,12 @@ export const homeStyles = stylex.create({
   },
   title: {
     maxWidth: 440,
+    fontFamily: font.displayFamily,
     fontSize: {
       default: 64,
       [NARROW]: 40,
     },
-    fontWeight: 500,
+    fontWeight: font.titleWeight,
     lineHeight: 0.92,
     letterSpacing: "-0.045em",
     textWrap: "balance",
@@ -128,8 +130,10 @@ export const homeStyles = stylex.create({
     minHeight: 68,
     padding: 8,
     paddingLeft: 22,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    backgroundColor: colors.glassFillStrong,
+    backdropFilter: `blur(${blur.card})`,
+    WebkitBackdropFilter: `blur(${blur.card})`,
     boxShadow: "0 18px 50px rgba(28, 16, 8, 0.28)",
   },
   label: {
@@ -200,24 +204,19 @@ export const homeStyles = stylex.create({
     borderStyle: "solid",
     borderRadius: 999,
     backgroundColor: {
-      default: "rgba(255, 255, 255, 0.14)",
+      default: colors.glassFillStrong,
       [HOVER]: {
-        ":hover": "rgba(255, 255, 255, 0.24)",
+        ":hover": colors.glassFillStrong,
       },
       [NARROW]: colors.surface,
     },
-    color: {
-      default: "#fff",
-      [NARROW]: colors.foreground,
-    },
-    borderColor: {
-      default: "rgba(255, 255, 255, 0.34)",
-      [NARROW]: colors.border,
-    },
+    color: colors.foreground,
+    borderColor: colors.borderStrong,
     fontFamily: "inherit",
-    fontSize: 14,
+    fontSize: font.smSize,
     cursor: "pointer",
-    backdropFilter: "blur(10px)",
+    backdropFilter: `blur(${blur.pill})`,
+    WebkitBackdropFilter: `blur(${blur.pill})`,
   },
   benefits: {
     padding: {
@@ -238,11 +237,12 @@ export const homeStyles = stylex.create({
   benefitsTitle: {
     maxWidth: 640,
     marginTop: 16,
+    fontFamily: font.displayFamily,
     fontSize: {
       default: 48,
       [NARROW]: 34,
     },
-    fontWeight: 500,
+    fontWeight: font.titleWeight,
     lineHeight: 1.05,
     letterSpacing: "-0.04em",
     textWrap: "balance",
@@ -267,8 +267,9 @@ export const homeStyles = stylex.create({
   },
   itemTitle: {
     marginTop: 12,
-    fontSize: 22,
-    fontWeight: 600,
+    fontFamily: font.displayFamily,
+    fontSize: font.xlSize,
+    fontWeight: font.statusWeight,
     letterSpacing: "-0.03em",
   },
   itemBody: {

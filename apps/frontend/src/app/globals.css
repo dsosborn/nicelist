@@ -1,4 +1,4 @@
-@import "../ui/tokens/focus.css";
+@import "../ui/tokens/tokens.css";
 
 @layer resets {
   html,

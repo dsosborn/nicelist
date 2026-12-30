@@ -18,6 +18,12 @@ const groupExports = [
 
 const internalGroups = new Set(["primitive"]);
 
+const FONT_VARIABLES = {
+  "Plus Jakarta Sans": "--font-sans",
+  Newsreader: "--font-display",
+  "IBM Plex Mono": "--font-mono",
+};
+
 const outputs = [
   {
     path: path.join(frontendDir, "src/ui/tokens.stylex.ts"),
@@ -40,9 +46,9 @@ const outputs = [
       ),
   },
   {
-    path: path.join(frontendDir, "src/ui/tokens/focus.css"),
+    path: path.join(frontendDir, "src/ui/tokens/tokens.css"),
     render: (light, dark) =>
-      renderFocusCss(
+      renderTokensCss(
         light,
         dark,
         `/* Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
@@ -50,9 +56,9 @@ const outputs = [
       ),
   },
   {
-    path: path.join(repoDir, "apps/extension/src/popup/focus.css"),
+    path: path.join(repoDir, "apps/extension/src/popup/tokens.css"),
     render: (light, dark) =>
-      renderFocusCss(
+      renderTokensCss(
         light,
         dark,
         `/* Generated from apps/frontend/src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
@@ -141,19 +147,33 @@ export const darkTheme = stylex.createTheme(colors, dark);
 `;
 }
 
-export function renderFocusCss(light, dark, header) {
+export function renderTokensCss(light, dark, header) {
+  const lightColors = cssVarBlock(light.color, "color");
+  const darkColors = cssVarBlock(dark.color, "color");
+  const shared = groupExports
+    .filter(([group]) => group !== "color")
+    .map(([group]) => cssVarBlock(light[group], group))
+    .join("\n");
+
   return `${header}
 
 :root {
-  --color-focus: ${cssValue(light.color.focus)};
-  --color-focusHalo: ${cssValue(light.color.focusHalo)};
+${lightColors}
+${shared}
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-focus: ${cssValue(dark.color.focus)};
-    --color-focusHalo: ${cssValue(dark.color.focusHalo)};
+  :root:not([data-theme="light"]) {
+${indent(darkColors)}
   }
+}
+
+:root[data-theme="light"] {
+${lightColors}
+}
+
+:root[data-theme="dark"] {
+${darkColors}
 }
 
 :focus-visible {
@@ -161,7 +181,28 @@ export function renderFocusCss(light, dark, header) {
   outline-offset: 2px;
   box-shadow: 0 0 0 6px var(--color-focusHalo);
 }
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}
 `;
+}
+
+function cssVarBlock(group, prefix) {
+  return tokenNames(group)
+    .map((name) => `  --${prefix}-${name}: ${cssValue(group[name])};`)
+    .join("\n");
+}
+
+function indent(block) {
+  return block
+    .split("\n")
+    .map((line) => `  ${line}`)
+    .join("\n");
 }
 
 function collectTokens(node, pathName = "") {
@@ -201,7 +242,10 @@ export function cssValue(token) {
     return `${token.$value.value}${token.$value.unit}`;
   }
   if (token.$type === "fontFamily") {
-    return token.$value.map(quoteFamily).join(", ");
+    const [primary, ...rest] = token.$value;
+    const loaded = FONT_VARIABLES[primary];
+    const stack = [loaded ? `var(${loaded}, ${quoteFamily(primary)})` : quoteFamily(primary)];
+    return [...stack, ...rest.map(quoteFamily)].join(", ");
   }
   if (token.$type === "fontWeight") {
     return String(token.$value);

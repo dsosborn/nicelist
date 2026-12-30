@@ -1,0 +1,190 @@
+/* Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+   Edit those JSON files, then run `pnpm tokens`. */
+
+:root {
+  --color-background: #faf7f2;
+  --color-canvasCream: #f6f1ea;
+  --color-surface: #ffffff;
+  --color-surfaceSubtle: #efe7dd;
+  --color-foreground: #1c1410;
+  --color-border: #e4d9cf;
+  --color-borderStrong: #93765e;
+  --color-muted: #5c4b40;
+  --color-accent: #775b47;
+  --color-accentGold: #c6953d;
+  --color-accentGoldFg: #1c1410;
+  --color-link: #1c1410;
+  --color-solidBg: #1c1410;
+  --color-solidFg: #ffffff;
+  --color-error: #8a3b24;
+  --color-errorBg: #f6e6e1;
+  --color-overlay: rgba(28, 16, 8, 0.45);
+  --color-statusOpen: #3f5130;
+  --color-statusOpenBg: #edf2e8;
+  --color-statusTaken: #855629;
+  --color-statusTakenBg: #f5ece1;
+  --color-statusBought: #7a4636;
+  --color-statusBoughtBg: #f3e8e4;
+  --color-focus: #96691f;
+  --color-focusHalo: #ffffff;
+  --color-glassFill: rgba(255, 255, 255, 0.72);
+  --color-glassFillStrong: rgba(255, 255, 255, 0.86);
+  --color-glassRim: rgba(255, 255, 255, 0.9);
+  --color-glassShadow: rgba(28, 20, 16, 0.08);
+  --font-family: var(--font-sans, 'Plus Jakarta Sans'), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-displayFamily: var(--font-display, Newsreader), Georgia, serif;
+  --font-monoFamily: var(--font-mono, 'IBM Plex Mono'), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-xsSize: 0.75rem;
+  --font-smSize: 0.875rem;
+  --font-bodySize: 1rem;
+  --font-lgSize: 1.125rem;
+  --font-xlSize: 1.375rem;
+  --font-h2Size: 1.75rem;
+  --font-titleSize: 2.5rem;
+  --font-xsLine: 1rem;
+  --font-smLine: 1.25rem;
+  --font-bodyLine: 1.5rem;
+  --font-lgLine: 1.625rem;
+  --font-xlLine: 1.75rem;
+  --font-h2Line: 2.125rem;
+  --font-titleLine: 2.875rem;
+  --font-regularWeight: 400;
+  --font-titleWeight: 500;
+  --font-statusWeight: 600;
+  --font-boldWeight: 700;
+  --space-xxs: 0.125rem;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.25rem;
+  --space-xxl: 1.5rem;
+  --space-xxxl: 2rem;
+  --space-section: 3rem;
+  --radius-none: 0px;
+  --radius-sm: 8px;
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+  --hit-min: 24px;
+  --hit-sm: 36px;
+  --hit-primary: 44px;
+  --hit-lg: 52px;
+  --blur-pill: 18px;
+  --blur-chrome: 24px;
+  --blur-card: 28px;
+  --blur-sheet: 32px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-background: #1c1410;
+    --color-canvasCream: #120c09;
+    --color-surface: #2a1e18;
+    --color-surfaceSubtle: #352720;
+    --color-foreground: #f6f1ea;
+    --color-border: #3d2e26;
+    --color-borderStrong: #ab8d79;
+    --color-muted: #c4b2a4;
+    --color-accent: #d4b59a;
+    --color-accentGold: #d6aa55;
+    --color-accentGoldFg: #1c1410;
+    --color-link: #f6f1ea;
+    --color-solidBg: #f6f1ea;
+    --color-solidFg: #1c1410;
+    --color-error: #f0c2b0;
+    --color-errorBg: #46352d;
+    --color-overlay: rgba(12, 8, 6, 0.62);
+    --color-statusOpen: #c5d4a4;
+    --color-statusOpenBg: #40372c;
+    --color-statusTaken: #e4c48a;
+    --color-statusTakenBg: #443528;
+    --color-statusBought: #e0b09a;
+    --color-statusBoughtBg: #43322a;
+    --color-focus: #d6aa55;
+    --color-focusHalo: #1c1410;
+    --color-glassFill: rgba(42, 30, 24, 0.72);
+    --color-glassFillStrong: rgba(42, 30, 24, 0.84);
+    --color-glassRim: rgba(246, 241, 234, 0.14);
+    --color-glassShadow: rgba(0, 0, 0, 0.36);
+  }
+}
+
+:root[data-theme="light"] {
+  --color-background: #faf7f2;
+  --color-canvasCream: #f6f1ea;
+  --color-surface: #ffffff;
+  --color-surfaceSubtle: #efe7dd;
+  --color-foreground: #1c1410;
+  --color-border: #e4d9cf;
+  --color-borderStrong: #93765e;
+  --color-muted: #5c4b40;
+  --color-accent: #775b47;
+  --color-accentGold: #c6953d;
+  --color-accentGoldFg: #1c1410;
+  --color-link: #1c1410;
+  --color-solidBg: #1c1410;
+  --color-solidFg: #ffffff;
+  --color-error: #8a3b24;
+  --color-errorBg: #f6e6e1;
+  --color-overlay: rgba(28, 16, 8, 0.45);
+  --color-statusOpen: #3f5130;
+  --color-statusOpenBg: #edf2e8;
+  --color-statusTaken: #855629;
+  --color-statusTakenBg: #f5ece1;
+  --color-statusBought: #7a4636;
+  --color-statusBoughtBg: #f3e8e4;
+  --color-focus: #96691f;
+  --color-focusHalo: #ffffff;
+  --color-glassFill: rgba(255, 255, 255, 0.72);
+  --color-glassFillStrong: rgba(255, 255, 255, 0.86);
+  --color-glassRim: rgba(255, 255, 255, 0.9);
+  --color-glassShadow: rgba(28, 20, 16, 0.08);
+}
+
+:root[data-theme="dark"] {
+  --color-background: #1c1410;
+  --color-canvasCream: #120c09;
+  --color-surface: #2a1e18;
+  --color-surfaceSubtle: #352720;
+  --color-foreground: #f6f1ea;
+  --color-border: #3d2e26;
+  --color-borderStrong: #ab8d79;
+  --color-muted: #c4b2a4;
+  --color-accent: #d4b59a;
+  --color-accentGold: #d6aa55;
+  --color-accentGoldFg: #1c1410;
+  --color-link: #f6f1ea;
+  --color-solidBg: #f6f1ea;
+  --color-solidFg: #1c1410;
+  --color-error: #f0c2b0;
+  --color-errorBg: #46352d;
+  --color-overlay: rgba(12, 8, 6, 0.62);
+  --color-statusOpen: #c5d4a4;
+  --color-statusOpenBg: #40372c;
+  --color-statusTaken: #e4c48a;
+  --color-statusTakenBg: #443528;
+  --color-statusBought: #e0b09a;
+  --color-statusBoughtBg: #43322a;
+  --color-focus: #d6aa55;
+  --color-focusHalo: #1c1410;
+  --color-glassFill: rgba(42, 30, 24, 0.72);
+  --color-glassFillStrong: rgba(42, 30, 24, 0.84);
+  --color-glassRim: rgba(246, 241, 234, 0.14);
+  --color-glassShadow: rgba(0, 0, 0, 0.36);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--color-focusHalo);
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}
