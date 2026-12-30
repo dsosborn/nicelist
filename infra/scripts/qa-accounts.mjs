@@ -328,14 +328,18 @@ function markProfile(account, now, secret, withEmail) {
     ":name": { S: account.displayName },
     ":qa": { BOOL: true },
     ":now": { S: now },
+    ":emailLower": { S: normalizeEmail(account.email) },
   };
-  let update =
-    "SET displayName = :name, qa = :qa, createdAt = if_not_exists(createdAt, :now), emailLower = if_not_exists(emailLower, :emailLower)";
-  values[":emailLower"] = { S: normalizeEmail(account.email) };
+  const clauses = [
+    "displayName = :name",
+    "qa = :qa",
+    "createdAt = if_not_exists(createdAt, :now)",
+  ];
   if (withEmail) {
-    update =
-      "SET displayName = :name, email = :email, emailLower = :emailLower, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
+    clauses.push("email = :email", "emailLower = :emailLower");
     values[":email"] = { S: account.email };
+  } else {
+    clauses.push("emailLower = if_not_exists(emailLower, :emailLower)");
   }
   aws(
     [
@@ -346,7 +350,7 @@ function markProfile(account, now, secret, withEmail) {
       "--key",
       JSON.stringify(profileKey(account.sub)),
       "--update-expression",
-      update,
+      `SET ${clauses.join(", ")}`,
       "--expression-attribute-values",
       JSON.stringify(values),
     ],

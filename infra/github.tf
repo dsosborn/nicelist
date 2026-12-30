@@ -111,8 +111,8 @@ resource "aws_iam_role_policy" "github_qa_accounts" {
         },
       ],
       [
-        for grant in each.value.dynamodb : {
-          Sid    = "Qa${grant.table}${try(grant.index, "Table")}"
+        for i, grant in each.value.dynamodb : {
+          Sid    = "QaDynamo${i}"
           Effect = "Allow"
           Action = grant.actions
           Resource = grant.index == "" ? local.github_qa_tables[grant.table] : "${local.github_qa_tables[grant.table]}/index/${grant.index}"

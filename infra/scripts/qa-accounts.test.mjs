@@ -136,6 +136,7 @@ function withFakeAws(users, run, overrides = {}, options = {}) {
       users,
       group: options.group !== false,
       profiles,
+      profileRows: options.profileRows || {},
       changeEmail: !!options.changeEmail,
     }),
   );
@@ -266,7 +267,19 @@ if (command === "list-user-pools") {
   if (!user) fail("UserNotFoundException");
   user.groups = Array.from(new Set([...(user.groups || []), flag("--group-name")]));
   save();
-} else if (command === "update-item" || command === "delete-item" || command === "put-item") {
+} else if (command === "update-item") {
+  const key = JSON.parse(flag("--key"));
+  const values = JSON.parse(flag("--expression-attribute-values") || "{}");
+  const expression = flag("--update-expression");
+  const row = state.profileRows[key.userId.S] || {};
+  if (expression.includes("emailLower = if_not_exists(emailLower, :emailLower)")) {
+    if (!row.emailLower) row.emailLower = values[":emailLower"].S;
+  } else if (expression.includes("emailLower = :emailLower")) {
+    row.emailLower = values[":emailLower"].S;
+  }
+  state.profileRows[key.userId.S] = row;
+  save();
+} else if (command === "delete-item" || command === "put-item") {
   // recorded above
 } else {
   fail("unexpected " + command);
@@ -311,6 +324,7 @@ if (command === "list-user-pools") {
       writes: () =>
         JSON.parse(fs.readFileSync(logFile, "utf8")).filter((args) => WRITE_COMMANDS.has(args[1])),
       users: () => JSON.parse(fs.readFileSync(stateFile, "utf8")).users,
+      profileRows: () => JSON.parse(fs.readFileSync(stateFile, "utf8")).profileRows,
       logs: () => logs.join(""),
     });
   } finally {
@@ -612,5 +626,25 @@ test("reset writes a normalized emailLower when it creates a missing profile", (
         .sort();
       assert.deepEqual(lowers, ["owner@example.com", "parent@example.com", "relative@example.com"]);
     },
+  );
+});
+
+test("reset does not overwrite an existing profile emailLower", () => {
+  withFakeAws(
+    {
+      ...qaUsers,
+      [USERNAMES.parent]: {
+        sub: "sub-parent",
+        email: "Parent@Example.com",
+        groups: ["qa"],
+      },
+    },
+    ({ profileRows }) => {
+      main();
+      assert.equal(profileRows()["sub-parent"].emailLower, "kept@example.com");
+      assert.equal(profileRows()["sub-relative"].emailLower, "relative@example.com");
+    },
+    {},
+    { profileRows: { "sub-parent": { emailLower: "kept@example.com" } } },
   );
 });
