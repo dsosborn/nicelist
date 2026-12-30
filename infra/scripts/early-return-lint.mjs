@@ -39,17 +39,6 @@ function patternNames(node, names) {
   }
 }
 
-function isFinishCall(node) {
-  return (
-    node &&
-    node.type === "CallExpression" &&
-    !node.optional &&
-    node.callee &&
-    node.callee.type === "Identifier" &&
-    node.callee.name === "finish"
-  );
-}
-
 function allowedEarlyReturnCall(node, source) {
   if (!node || node.type !== "CallExpression" || node.optional) return false;
   const callee = node.callee;
@@ -109,6 +98,30 @@ export function inspectResolverSource(source, functionName) {
     if (declared.includes("runtime")) {
       bugs.push({ function: functionName, reason: functionName + " declares or shadows runtime" });
     }
+    if (declared.includes("finish")) {
+      bugs.push({ function: functionName, reason: functionName + " declares or shadows finish" });
+    }
+
+    if (node.type === "WithStatement") {
+      bugs.push({ function: functionName, reason: functionName + " uses with" });
+    }
+    if (node.type === "Identifier" && (node.name === "globalThis" || node.name === "eval" || node.name === "Function")) {
+      bugs.push({ function: functionName, reason: functionName + " uses " + node.name });
+    }
+    if (node.type === "Identifier" && node.name === "finish") {
+      const directCall = parent && parent.type === "CallExpression" && parent.callee === node && !parent.optional;
+      if (!directCall) {
+        bugs.push({ function: functionName, reason: functionName + " references finish outside a direct finish(...) call" });
+      }
+    }
+    if (
+      node.type === "AssignmentExpression" &&
+      node.left &&
+      node.left.type === "Identifier" &&
+      node.left.name === "finish"
+    ) {
+      bugs.push({ function: functionName, reason: functionName + " assigns or rebinds finish" });
+    }
 
     if (node.type === "Identifier" && node.name === "runtime") {
       const importBinding = parent && parent.type === "ImportSpecifier" && parent.local === node;
@@ -142,11 +155,13 @@ export function inspectResolverSource(source, functionName) {
     }
 
     if (allowedEarlyReturnCall(node, source)) {
+      if (node.arguments.length !== 1) {
+        bugs.push({ function: functionName, reason: functionName + " earlyReturn must take exactly one argument" });
+      }
       const argNode = node.arguments[0];
       calls.push({
         function: functionName,
         arg: argNode ? source.slice(argNode.start, argNode.end) : "",
-        finish: isFinishCall(argNode),
         line: node.loc.start.line,
       });
     }
@@ -201,7 +216,6 @@ export function findEarlyReturnBugs({ srcDir, manifest, allowlistPath = DEFAULT_
   const used = new Set();
   const grouped = new Map();
   for (const call of collected.calls) {
-    if (call.finish) continue;
     const key = call.function + "\0" + call.arg;
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(call);
@@ -213,7 +227,7 @@ export function findEarlyReturnBugs({ srcDir, manifest, allowlistPath = DEFAULT_
     if (!entry) {
       bugs.push({
         function: functionName,
-        reason: functionName + " earlyReturn(" + arg + ") is not finish() and is not on the allowlist",
+        reason: functionName + " earlyReturn(" + arg + ") is not on the allowlist",
       });
       continue;
     }

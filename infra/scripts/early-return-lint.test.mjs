@@ -103,6 +103,35 @@ export function response(ctx) { return null; }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("a finish() earlyReturn still needs an allowlist entry", () => {
+  const dir = copySrc();
+  const file = path.join(dir, "updateGiftItem.js");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("runtime.earlyReturn(null);", "runtime.earlyReturn(finish(ctx, ctx.stash.list));"));
+  const allowlist = JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
+  allowlist.entries = allowlist.entries.filter((entry) => entry.function !== "updateGiftItem");
+  const nextAllowlist = path.join(dir, "allowlist.json");
+  fs.writeFileSync(nextAllowlist, JSON.stringify(allowlist));
+  const bugs = findEarlyReturnBugs({ srcDir: dir, manifest, allowlistPath: nextAllowlist });
+  assert.equal(bugs.some((bug) => bug.function === "updateGiftItem"), true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a local finish function fails the lint", () => {
+  const bugs = probeBugs(`function finish(ctx, v) { return v; }\nruntime.earlyReturn(finish(ctx, true));`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("finish")), true);
+});
+
+test("an earlyReturn call with a second argument fails", () => {
+  const bugs = probeBugs(`runtime.earlyReturn(null, { skipTo: "END" });`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("exactly one argument")), true);
+});
+
+test("globalThis, eval, Function, and with fail the lint", () => {
+  for (const body of ["globalThis.x = 1;", "eval('1');", "Function('return 1');", "with (ctx) { return ctx; }"]) {
+    assert.equal(probeBugs(body).length > 0, true, body);
+  }
+});
+
 test("an unused allowlist entry fails", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-unused-"));
   fs.writeFileSync(path.join(dir, "probe.js"), `export function request() { return {}; }\nexport function response() { return null; }\n`);

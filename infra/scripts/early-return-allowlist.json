@@ -43,6 +43,18 @@
       "reason": "There are no poke rows to delete, so the poke delete is skipped before deleteListRow or the friend refresh."
     },
     {
+      "function": "batchShopping",
+      "arg": "finish(ctx, true)",
+      "count": 1,
+      "reason": "The first shopping delete window is empty, so finish(ctx, true) stores the Boolean result before the response handler is skipped."
+    },
+    {
+      "function": "batchShoppingNext",
+      "arg": "finish(ctx, true)",
+      "count": 1,
+      "reason": "The second shopping delete window is empty, so finish(ctx, true) stores the Boolean result before the response handler is skipped."
+    },
+    {
       "function": "batchProfiles",
       "arg": "{ data: {} }",
       "count": 1,
@@ -145,6 +157,12 @@
       "reason": "getListManage found no list, so the list patch is skipped and the mutation returns null."
     },
     {
+      "function": "pokeWrite",
+      "arg": "finish(ctx, ctx.stash.result)",
+      "count": 1,
+      "reason": "The existing poke is already in stash.result; finish() keeps that payload for invokeNotify and the pipeline response."
+    },
+    {
       "function": "preparePayment",
       "arg": "ctx.stash.payment",
       "count": 4,
@@ -161,6 +179,12 @@
       "arg": "null",
       "count": 1,
       "reason": "getListManage found no list, so the gift write is skipped and the mutation returns null."
+    },
+    {
+      "function": "putProfileIfMissing",
+      "arg": "finish(ctx, profileView(ctx.stash.profile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName))",
+      "count": 1,
+      "reason": "The existing profile is shaped with profileView and finish() so Query.me still returns Profile!."
     },
     {
       "function": "queryClaims",
@@ -217,16 +241,40 @@
       "reason": "The given-gift row is written only when setPurchased marks a linked person purchased; otherwise stash.result is unchanged."
     },
     {
+      "function": "removeChildEdges",
+      "arg": "finish(ctx, true)",
+      "count": 1,
+      "reason": "finish(ctx, true) stores the Boolean removeChild result when there are no relationship keys to delete."
+    },
+    {
       "function": "reserveWrite",
       "arg": "null",
       "count": 1,
       "reason": "getListOpen already failed closed, so the reservation write is skipped and the mutation returns null."
     },
     {
+      "function": "reserveWrite",
+      "arg": "finish(ctx, shopperGiftView(gift, ctx.stash.claims, ctx.stash.userId, ctx.stash.associateTag, false))",
+      "count": 1,
+      "reason": "The caller already reserved the gift; finish() returns the shopper gift view without writing again."
+    },
+    {
       "function": "setGoal",
       "arg": "null",
       "count": 1,
       "reason": "getListManage found no list, so the goal write is skipped and the mutation returns null."
+    },
+    {
+      "function": "shapeThanks",
+      "arg": "finish(ctx, null)",
+      "count": 1,
+      "reason": "The thank-you query found no list, so finish(ctx, null) stores the nullable query result."
+    },
+    {
+      "function": "shapeThanks",
+      "arg": "finish(ctx, shaped)",
+      "count": 1,
+      "reason": "finish(ctx, shaped) stores the thank-you payload before the response handler is skipped."
     },
     {
       "function": "shoppingWrite",
@@ -248,6 +296,12 @@
     },
     {
       "function": "syncClaims",
+      "arg": "finish(ctx, ownerGiftView(ctx.stash.currentGift, [], false))",
+      "count": 1,
+      "reason": "Quantity did not change and the gift is present, so finish() returns the owner gift view and skips the claim write."
+    },
+    {
+      "function": "syncClaims",
       "arg": "{ ok: true }",
       "count": 1,
       "reason": "Quantity did not change and currentGift is absent, so stash.result is left as the earlier updateGiftItem value."
@@ -262,7 +316,7 @@
       "function": "thanksOpen",
       "arg": "list",
       "count": 1,
-      "reason": "thankYouList only reads the list; the request already stored it in stash.list and skips the thanksOpenedAt write."
+      "reason": "thankYouList skips the thanksOpenedAt write; if the list is not yet opened, this path sets stash.list to null before returning the loaded list."
     },
     {
       "function": "updateGiftItem",
