@@ -42,6 +42,10 @@ pnpm test:e2e
 pnpm storybook
 ```
 
+## Release flow
+
+Development PRs target `integration`. A merge there applies Terraform to the dev workspace only. Production deploys when a release PR from `integration` (or an emergency `hotfix/*` PR) merges into `main`. See [`docs/release.md`](docs/release.md).
+
 ## Terraform and workspaces
 
 Terraform uses the encrypted, versioned S3 backend with a DynamoDB lock table. Copy `infra/backend.hcl.example` to `infra/backend.hcl` (gitignored) and initialize:

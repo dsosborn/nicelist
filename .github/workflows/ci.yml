@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: [main, master, integration]
 
 jobs:
   test:
@@ -98,9 +98,35 @@ jobs:
               });
             }
 
+  release-source:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require integration or hotfix for PRs into main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" != "main" ] && [ "$BASE" != "master" ]; then
+            echo "PR targets $BASE; any head is allowed."
+            exit 0
+          fi
+          if [ "$HEAD" = "integration" ]; then
+            echo "Release PR from integration."
+            exit 0
+          fi
+          case "$HEAD" in
+            hotfix/?*)
+              echo "Hotfix PR from $HEAD."
+              exit 0
+              ;;
+          esac
+          echo "PRs into $BASE must come from integration or hotfix/* (got $HEAD)."
+          exit 1
+
   deploy:
     needs: test
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && vars.AWS_DEPLOY_ROLE_ARN != ''
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration') && vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     concurrency:
       group: deploy
@@ -129,16 +155,20 @@ jobs:
             -backend-config="region=us-east-1" \
             -backend-config="dynamodb_table=${{ vars.TFSTATE_LOCK_TABLE }}" \
             -backend-config="encrypt=true"
-      - name: Apply dev workspace then production
+      - name: Apply Terraform
         env:
           TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
           TF_VAR_aws_profile: ""
+          APPLY_PRODUCTION: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
         run: |
           terraform -chdir=infra workspace select dev
           terraform -chdir=infra apply -input=false -auto-approve
-          terraform -chdir=infra workspace select default
-          terraform -chdir=infra apply -input=false -auto-approve
+          if [ "$APPLY_PRODUCTION" = "true" ]; then
+            terraform -chdir=infra workspace select default
+            terraform -chdir=infra apply -input=false -auto-approve
+          fi
       - name: Publish the static export
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         env:
           NEXT_PUBLIC_COGNITO_USER_POOL_ID: ${{ vars.NEXT_PUBLIC_COGNITO_USER_POOL_ID }}
           NEXT_PUBLIC_COGNITO_APP_CLIENT_ID: ${{ vars.NEXT_PUBLIC_COGNITO_APP_CLIENT_ID }}
@@ -154,6 +184,7 @@ jobs:
           aws s3 sync apps/frontend/out "s3://${{ vars.SITE_BUCKET }}" --delete
           aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" --paths "/*"
       - name: Run Playwright smoke tests against production
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         env:
           SMOKE_BASE_URL: https://nicelist.co
           SMOKE_LIST_TOKEN: ${{ secrets.SMOKE_LIST_TOKEN }}
