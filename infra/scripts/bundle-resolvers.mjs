@@ -140,27 +140,129 @@ const srcDir = path.join(root, "resolver-src");
 const outDir = path.join(root, "resolvers/built");
 fs.mkdirSync(outDir, { recursive: true });
 
-const sizes = [];
-for (const file of fs.readdirSync(srcDir)) {
-  if (!file.endsWith(".js")) continue;
-  const source = fs.readFileSync(path.join(srcDir, file), "utf8");
+function splitResolver(source) {
   const imports = [];
   const bodyLines = [];
   for (const line of source.split("\n")) {
     if (line.startsWith("import ")) imports.push(line);
     else bodyLines.push(line);
   }
-  const body = bodyLines.join("\n").trim();
+  return { imports: imports.join("\n"), body: bodyLines.join("\n").trim() };
+}
+
+function bundleBody(imports, body) {
   const used = keptChunks(library, body);
   const consts = used.filter((chunk) => chunk.kind === "const").map((chunk) => chunk.code);
   const functions = used.filter((chunk) => chunk.kind === "function").map((chunk) => chunk.code);
-  const bundled =
-    [imports.join("\n"), ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
+  return [imports, ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
+}
+
+function shapesOf(source) {
+  const start = source.indexOf("const shapes = {");
+  const end = source.indexOf("};", start);
+  const shapes = {};
+  for (const match of source.slice(start, end).matchAll(/(\w+):\s*"(\w+)"/g)) shapes[match[1]] = match[2];
+  return shapes;
+}
+
+function skipQuoted(body, j) {
+  const quote = body[j];
+  j += 1;
+  while (j < body.length) {
+    if (body[j] === "\\") {
+      j += 2;
+      continue;
+    }
+    if (body[j] === quote) return j + 1;
+    j += 1;
+  }
+  return j;
+}
+
+function matchPair(body, openAt, open, close) {
+  let depth = 0;
+  for (let j = openAt; j < body.length; j += 1) {
+    const char = body[j];
+    if (char === '"' || char === "'" || char === "`") {
+      j = skipQuoted(body, j) - 1;
+      continue;
+    }
+    if (char === open) depth += 1;
+    else if (char === close) {
+      depth -= 1;
+      if (depth === 0) return j;
+    }
+  }
+  return body.length - 1;
+}
+
+function topLevelStatements(body) {
+  const statements = [];
+  let i = 0;
+  while (i < body.length) {
+    while (i < body.length && /\s/.test(body[i])) i += 1;
+    if (i >= body.length) break;
+    let j = i;
+    if (body.startsWith("if", i)) {
+      const condEnd = matchPair(body, body.indexOf("(", i), "(", ")");
+      j = condEnd + 1;
+      while (j < body.length && /\s/.test(body[j])) j += 1;
+      if (body[j] === "{") j = matchPair(body, j, "{", "}") + 1;
+      else {
+        while (j < body.length && body[j] !== ";") j += 1;
+        if (body[j] === ";") j += 1;
+      }
+    } else {
+      while (j < body.length && body[j] !== ";") j += 1;
+      if (body[j] === ";") j += 1;
+    }
+    statements.push(body.slice(i, j).trim());
+    i = j;
+  }
+  return statements;
+}
+
+function pipelineSourceFor(source, field) {
+  const shapes = shapesOf(source);
+  const shape = shapes[field] || "";
+  const requestAt = source.indexOf("export function request");
+  const responseAt = source.indexOf("export function response");
+  const request = source.slice(requestAt, responseAt).trim();
+  const responseBody = source.slice(source.indexOf("{", responseAt) + 1, source.lastIndexOf("}"));
+  const kept = topLevelStatements(responseBody).filter((statement) => {
+    if (statement.startsWith("if (stash.shape === ")) return statement.startsWith(`if (stash.shape === "${shape}")`);
+    if (statement.startsWith('if (ctx.info.fieldName === "me")')) return field === "me";
+    if (statement.startsWith('if (ctx.info.fieldName === "updateGift")')) return field === "updateGift";
+    return true;
+  });
+  return `${source.slice(0, requestAt)} ${request}\n\nexport function response(ctx) {\n  ${kept.join("\n  ")}\n}\n`;
+}
+
+const sizes = [];
+function writeBundle(file, source) {
+  const { imports, body } = splitResolver(source);
+  const bundled = bundleBody(imports, body);
   if (bundled.length > CODE_LIMIT) {
     throw new Error(`${file} is ${bundled.length} characters; CI allows ${CODE_LIMIT}`);
   }
   fs.writeFileSync(path.join(outDir, file), bundled);
   sizes.push([bundled.length, file]);
+}
+
+const stalePipeline = path.join(outDir, "pipeline.js");
+if (fs.existsSync(stalePipeline)) fs.unlinkSync(stalePipeline);
+
+const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.json"), "utf8"));
+const pipelineSource = fs.readFileSync(path.join(srcDir, "pipeline.js"), "utf8");
+
+for (const file of fs.readdirSync(srcDir)) {
+  if (!file.endsWith(".js") || file === "pipeline.js") continue;
+  writeBundle(file, fs.readFileSync(path.join(srcDir, file), "utf8"));
+}
+
+for (const key of Object.keys(manifest.pipelines)) {
+  const field = key.split(".")[1];
+  writeBundle(`pipeline.${key}.js`, pipelineSourceFor(pipelineSource, field));
 }
 
 sizes.sort((a, b) => b[0] - a[0]);

@@ -252,23 +252,26 @@ export function findEarlyReturnBugs({ srcDir, manifest, allowlistPath = DEFAULT_
 
   for (const [key, calls] of grouped) {
     const [functionName, arg] = key.split("\0");
-    const entry = entries.find((item) => item.function === functionName && item.arg === arg);
-    if (!entry) {
+    const matching = entries.filter((item) => item.function === functionName && item.arg === arg);
+    if (!matching.length) {
       bugs.push({
         function: functionName,
         reason: functionName + " earlyReturn(" + arg + ") is not on the allowlist",
       });
       continue;
     }
-    used.add(entry);
-    if (entry.count !== calls.length) {
+    matching.forEach((entry) => used.add(entry));
+    const expected = matching.reduce((sum, entry) => sum + entry.count, 0);
+    if (expected !== calls.length) {
       bugs.push({
         function: functionName,
-        reason: functionName + " earlyReturn(" + arg + ") count is " + calls.length + ", allowlist expects " + entry.count,
+        reason: functionName + " earlyReturn(" + arg + ") count is " + calls.length + ", allowlist expects " + expected,
       });
     }
-    if (!entry.reason || !String(entry.reason).trim()) {
-      bugs.push({ function: functionName, reason: functionName + " allowlist entry for " + arg + " needs a reason" });
+    for (const entry of matching) {
+      if (!entry.reason || !String(entry.reason).trim()) {
+        bugs.push({ function: functionName, reason: functionName + " allowlist entry for " + arg + " needs a reason" });
+      }
     }
   }
 

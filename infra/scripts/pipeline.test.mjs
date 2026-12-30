@@ -53,7 +53,7 @@ function keyOf(map) {
 }
 
 function runPipeline(field, args, store, identity) {
-  const pipeline = loadResolver("pipeline");
+  const pipeline = loadResolver("pipeline." + (field === "me" ? "Query." : "Mutation.") + field);
   const ctx = {
     args,
     stash: {},

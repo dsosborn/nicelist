@@ -84,6 +84,34 @@ export function response(ctx) {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("two allowlist entries can share a function and argument when each skip has its own reason", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-split-"));
+  fs.writeFileSync(
+    path.join(dir, "probe.js"),
+    `import { runtime } from "@aws-appsync/utils";
+export function request(ctx) {
+  if (!ctx.args.id) runtime.earlyReturn(null);
+  if (!ctx.args.url) runtime.earlyReturn(null);
+  return {};
+}
+export function response(ctx) { return null; }
+`,
+  );
+  const allowlist = path.join(dir, "allowlist.json");
+  fs.writeFileSync(
+    allowlist,
+    JSON.stringify({
+      entries: [
+        { function: "probe", arg: "null", count: 1, reason: "missing id" },
+        { function: "probe", arg: "null", count: 1, reason: "missing url" },
+      ],
+    }),
+  );
+  const bugs = findEarlyReturnBugs({ srcDir: dir, manifest: { pipelines: { "Q.x": ["probe"] } }, allowlistPath: allowlist });
+  assert.deepEqual(bugs, []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("an allowlist count mismatch fails", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-count-"));
   fs.writeFileSync(
