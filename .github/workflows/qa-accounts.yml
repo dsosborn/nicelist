@@ -4,15 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       parent_email:
-        description: Inbox for qa-parent (you must control this address)
+        description: Inbox for qa-parent; must be unused or already in the QA group
         required: true
         type: string
       relative_email:
-        description: Inbox for qa-relative (you must control this address)
+        description: Inbox for qa-relative; must be unused or already in the QA group
         required: true
         type: string
       owner_email:
-        description: Inbox for qa-owner (you must control this address)
+        description: Inbox for qa-owner; must be unused or already in the QA group
         required: true
         type: string
 

@@ -12,7 +12,7 @@ Testers use the live site, [https://nicelist.co](https://nicelist.co), with thre
 
 Sign-in is email and password. The password is the `QA_ACCOUNT_PASSWORD` repository secret. It is not written in this repo.
 
-Create or reset the accounts from the Actions tab: **QA accounts**, branch **main**. Enter three inboxes you control. Re-running resets the password and does not send Cognito mail. The workflow also:
+Create or reset the accounts from the Actions tab: **QA accounts**, branch **main**. Enter three inboxes you control. Re-running resets the password and does not send Cognito mail. The workflow refuses to reset an existing account that is not already in the QA group. The workflow also:
 
 - puts each user in the Cognito group `qa`
 - marks their profile `qa` so the daily reminder skips them
