@@ -1,60 +1,59 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parse } from "acorn";
 
-const CALL = /runtime(?:\.earlyReturn|\[\s*["']earlyReturn["']\s*\])\s*\(/g;
-const MARKER = /\/\/\s*early-return-null:\s*\S/;
+const NULL_MARKER = /early-return-null:\s*\S/;
+const PASS_MARKER = /early-return-passthrough:\s*\S/;
 
-function skipString(source, index) {
-  const quote = source[index];
-  let i = index + 1;
-  while (i < source.length) {
-    if (source[i] === "\\") {
-      i += 2;
-      continue;
-    }
-    if (source[i] === quote) return i + 1;
-    i += 1;
+function walk(node, visit) {
+  if (!node || typeof node !== "object") return;
+  visit(node);
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) value.forEach((child) => walk(child, visit));
+    else if (value && typeof value.type === "string") walk(value, visit);
   }
-  return source.length;
 }
 
-function readCall(source, openParen) {
-  let i = openParen + 1;
-  let depth = 1;
-  while (i < source.length && depth) {
-    const char = source[i];
-    if (char === '"' || char === "'" || char === "`") {
-      i = skipString(source, i);
-      continue;
-    }
-    if (char === "(") depth += 1;
-    else if (char === ")") depth -= 1;
-    i += 1;
+function isEarlyReturnCallee(callee) {
+  if (!callee || callee.type !== "MemberExpression") return false;
+  if (!callee.object || callee.object.type !== "Identifier" || callee.object.name !== "runtime") return false;
+  if (!callee.computed && callee.property && callee.property.type === "Identifier") {
+    return callee.property.name === "earlyReturn";
   }
-  return { arg: source.slice(openParen + 1, i - 1).trim(), end: i };
+  return callee.computed && callee.property && callee.property.type === "Literal" && callee.property.value === "earlyReturn";
 }
 
-function lineAt(source, index) {
-  const start = source.lastIndexOf("\n", index - 1) + 1;
-  const end = source.indexOf("\n", index);
-  return source.slice(start, end === -1 ? source.length : end);
+function isFinishCall(node) {
+  return node && node.type === "CallExpression" && node.callee && node.callee.type === "Identifier" && node.callee.name === "finish";
+}
+
+function isNullLiteral(node) {
+  return node && node.type === "Literal" && node.value === null;
+}
+
+function commentsFor(comments, node) {
+  return comments.filter((comment) => comment.loc.start.line === node.loc.start.line || comment.end <= node.start && node.start - comment.end < 3);
 }
 
 export function findEarlyReturnCalls(source) {
+  const comments = [];
+  const ast = parse(source, {
+    ecmaVersion: "latest",
+    sourceType: "module",
+    locations: true,
+    onComment: comments,
+  });
   const calls = [];
-  CALL.lastIndex = 0;
-  let match;
-  while ((match = CALL.exec(source))) {
-    const open = match.index + match[0].length - 1;
-    const parsed = readCall(source, open);
+  walk(ast, (node) => {
+    if (node.type !== "CallExpression" || !isEarlyReturnCallee(node.callee)) return;
+    const argNode = node.arguments[0];
     calls.push({
-      index: match.index,
-      text: match[0],
-      arg: parsed.arg,
-      line: lineAt(source, match.index),
+      arg: argNode ? source.slice(argNode.start, argNode.end) : "",
+      argNode,
+      comments: commentsFor(comments, node).map((comment) => comment.value),
+      line: node.loc.start.line,
     });
-    CALL.lastIndex = parsed.end;
-  }
+  });
   return calls;
 }
 
@@ -76,8 +75,9 @@ export function findEarlyReturnBugs({ srcDir, manifest }) {
     }
     const source = fs.readFileSync(file, "utf8");
     for (const call of findEarlyReturnCalls(source)) {
-      if (call.arg === "null") {
-        if (!MARKER.test(call.line)) {
+      const text = call.comments.join("\n");
+      if (isNullLiteral(call.argNode)) {
+        if (!NULL_MARKER.test(text)) {
           bugs.push({
             function: name,
             reason: name + " earlyReturn(null) needs an inline // early-return-null: <reason> marker",
@@ -85,10 +85,11 @@ export function findEarlyReturnBugs({ srcDir, manifest }) {
         }
         continue;
       }
-      if (!/^finish\s*\(/.test(call.arg)) {
+      if (isFinishCall(call.argNode)) continue;
+      if (!PASS_MARKER.test(text)) {
         bugs.push({
           function: name,
-          reason: name + " earlyReturn(" + call.arg + ") must go through finish()",
+          reason: name + " earlyReturn(" + call.arg + ") must go through finish() or carry // early-return-passthrough: <reason>",
         });
       }
     }

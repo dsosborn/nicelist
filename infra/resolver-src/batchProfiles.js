@@ -37,7 +37,7 @@ export function request(ctx) {
   const trimmed = ids.slice(0, 50);
   if (!trimmed.length) {
     ctx.stash.profiles = {};
-    runtime.earlyReturn(null); // early-return-null: no profile ids to load
+    runtime.earlyReturn({ data: {} }); // early-return-passthrough: stash already holds the pipeline state
   }
   const keys = trimmed.map((id) => util.dynamodb.toMapValues({ userId: id }));
   const tables = {};

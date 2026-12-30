@@ -3,7 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   const field = ctx.info.fieldName;
   const list = ctx.stash.list;
-  if (!list) runtime.earlyReturn(null); // early-return-null: missing child list
+  if (!list) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   const managers = managerIdsOf(list).slice();
   if (field === "removeCoManager") {
     const next = managers.filter((managerId) => managerId !== ctx.args.userId);

@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const rows = ctx.stash.gifts || [];
-  if (!rows.length || ctx.stash.notFound) runtime.earlyReturn(null); // early-return-null: no gift rows to delete
+  if (!rows.length || ctx.stash.notFound) runtime.earlyReturn({ unprocessedItems: {} }); // early-return-passthrough: stash already holds the pipeline state
   const keys = rows
     .slice(0, 25)
     .map((row) => util.dynamodb.toMapValues({ listId: ctx.stash.listId, sk: row.sk }));

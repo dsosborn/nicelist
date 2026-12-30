@@ -1,7 +1,7 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: missing list, getListOpen already failed closed
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
   const choice = pickReserve(ctx.stash.claims || [], ctx.stash.userId);

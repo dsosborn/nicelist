@@ -6,10 +6,10 @@ export function request(ctx) {
   ctx.stash.activeYear = year;
   const sk = shoppingListKey(year);
   const existing = rows.find((row) => row.sk === sk);
-  if (existing) runtime.earlyReturn(null); // early-return-null: current shopping list already exists
+  if (existing) runtime.earlyReturn(existing); // early-return-passthrough: stash already holds the pipeline state
   if (year === 2026) {
     const legacy = rows.find((row) => row.sk === "LIST");
-    if (legacy) runtime.earlyReturn(null); // early-return-null: legacy shopping list already exists
+    if (legacy) runtime.earlyReturn(legacy); // early-return-passthrough: stash already holds the pipeline state
   }
   const name = "Christmas " + year;
   ctx.stash.createdListName = name;

@@ -3,13 +3,13 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   if (ctx.stash.notFound || !ctx.stash.listId) {
     ctx.stash.gifts = [];
-    runtime.earlyReturn(null); // early-return-null: gifts skipped or list missing
+    runtime.earlyReturn({ items: [] }); // early-return-passthrough: stash already holds the pipeline state
   }
   if (ctx.stash.shape === "shop" && !canShop(ctx.stash.list, ctx.stash.userId, ctx.stash.friendIds || [])) {
     ctx.stash.notFound = true;
     ctx.stash.list = null;
     ctx.stash.gifts = [];
-    runtime.earlyReturn(null); // early-return-null: gifts skipped or list missing
+    runtime.earlyReturn({ items: [] }); // early-return-passthrough: stash already holds the pipeline state
   }
   return {
     operation: "Query",

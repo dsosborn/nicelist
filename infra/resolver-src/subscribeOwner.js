@@ -4,7 +4,7 @@ export function request(ctx) {
   if (!canManage(ctx.stash.list, ctx.stash.userId)) {
     util.error("This list wasn't found.");
   }
-  runtime.earlyReturn(null); // early-return-null: subscription handshake has no gift payload
+  runtime.earlyReturn({ ok: true }); // early-return-passthrough: stash already holds the pipeline state
 }
 
 export function response() {

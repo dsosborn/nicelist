@@ -88,7 +88,7 @@ export function request(ctx) {
     };
   }
   if (field === "declineFriendRequest") {
-    if (!hasSk(rows, "FRIEND_IN#" + other)) runtime.earlyReturn(null); // early-return-null: no incoming request to decline
+    if (!hasSk(rows, "FRIEND_IN#" + other)) runtime.earlyReturn({ ok: true }); // early-return-passthrough: stash already holds the pipeline state
     return {
       operation: "TransactWriteItems",
       transactItems: [
@@ -106,7 +106,7 @@ export function request(ctx) {
     };
   }
   if (field === "cancelFriendRequest") {
-    if (!hasSk(rows, "FRIEND_OUT#" + other)) runtime.earlyReturn(null); // early-return-null: no outgoing request to cancel
+    if (!hasSk(rows, "FRIEND_OUT#" + other)) runtime.earlyReturn({ ok: true }); // early-return-passthrough: stash already holds the pipeline state
     return {
       operation: "TransactWriteItems",
       transactItems: [
@@ -123,7 +123,7 @@ export function request(ctx) {
       ],
     };
   }
-  if (!hasSk(rows, "FRIEND#" + other)) runtime.earlyReturn(null); // early-return-null: already not friends
+  if (!hasSk(rows, "FRIEND#" + other)) runtime.earlyReturn({ ok: true }); // early-return-passthrough: stash already holds the pipeline state
   return {
     operation: "TransactWriteItems",
     transactItems: [

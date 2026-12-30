@@ -8,7 +8,7 @@ export function request(ctx) {
       userId: ctx.stash.userId,
       email: ctx.stash.email || "",
     };
-    runtime.earlyReturn(null); // early-return-null: payment payload is already in stash
+    runtime.earlyReturn(ctx.stash.payment); // early-return-passthrough: stash already holds the pipeline state
   }
   if (!ctx.stash.list) util.error("This list wasn't found.");
   if (field === "refundContribution") {
@@ -20,7 +20,7 @@ export function request(ctx) {
         contributionId: ctx.args.contributionId,
         revealed: false,
       };
-      runtime.earlyReturn(null); // early-return-null: payment payload is already in stash
+      runtime.earlyReturn(ctx.stash.payment); // early-return-passthrough: stash already holds the pipeline state
     }
     util.error("Contributions can't be refunded after reveal.");
   }
@@ -34,7 +34,7 @@ export function request(ctx) {
       userId: ctx.stash.userId,
       listId: ctx.stash.list.id,
     };
-    runtime.earlyReturn(null); // early-return-null: payment payload is already in stash
+    runtime.earlyReturn(ctx.stash.payment); // early-return-passthrough: stash already holds the pipeline state
   }
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
@@ -56,7 +56,7 @@ export function request(ctx) {
     amountCents: ctx.args.amountCents,
     shopperName: profileName(ctx),
   };
-  runtime.earlyReturn(null); // early-return-null: payment payload is already in stash
+  runtime.earlyReturn(ctx.stash.payment); // early-return-passthrough: stash already holds the pipeline state
 }
 
 export function response(ctx) {

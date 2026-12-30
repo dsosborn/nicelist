@@ -97,3 +97,15 @@ test("findEarlyReturnCalls sees both dotted and computed calls", () => {
     ["null", "finish(ctx, true)"],
   );
 });
+
+test("comments and regex literals do not hide an earlyReturn call", () => {
+  const calls = findEarlyReturnCalls(`
+    // runtime.earlyReturn(null)
+    const pattern = /runtime\\.earlyReturn\\(/;
+    runtime.earlyReturn({ data: {} }); // early-return-passthrough: empty batch
+  `);
+  assert.deepEqual(
+    calls.map((call) => call.arg),
+    ["{ data: {} }"],
+  );
+});

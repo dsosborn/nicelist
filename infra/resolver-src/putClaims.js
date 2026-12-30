@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const gift = ctx.stash.gift;
-  if (!gift) runtime.earlyReturn(null); // early-return-null: gift write did not produce a gift
+  if (!gift) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     .filter((slot) => slot <= gift.quantity)
     .map(() => util.autoId());

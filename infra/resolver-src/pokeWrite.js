@@ -33,7 +33,7 @@ export function request(ctx) {
       band: band,
       createdAt: choice.poke.createdAt || null,
     };
-    runtime.earlyReturn(finish(ctx, ctx.stash.result));
+    runtime.earlyReturn(ctx.stash.result); // early-return-passthrough: stash already holds the pipeline state
   }
   const now = util.time.nowISO8601();
   const sk = pokeKey(ctx.stash.userId, band);

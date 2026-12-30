@@ -1,11 +1,11 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.info.fieldName !== "setPlannedPurchased") runtime.earlyReturn(null); // early-return-null: inbox copy only runs for setPlannedPurchased
+  if (ctx.info.fieldName !== "setPlannedPurchased") runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   const rows = ctx.stash.rows || [];
   const plan = rows.find((row) => row.sk === "PLAN#" + ctx.args.personId + "#" + ctx.args.id) || null;
   const person = rows.find((row) => row.sk === "PERSON#" + ctx.args.personId) || null;
-  if (!plan || !person || !person.refId) runtime.earlyReturn(null); // early-return-null: no linked recipient inbox to update
+  if (!plan || !person || !person.refId) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   const key = util.dynamodb.toMapValues({
     recipientId: person.refId,
     sk: "INBOX#" + ctx.args.id,

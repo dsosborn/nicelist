@@ -3,7 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   if (ctx.stash.notFound || !ctx.stash.listId) {
     ctx.stash.pokes = [];
-    runtime.earlyReturn(null); // early-return-null: pokes skipped or list missing
+    runtime.earlyReturn({ items: [] }); // early-return-passthrough: stash already holds the pipeline state
   }
   return {
     operation: "Query",

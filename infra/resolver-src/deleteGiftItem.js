@@ -1,7 +1,7 @@
 import { util } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: missing list
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
   const current = findGift(ctx.stash.gifts, ctx.args.id);

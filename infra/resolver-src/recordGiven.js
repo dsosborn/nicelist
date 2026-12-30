@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   if (ctx.info.fieldName !== "setPurchased" || !ctx.args.personId || ctx.stash.nextStatus !== "PURCHASED") {
-    runtime.earlyReturn(null); // early-return-null: given-gift row is not needed
+    runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
   }
   const year = ctx.stash.activeYear || activeYearOf(ctx.stash.profile);
   const gift = ctx.stash.currentGift || {};

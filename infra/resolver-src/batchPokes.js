@@ -3,7 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   const rows = ctx.stash.pokes || [];
   const slice = rows.slice(0, 25);
-  if (!slice.length || ctx.stash.notFound) runtime.earlyReturn(null); // early-return-null: no poke rows to delete
+  if (!slice.length || ctx.stash.notFound) runtime.earlyReturn({ unprocessedItems: {} }); // early-return-passthrough: stash already holds the pipeline state
   const keys = slice.map((row) =>
     util.dynamodb.toMapValues({ listId: row.listId || ctx.stash.listId, sk: row.sk }),
   );

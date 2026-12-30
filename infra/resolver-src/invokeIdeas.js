@@ -1,7 +1,7 @@
 import { runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.ideaResult) runtime.earlyReturn(null); // early-return-null: idea result already prepared
+  if (ctx.stash.ideaResult) runtime.earlyReturn(ctx.stash.ideaResult); // early-return-passthrough: stash already holds the pipeline state
   return {
     operation: "Invoke",
     payload: ctx.stash.ideaRequest || { gifts: [], band: ctx.args.band },

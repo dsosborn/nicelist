@@ -1,10 +1,10 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound) runtime.earlyReturn(null); // early-return-null: list missing
+  if (ctx.stash.notFound) runtime.earlyReturn({ items: [] }); // early-return-passthrough: stash already holds the pipeline state
   if (ctx.stash.shape === "received" && !ctx.stash.listId) {
     ctx.stash.received = [];
-    runtime.earlyReturn(null); // early-return-null: no revealed own list
+    runtime.earlyReturn({ items: [] }); // early-return-passthrough: stash already holds the pipeline state
   }
   const recipientId = ctx.stash.list ? ctx.stash.list.recipientId : ctx.stash.userId;
   return {
