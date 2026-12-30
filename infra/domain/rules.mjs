@@ -1,4 +1,4 @@
-import { isAmazonUrl, isAmazonImageUrl } from "../lambda/product/amazon.mjs";
+import { isAmazonUrl, isAmazonImageUrl, canonicalAmazonUrl } from "../lambda/product/amazon.mjs";
 
 const LIMITS = {
   title: 200,
@@ -174,7 +174,8 @@ function validateListName(name) {
 function validateGiftInput(input) {
   const kind = input.kind;
   const title = clean(input.title);
-  const url = clean(input.url);
+  const typedUrl = clean(input.url);
+  const url = typedUrl && isAmazonUrl(typedUrl) ? canonicalAmazonUrl(typedUrl) : typedUrl;
   const notes = clean(input.notes);
   const quantity =
     input.quantity === undefined || input.quantity === null ? 1 : input.quantity;
@@ -384,13 +385,15 @@ function encodeQuery(value) {
 }
 
 function appendAssociate(url, tag, subtag) {
-  if (!url || !tag || !isAmazonProduct(url)) return url || null;
-  const hashAt = url.indexOf("#");
-  let base = url;
+  if (!url) return null;
+  const cleaned = isAmazonUrl(url) ? canonicalAmazonUrl(url) : url;
+  if (!tag || !isAmazonProduct(cleaned)) return cleaned;
+  const hashAt = cleaned.indexOf("#");
+  let base = cleaned;
   let hash = "";
   if (hashAt !== -1) {
-    base = url.substring(0, hashAt);
-    hash = url.substring(hashAt);
+    base = cleaned.substring(0, hashAt);
+    hash = cleaned.substring(hashAt);
   }
   const join = base.indexOf("?") === -1 ? "?" : "&";
   let next = base + join + "tag=" + encodeQuery(tag);
@@ -1407,6 +1410,7 @@ export {
   claimMailUserIds,
   contributionTotals,
   isAmazonProduct,
+  canonicalAmazonUrl,
   appendAssociate,
   AMAZON_OWNER_PRICE_ALLOWED,
   retailerMedia,

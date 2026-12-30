@@ -114,4 +114,110 @@ function isAmazonImageUrl(raw) {
   return amazonHostMatches(host, AMAZON_IMAGE_DOMAINS) || amazonHostMatches(host, AMAZON_RETAIL_DOMAINS);
 }
 
-export { amazonHostOf, isAmazonUrl, isAmazonImageUrl };
+const AMAZON_ASIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const AMAZON_ASIN_MARKERS = [
+  "/dp/",
+  "/gp/product/",
+  "/gp/aw/d/",
+  "/exec/obidos/asin/",
+  "/o/asin/",
+  "/gp/offer-listing/",
+];
+const AMAZON_TRACKING_KEYS = [
+  "tag",
+  "ascsubtag",
+  "linkcode",
+  "linkid",
+  "ref",
+  "psc",
+  "th",
+  "smid",
+  "_encoding",
+  "camp",
+  "qid",
+  "sr",
+  "keywords",
+];
+
+function amazonIsAsin(value) {
+  if (!value) return false;
+  const upper = ("" + value).toUpperCase();
+  return upper.split("").every((ch) => AMAZON_ASIN_ALPHABET.indexOf(ch) !== -1);
+}
+
+function amazonWithoutHash(raw) {
+  const text = amazonSimplify(raw).trim();
+  const hash = text.indexOf("#");
+  return hash === -1 ? text : text.substring(0, hash);
+}
+
+function amazonPathOf(raw) {
+  let text = amazonWithoutHash(raw);
+  const query = text.indexOf("?");
+  if (query !== -1) text = text.substring(0, query);
+  const scheme = text.toLowerCase().indexOf("://");
+  const firstCut = amazonCutAt(text, "/\\");
+  if (scheme !== -1 && (firstCut === -1 || scheme < firstCut)) text = text.substring(scheme + 3);
+  else if (text.indexOf("//") === 0) text = text.substring(2);
+  const cut = amazonCutAt(text, "/\\");
+  return cut === -1 ? "" : text.substring(cut);
+}
+
+function amazonQueryOf(raw) {
+  const text = amazonWithoutHash(raw);
+  const query = text.indexOf("?");
+  return query === -1 ? "" : text.substring(query + 1);
+}
+
+function amazonAsinFromPath(path) {
+  const lower = ("" + path).toLowerCase();
+  return AMAZON_ASIN_MARKERS.reduce((found, marker) => {
+    if (found) return found;
+    const at = lower.indexOf(marker);
+    if (at === -1) return "";
+    let rest = path.substring(at + marker.length);
+    const cut = amazonCutAt(rest, "/");
+    if (cut !== -1) rest = rest.substring(0, cut);
+    return amazonIsAsin(rest) ? rest.toUpperCase() : "";
+  }, "");
+}
+
+function amazonTrackingKey(key) {
+  const lower = ("" + key).toLowerCase();
+  if (AMAZON_TRACKING_KEYS.some((item) => item === lower)) return true;
+  if (lower.indexOf("ref_") === 0) return true;
+  if (lower.indexOf("pd_rd_") === 0) return true;
+  if (lower.indexOf("pf_rd_") === 0) return true;
+  if (lower.indexOf("creative") === 0) return true;
+  return false;
+}
+
+function amazonKeptQuery(query) {
+  if (!query) return "";
+  return query.split("&").reduce((acc, part) => {
+    if (!part) return acc;
+    const eq = part.indexOf("=");
+    const key = eq === -1 ? part : part.substring(0, eq);
+    if (amazonTrackingKey(key)) return acc;
+    return acc ? acc + "&" + part : part;
+  }, "");
+}
+
+// Stored Amazon gift links keep the shop host and, when the path names a product, the /dp/ASIN
+// form. Third-party affiliate and tracking parameters never stay on the saved URL. Short links
+// are not resolved here; the save path has no fetch, so those keep their path and lose tracking.
+function canonicalAmazonUrl(raw) {
+  if (raw === undefined || raw === null) return raw;
+  const text = ("" + raw).trim();
+  if (!text || !isAmazonUrl(text)) return text;
+  const host = amazonHostOf(text);
+  const path = amazonPathOf(text);
+  const asin = amazonAsinFromPath(path);
+  if (asin && amazonHostMatches(host, AMAZON_RETAIL_DOMAINS)) {
+    return "https://" + host + "/dp/" + asin;
+  }
+  const kept = amazonKeptQuery(amazonQueryOf(text));
+  return "https://" + host + path + (kept ? "?" + kept : "");
+}
+
+export { amazonHostOf, isAmazonUrl, isAmazonImageUrl, canonicalAmazonUrl };
