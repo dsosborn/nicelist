@@ -38,7 +38,7 @@ test("product parser keeps the requested page and reads json-ld without a canoni
   assert.equal(parsed.variantNote, variantFromUrl(url));
   assert.equal(parsed.variantNote.includes("size: M"), true);
   assert.equal(JSON.stringify(parsed).includes("parent"), false);
-  assert.deepEqual(emptyPreview(), { title: null, price: null, imageUrl: null, variantNote: null });
+  assert.deepEqual(emptyPreview(), { title: null, price: null, imageUrl: null, variantNote: null, url: null });
 });
 
 test("public link previews name the list and two gifts, and other tokens stay generic", () => {
@@ -131,14 +131,35 @@ test("the preview Lambda keeps only the title for an Amazon link and never write
   await withStubbedFetch(
     () => htmlResponse(productHtml),
     async (calls, preview) => {
-      const result = await preview({ action: "preview", url: "https://www.amazon.com/dp/B0KETTLE" });
+      const result = await preview({ action: "preview", url: "https://www.amazon.com/dp/B0KETTLE12" });
       assert.equal(result.title, "Kettle");
       assert.equal(result.price, null);
       assert.equal(result.imageUrl, null);
       assert.equal(result.priceAsOf, null);
       assert.equal(result.imageExpiresAt, null);
-      assert.deepEqual(calls, ["https://www.amazon.com/dp/B0KETTLE"]);
+      assert.deepEqual(calls, ["https://www.amazon.com/dp/B0KETTLE12"]);
+      assert.equal(result.url, "https://www.amazon.com/dp/B0KETTLE12");
       assert.equal(globalThis.__s3Sends.length, 0);
+    },
+  );
+});
+
+test("the preview Lambda resolves an Amazon short link to the canonical product URL", async () => {
+  await withStubbedFetch(
+    (url) =>
+      url.startsWith("https://amzn.to/")
+        ? new Response(null, {
+            status: 301,
+            headers: { location: "https://www.amazon.com/dp/B0KETTLE12?tag=foo-20&ascsubtag=bar" },
+          })
+        : htmlResponse(productHtml),
+    async (calls, preview) => {
+      const result = await preview({ action: "preview", url: "https://amzn.to/3abcXYZ" });
+      assert.equal(result.title, "Kettle");
+      assert.equal(result.url, "https://www.amazon.com/dp/B0KETTLE12");
+      assert.equal(result.price, null);
+      assert.equal(result.imageUrl, null);
+      assert.equal(calls.length, 2);
     },
   );
 });

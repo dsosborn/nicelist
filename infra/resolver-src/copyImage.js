@@ -5,7 +5,7 @@ export function request(ctx) {
   if (!url) {
     return { operation: "Invoke", payload: { action: "copy", url: "" } };
   }
-  if (isAmazonUrl(ctx.args.url) || isAmazonImageUrl(url)) {
+  if (ctx.stash.amazon || amazonCdnImage(url)) {
     ctx.stash.copiedImage = null;
     runtime.earlyReturn(null);
   }

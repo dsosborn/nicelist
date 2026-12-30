@@ -5,7 +5,7 @@ export function request(ctx) {
   if (ctx.stash.list.revealedAt) util.error("This list is revealed.");
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
-  const parsed = validateGiftInput(ctx.args);
+  const parsed = validateGiftInput(giftSaveInput(ctx.args, ctx.stash.resolvedUrl), { amazon: !!ctx.stash.amazon });
   if (parsed.error) util.error(parsed.error);
   const id = util.autoId();
   const now = util.time.nowISO8601();
@@ -14,7 +14,8 @@ export function request(ctx) {
   gift.listId = ctx.stash.list.id;
   gift.createdAt = now;
   gift.sk = now + "#" + id;
-  if (ctx.stash.copiedImage && !isAmazonUrl(gift.url)) gift.imageUrl = ctx.stash.copiedImage;
+  if (ctx.stash.copiedImage && !ctx.stash.amazon) gift.imageUrl = ctx.stash.copiedImage;
+  gift.amazon = !!ctx.stash.amazon;
   ctx.stash.gift = gift;
   const item = defined({
     id: id,

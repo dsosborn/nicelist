@@ -241,6 +241,12 @@
       "reason": "The given-gift row is written only when setPurchased marks a linked person purchased; otherwise stash.result is unchanged."
     },
     {
+      "function": "resolveAmazonUrl",
+      "arg": "null",
+      "count": 2,
+      "reason": "A missing gift or an empty URL skips the product Lambda; later write functions still run and resolvedUrl stays unset."
+    },
+    {
       "function": "removeChildEdges",
       "arg": "finish(ctx, true)",
       "count": 1,

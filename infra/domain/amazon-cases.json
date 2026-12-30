@@ -365,6 +365,21 @@
     "amazonImage": false
   },
   {
+    "url": "https://amazon.xyz/dp/B00TEST123",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://evilamazon.com/dp/B00TEST123",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon.co.evil/dp/B00TEST123",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
     "url": "https://www.amazon/",
     "amazon": false,
     "amazonImage": false

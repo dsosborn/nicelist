@@ -1,5 +1,3 @@
-import { isAmazonUrl, isAmazonImageUrl } from "../lambda/product/amazon.mjs";
-
 const LIMITS = {
   title: 200,
   url: 2048,
@@ -171,10 +169,125 @@ function validateListName(name) {
   return { error: null, value: value };
 }
 
-function validateGiftInput(input) {
+const GIFT_URL_ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+const GIFT_HOST_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789.-";
+
+function giftUrlCut(text, chars) {
+  return chars.split("").reduce((cut, ch) => {
+    const at = text.indexOf(ch);
+    if (at === -1) return cut;
+    return cut === -1 || at < cut ? at : cut;
+  }, -1);
+}
+
+// Tiny strict scheme and host check. Amazon canonicalization lives in the product Lambda.
+function giftUrlOk(raw) {
+  if (raw === undefined || raw === null) return false;
+  const text = ("" + raw).trim();
+  if (!text || text.indexOf("\\") !== -1 || text.split("").some((ch) => GIFT_URL_ASCII.indexOf(ch) === -1)) return false;
+  const lower = text.toLowerCase();
+  const scheme = lower.indexOf("https://") === 0 ? 8 : lower.indexOf("http://") === 0 ? 7 : 0;
+  if (!scheme) return false;
+  const rest = text.substring(scheme);
+  if (!rest || "/?#".indexOf(rest.charAt(0)) !== -1) return false;
+  const cut = giftUrlCut(rest, "/?#");
+  const authority = cut === -1 ? rest : rest.substring(0, cut);
+  if (!authority || authority.indexOf("@") !== -1) return false;
+  const colon = authority.indexOf(":");
+  const host = (colon === -1 ? authority : authority.substring(0, colon)).toLowerCase();
+  const port = colon === -1 ? "" : authority.substring(colon + 1);
+  if (!host || host.charAt(0) === "." || host.charAt(host.length - 1) === "." || host.indexOf("..") !== -1) return false;
+  if (!host.split("").every((ch) => GIFT_HOST_CHARS.indexOf(ch) !== -1)) return false;
+  if (port && port !== "80" && port !== "443") return false;
+  return true;
+}
+
+function storedHost(url) {
+  const text = ("" + (url || "")).trim().toLowerCase();
+  const scheme = text.indexOf("https://") === 0 ? 8 : text.indexOf("http://") === 0 ? 7 : 0;
+  if (!scheme) return "";
+  const rest = text.substring(scheme);
+  const cut = giftUrlCut(rest, "/?#");
+  let host = cut === -1 ? rest : rest.substring(0, cut);
+  const at = host.lastIndexOf("@");
+  if (at !== -1) host = host.substring(at + 1);
+  const colon = host.indexOf(":");
+  if (colon !== -1) host = host.substring(0, colon);
+  return host;
+}
+
+const AMAZON_RETAIL_DOMAINS = "amazon.com amazon.ca amazon.com.mx amazon.com.br amazon.co.uk amazon.de amazon.fr amazon.it amazon.es amazon.nl amazon.se amazon.pl amazon.com.be amazon.com.tr amazon.ae amazon.sa amazon.eg amazon.in amazon.co.jp amazon.sg amazon.com.au amazon.cn amazon.ie amazon.co.za".split(" ");
+const AMAZON_SHORT_DOMAINS = "amzn.to amzn.com amzn.eu amzn.asia a.co".split(" ");
+const AMAZON_IMAGE_DOMAINS = "media-amazon.com ssl-images-amazon.com images-amazon.com amazon-adsystem.com".split(" ");
+
+function hostMatchesDomain(host, domain) {
+  return host === domain || host.substring(host.length - domain.length - 1) === "." + domain;
+}
+
+// One Amazon host check for stored gift URLs. Clickthrough and read-time cleaning both use it.
+function isAmazonStoredHost(host) {
+  if (!host) return false;
+  const name = ("" + host).toLowerCase();
+  return AMAZON_RETAIL_DOMAINS.concat(AMAZON_SHORT_DOMAINS).some((domain) => hostMatchesDomain(name, domain));
+}
+
+function isAmazonStoredUrl(url) {
+  return isAmazonStoredHost(storedHost(url));
+}
+
+function storedAsin(url) {
+  const text = "" + (url || "");
+  const lower = text.toLowerCase();
+  return "/dp/ /gp/product/ /gp/aw/d/".split(" ").reduce((found, marker) => {
+    if (found) return found;
+    const at = lower.indexOf(marker);
+    if (at === -1) return "";
+    let rest = text.substring(at + marker.length);
+    const cut = giftUrlCut(rest, "/?#");
+    if (cut !== -1) rest = rest.substring(0, cut);
+    if (rest.length !== 10) return "";
+    const upper = rest.toUpperCase();
+    return upper.split("").every((ch) => "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(ch) !== -1) ? upper : "";
+  }, "");
+}
+
+// Read-time cleaner. No network. One predicate: giftUrlOk decides whether a stored
+// URL can be served. Amazon product URLs become https://host/dp/ASIN. Other Amazon
+// URLs lose the query string and fragment. Short links and anything giftUrlOk
+// rejects serve null; the gift itself still shows.
+function cleanStoredUrl(url) {
+  if (!url) return url || null;
+  if (!giftUrlOk(url)) return null;
+  const text = ("" + url).trim();
+  const lower = text.toLowerCase();
+  const n = lower.indexOf("https://") === 0 ? 8 : 7;
+  const rest = text.substring(n);
+  const cutAt = giftUrlCut(rest, "/?#");
+  const href = lower.substring(0, n) + (cutAt === -1 ? rest : rest.substring(0, cutAt)).toLowerCase() + (cutAt === -1 ? "" : rest.substring(cutAt));
+  const host = storedHost(href);
+  if (AMAZON_SHORT_DOMAINS.some((domain) => hostMatchesDomain(host, domain))) return null;
+  if (!isAmazonStoredUrl(href)) return href;
+  const asin = storedAsin(href);
+  if (asin) return "https://" + host + "/dp/" + asin;
+  const cut = giftUrlCut(href, "?#");
+  return cut === -1 ? href : href.substring(0, cut);
+}
+
+function amazonCdnImage(url) {
+  const host = storedHost(url);
+  if (!host) return false;
+  return AMAZON_IMAGE_DOMAINS.concat(AMAZON_RETAIL_DOMAINS).some((domain) => hostMatchesDomain(host, domain));
+}
+
+function giftSaveInput(input, resolvedUrl) {
+  return Object.assign({}, input || {}, { url: resolvedUrl || (input && input.url) });
+}
+
+function validateGiftInput(input, options) {
   const kind = input.kind;
   const title = clean(input.title);
   const url = clean(input.url);
+  const keepUrl = !!(options && options.keepUrl);
   const notes = clean(input.notes);
   const quantity =
     input.quantity === undefined || input.quantity === null ? 1 : input.quantity;
@@ -202,6 +315,7 @@ function validateGiftInput(input) {
     }
     goalCents = input.goalCents;
   }
+  if (url && !keepUrl && !giftUrlOk(url)) return { error: "Link is invalid." };
   if (kind === "PRODUCT") {
     if (!url) return { error: "A product needs a link." };
   } else if (kind === "CUSTOM" || kind === "EXPERIENCE" || kind === "MEMBERSHIP") {
@@ -219,7 +333,7 @@ function validateGiftInput(input) {
       return { error: "Choose a membership type." };
     }
   }
-  const amazon = isAmazonUrl(url);
+  const amazon = !!(options && options.amazon);
   const typedImage = clipImage(input.image);
   const hasPrice = input.price !== undefined && input.price !== null;
   const priceSource =
@@ -227,7 +341,7 @@ function validateGiftInput(input) {
       ? input.priceSource
       : null;
   const keepPrice = !amazon || (AMAZON_OWNER_PRICE_ALLOWED && priceSource === "OWNER");
-  const dropImage = (link) => amazon || isAmazonImageUrl(link);
+  const dropImage = (link) => amazon || amazonCdnImage(link);
   return {
     error: null,
     value: {
@@ -360,23 +474,6 @@ function validateShopperNote(note) {
   return { error: null, value: value };
 }
 
-function isAmazonProduct(url) {
-  if (!url) return false;
-  const lower = ("" + url).toLowerCase();
-  const amazon =
-    lower.indexOf("://www.amazon.") !== -1 ||
-    lower.indexOf("://amazon.") !== -1 ||
-    lower.indexOf("://www.amzn.") !== -1 ||
-    lower.indexOf("://amzn.") !== -1 ||
-    lower.indexOf("://smile.amazon.") !== -1;
-  if (!amazon) return false;
-  return (
-    lower.indexOf("/dp/") !== -1 ||
-    lower.indexOf("/gp/product/") !== -1 ||
-    lower.indexOf("/gp/aw/d/") !== -1
-  );
-}
-
 function encodeQuery(value) {
   const raw = "" + value;
   const allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~";
@@ -384,23 +481,18 @@ function encodeQuery(value) {
 }
 
 function appendAssociate(url, tag, subtag) {
-  if (!url || !tag || !isAmazonProduct(url)) return url || null;
-  const hashAt = url.indexOf("#");
-  let base = url;
-  let hash = "";
-  if (hashAt !== -1) {
-    base = url.substring(0, hashAt);
-    hash = url.substring(hashAt);
-  }
-  const join = base.indexOf("?") === -1 ? "?" : "&";
-  let next = base + join + "tag=" + encodeQuery(tag);
+  const cleaned = cleanStoredUrl(url);
+  if (!cleaned) return null;
+  if (!tag || !isAmazonStoredUrl(cleaned) || !storedAsin(cleaned)) return cleaned;
+  const join = cleaned.indexOf("?") === -1 ? "?" : "&";
+  let next = cleaned + join + "tag=" + encodeQuery(tag);
   if (subtag) next = next + "&ascsubtag=" + encodeQuery(subtag);
-  return next + hash;
+  return next;
 }
 
 function retailerMedia(row, ownerPriceAllowed) {
   const source = row || {};
-  const amazon = isAmazonUrl(source.url);
+  const amazon = isAmazonStoredUrl(source.url);
   const hasPrice = source.price !== undefined && source.price !== null && source.price !== "";
   const allowed = ownerPriceAllowed === undefined ? AMAZON_OWNER_PRICE_ALLOWED : ownerPriceAllowed;
   const ownerPriced = allowed && source.priceSource === "OWNER";
@@ -409,8 +501,8 @@ function retailerMedia(row, ownerPriceAllowed) {
   const image = source.image || null;
   const explicitBand = BANDS[source.priceBand] ? source.priceBand : null;
   return {
-    imageUrl: amazon || isAmazonImageUrl(imageUrl) ? null : imageUrl,
-    image: amazon || isAmazonImageUrl(image) ? null : image,
+    imageUrl: amazon || amazonCdnImage(imageUrl) ? null : imageUrl,
+    image: amazon || amazonCdnImage(image) ? null : image,
     price: price,
     priceSource: price === null ? null : source.priceSource || null,
     priceBand: explicitBand || (price === null ? null : bandOf(price)),
@@ -432,7 +524,7 @@ function giftFields(gift) {
     listId: gift.listId || null,
     kind: gift.kind,
     title: gift.title || null,
-    url: gift.url || null,
+    url: cleanStoredUrl(gift.url),
     imageUrl: media.imageUrl,
     price: media.price,
     priceSource: media.priceSource,
@@ -1236,7 +1328,7 @@ function shapeShopping(rows, claimedGifts, selector) {
               personId: row.personId,
               kind: row.kind,
               title: row.title || null,
-              url: row.url || null,
+              url: cleanStoredUrl(row.url),
               imageUrl: media.imageUrl,
               price: media.price,
               priceSource: media.priceSource,
@@ -1404,6 +1496,14 @@ export {
   validateAvatarId,
   validateDisplayName,
   validateListName,
+  giftSaveInput,
+  giftUrlOk,
+  storedHost,
+  isAmazonStoredHost,
+  cleanStoredUrl,
+  AMAZON_RETAIL_DOMAINS,
+  AMAZON_SHORT_DOMAINS,
+  AMAZON_IMAGE_DOMAINS,
   validateGiftInput,
   validateShopperNote,
   listYear,
@@ -1417,7 +1517,6 @@ export {
   shoppingActiveYear,
   claimMailUserIds,
   contributionTotals,
-  isAmazonProduct,
   appendAssociate,
   AMAZON_OWNER_PRICE_ALLOWED,
   retailerMedia,

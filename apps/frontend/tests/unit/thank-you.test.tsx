@@ -240,6 +240,15 @@ describe("Did you buy it? dialog", () => {
     await user.click(screen.getByRole("button", { name: "Yes" }));
     expect(onAnswer).toHaveBeenLastCalledWith(true, { credit: false, fromLabel: "the Smith family" });
   });
+
+  it("shows no Buy button when the gift url is null", () => {
+    const { container } = render(
+      <BuyDialog gift={gift} note="" setNote={vi.fn()} onAnswer={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByRole("link", { name: "Buy" })).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(screen.getByRole("button", { name: "Yes" })).toBeTruthy();
+  });
 });
 
 describe("agent tools", () => {

@@ -125,6 +125,9 @@ function memoryStore(data) {
       data.writes.push(request);
       return { unprocessedItems: {} };
     }
+    if (request.operation === "Invoke") {
+      return { url: request.payload && request.payload.url, amazon: false, error: null };
+    }
     return {};
   };
 }

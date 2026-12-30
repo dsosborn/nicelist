@@ -21,11 +21,27 @@ export function giftTitle(gift: { title: string | null; url: string | null }) {
   return "Gift";
 }
 
-export function GiftLink({ url }: { url: string }) {
+export function giftHref(url: string | null | undefined) {
+  return url ? url : null;
+}
+
+export function GiftLink({ url }: { url: string | null | undefined }) {
+  const href = giftHref(url);
+  if (!href) return null;
   return (
-    <a href={url} target="_blank" rel="noreferrer" {...stylex.props(ui.nav)}>
-      {viewOnLabel(url)}
+    <a href={href} target="_blank" rel="noreferrer" {...stylex.props(ui.nav)}>
+      {viewOnLabel(href)}
     </a>
+  );
+}
+
+export function GiftBuyButton({ url }: { url: string | null | undefined }) {
+  const href = giftHref(url);
+  if (!href) return null;
+  return (
+    <Button variant="quiet" href={href} target="_blank" rel="noreferrer">
+      Buy
+    </Button>
   );
 }
 
@@ -96,7 +112,7 @@ export function GiftDetails({
       <div {...stylex.props(preview.copy)}>
         <strong>{giftTitle({ title, url: gift.url })}</strong>
         {detail ? <p>{detail}</p> : null}
-        {gift.url ? <GiftLink url={gift.url} /> : null}
+        <GiftLink url={gift.url} />
       </div>
     </div>
   );
@@ -117,7 +133,7 @@ export function BuyDialog({
   onNotYet?: (credit: CreditChoice) => void;
   onClose: () => void;
 }) {
-  const link = gift.url;
+  const link = giftHref(gift.url);
   const slot = myClaimSlot(gift);
   const [credit, setCredit] = useState(() => creditChoiceOf(slot));
   return (

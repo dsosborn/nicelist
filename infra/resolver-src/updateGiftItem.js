@@ -11,21 +11,29 @@ export function request(ctx) {
   let nextPriceSource = null;
   if (ctx.args.priceSource) nextPriceSource = ctx.args.priceSource;
   else if (ctx.args.price === undefined || ctx.args.price === null) nextPriceSource = current.priceSource;
-  const parsed = validateGiftInput({
-    kind: current.kind,
-    title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
-    url: ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url,
-    notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
-    price: nextPrice,
-    priceSource: nextPriceSource,
-    priceBand: ctx.args.priceBand === undefined ? current.priceBand : ctx.args.priceBand,
-    imageUrl: ctx.args.imageUrl === undefined || ctx.args.imageUrl === null ? current.imageUrl : ctx.args.imageUrl,
-    goalCents: ctx.args.goalCents === undefined ? current.goalCents : ctx.args.goalCents,
-    quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
-    timingPhrase: ctx.args.timingPhrase || current.timingPhrase,
-    membershipPhrase: ctx.args.membershipPhrase || current.membershipPhrase,
-    image: ctx.args.image === undefined ? current.image : ctx.args.image,
-  });
+  const incomingUrl = ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url;
+  const keepUrl = incomingUrl === current.url;
+  const parsed = validateGiftInput(
+    giftSaveInput(
+      {
+        kind: current.kind,
+        title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
+        url: incomingUrl,
+        notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
+        price: nextPrice,
+        priceSource: nextPriceSource,
+        priceBand: ctx.args.priceBand === undefined ? current.priceBand : ctx.args.priceBand,
+        imageUrl: ctx.args.imageUrl === undefined || ctx.args.imageUrl === null ? current.imageUrl : ctx.args.imageUrl,
+        goalCents: ctx.args.goalCents === undefined ? current.goalCents : ctx.args.goalCents,
+        quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
+        timingPhrase: ctx.args.timingPhrase || current.timingPhrase,
+        membershipPhrase: ctx.args.membershipPhrase || current.membershipPhrase,
+        image: ctx.args.image === undefined ? current.image : ctx.args.image,
+      },
+      keepUrl ? null : ctx.stash.resolvedUrl,
+    ),
+    { keepUrl: keepUrl, amazon: !!ctx.stash.amazon },
+  );
   if (parsed.error) util.error(parsed.error);
   const change = claimQuantityChange(ctx.stash.claims || [], parsed.value.quantity, current.id, []);
   if (change.error) util.error(change.error);
@@ -40,7 +48,7 @@ export function request(ctx) {
   };
   let expression = "SET title = :title, #url = :url, notes = :notes, quantity = :quantity";
   const removes = [];
-  const amazon = isAmazonUrl(parsed.value.url);
+  const amazon = !!ctx.stash.amazon;
   const ownerKept = AMAZON_OWNER_PRICE_ALLOWED && current.priceSource === "OWNER";
   ctx.stash.giftPrice = parsed.value.price;
   ctx.stash.giftPriceSource = parsed.value.priceSource;
@@ -75,10 +83,10 @@ export function request(ctx) {
     if (parsed.value.imageUrl) {
       expression += ", imageUrl = :imageUrl";
       values[":imageUrl"] = parsed.value.imageUrl;
-    } else if (current.imageUrl && isAmazonImageUrl(current.imageUrl)) {
+    } else if (current.imageUrl && amazonCdnImage(current.imageUrl)) {
       removes.push("imageUrl");
     }
-    if (!parsed.value.image && current.image && isAmazonImageUrl(current.image)) removes.push("image");
+    if (!parsed.value.image && current.image && amazonCdnImage(current.image)) removes.push("image");
   }
   if (parsed.value.goalCents) {
     expression += ", goalCents = :goalCents";
@@ -126,5 +134,6 @@ export function response(ctx) {
   gift.membershipPhrase = value.membershipPhrase;
   gift.priceBand = value.priceBand;
   gift.priceBand = giftBand(gift);
-  return finish(ctx, ownerGiftView(gift, [], false));
+  gift.amazon = !!ctx.stash.amazon;
+  return gift;
 }
