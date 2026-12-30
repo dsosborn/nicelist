@@ -3,8 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   const change = ctx.stash.claimChange || { put: [], remove: [] };
   if (!change.put.length && !change.remove.length) {
-    if (ctx.stash.currentGift) finish(ctx, ownerGiftView(ctx.stash.currentGift, [], false));
-    runtime.earlyReturn({ ok: true }); // early-return-passthrough: stash already holds the pipeline state
+    runtime.earlyReturn(finish(ctx, ctx.stash.currentGift ? ownerGiftView(ctx.stash.currentGift, [], false) : null));
   }
   if (change.put.length) {
     const rows = change.put.map((slot) =>

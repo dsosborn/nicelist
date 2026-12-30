@@ -236,7 +236,7 @@ export function request(ctx) {
       }),
     };
   }
-  runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
+  runtime.earlyReturn(null);
 }
 
 export function response(ctx) {

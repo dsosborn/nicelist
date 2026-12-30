@@ -15,8 +15,7 @@ export function request(ctx) {
   }, []);
   const allKeys = keys.concat(extra);
   if (!allKeys.length) {
-    finish(ctx, true);
-    runtime.earlyReturn({ ok: true }); // early-return-passthrough: stash already holds the pipeline state
+    runtime.earlyReturn(finish(ctx, true));
   }
   const tables = {};
   tables[tbl("relationships")] = allKeys.slice(0, 25);

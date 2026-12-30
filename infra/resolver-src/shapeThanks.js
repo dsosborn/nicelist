@@ -4,10 +4,9 @@ export function request(ctx) {
   const list = ctx.stash.list;
   if (ctx.stash.notFound || !list) {
     if (ctx.info.parentTypeName === "Mutation") util.error("This list wasn't found.");
-    ctx.stash.result = null;
-    runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
+    runtime.earlyReturn(finish(ctx, null));
   }
-  ctx.stash.result = shapeThankYouList(
+  const shaped = shapeThankYouList(
     list,
     ctx.stash.gifts || [],
     ctx.stash.claims || [],
@@ -16,7 +15,7 @@ export function request(ctx) {
     ctx.stash.friendIds || [],
     ctx.stash.userId,
   );
-  runtime.earlyReturn(ctx.stash.result); // early-return-passthrough: stash already holds the pipeline state
+  runtime.earlyReturn(finish(ctx, shaped));
 }
 
 export function response(ctx) {

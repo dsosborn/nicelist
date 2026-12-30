@@ -7,7 +7,7 @@ export function request(ctx) {
   if (!chosen) {
     ctx.stash.claims = [];
     ctx.stash.listId = null;
-    runtime.earlyReturn({ items: [] }); // early-return-passthrough: stash already holds the pipeline state
+    runtime.earlyReturn({ items: [] });
   }
   ctx.stash.listId = chosen.id;
   ctx.stash.skipClaims = false;

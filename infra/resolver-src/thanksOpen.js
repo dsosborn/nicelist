@@ -1,14 +1,14 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
   const list = ctx.stash.list;
   const reading = ctx.info.fieldName === "thankYouList";
   if (!list.revealedAt) {
     if (!reading) util.error("Reveal the list first.");
     ctx.stash.notFound = true;
     ctx.stash.list = null;
-    runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
+    runtime.earlyReturn(null);
   }
   ctx.stash.skipClaims = false;
   if (reading) {
@@ -16,7 +16,7 @@ export function request(ctx) {
       ctx.stash.notFound = true;
       ctx.stash.list = null;
     }
-    runtime.earlyReturn(list); // early-return-passthrough: stash already holds the pipeline state
+    runtime.earlyReturn(list);
   }
   return {
     operation: "UpdateItem",

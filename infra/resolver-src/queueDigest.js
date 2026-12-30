@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const list = ctx.stash.list;
-  if (!list || list.visibility === "PRIVATE" || list.revealedAt) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
+  if (!list || list.visibility === "PRIVATE" || list.revealedAt) runtime.earlyReturn(null);
   const day = util.time.nowISO8601().substring(0, 10);
   return {
     operation: "PutItem",

@@ -1,7 +1,7 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: skip with no GraphQL payload
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
   const list = ctx.stash.list;
   const field = ctx.info.fieldName;
   let expression = "";

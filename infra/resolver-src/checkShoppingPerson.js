@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const kind = ctx.args.kind;
-  if (kind !== "FRIEND" && kind !== "CHILD") runtime.earlyReturn({ data: {} }); // early-return-passthrough: stash already holds the pipeline state
+  if (kind !== "FRIEND" && kind !== "CHILD") runtime.earlyReturn({ data: {} });
   if (!ctx.args.refId) util.error("Choose a person from your list.");
   const keys = shoppingPersonEdges(kind, ctx.args.refId).map((sk) =>
     util.dynamodb.toMapValues({ userId: ctx.stash.userId, sk: sk }),

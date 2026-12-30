@@ -4,11 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { findEarlyReturnBugs, findEarlyReturnCalls } from "./early-return-lint.mjs";
+import { findEarlyReturnBugs } from "./early-return-lint.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.join(here, "../resolver-src");
 const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.json"), "utf8"));
+const allowlistPath = path.join(here, "early-return-allowlist.json");
 
 function copySrc() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-resolvers-"));
@@ -18,44 +19,43 @@ function copySrc() {
   return dir;
 }
 
-test("current pipeline functions pass the per-call earlyReturn lint", () => {
-  const bugs = findEarlyReturnBugs({ srcDir, manifest });
-  assert.deepEqual(bugs, []);
+function probeBugs(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-probe-"));
+  const src =
+    body.includes("export function") || body.startsWith("import ")
+      ? body
+      : `import { runtime } from "@aws-appsync/utils";\nexport function request(ctx) {\n${body}\n}\nexport function response(ctx) { return ctx.result; }\n`;
+  fs.writeFileSync(path.join(dir, "probe.js"), src.endsWith("\n") ? src : src + "\n");
+  const emptyAllowlist = path.join(dir, "allowlist.json");
+  fs.writeFileSync(emptyAllowlist, JSON.stringify({ entries: [] }));
+  try {
+    return findEarlyReturnBugs({
+      srcDir: dir,
+      manifest: { pipelines: { "Q.x": ["probe"] } },
+      allowlistPath: emptyAllowlist,
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function assertFlagged(name, body) {
+  test(name, () => {
+    const bugs = probeBugs(body);
+    assert.equal(bugs.length > 0, true, name + " should fail the lint");
+  });
+}
+
+test("current resolver sources pass the earlyReturn allowlist lint", () => {
+  assert.deepEqual(findEarlyReturnBugs({ srcDir, manifest, allowlistPath }), []);
 });
 
-test("the lint flags computed earlyReturn and unmarked nulls", () => {
+test("the old shopping delete earlyReturn fails unless the allowlist is edited", () => {
   const dir = copySrc();
   fs.writeFileSync(
-    path.join(dir, "syncClaims.js"),
-    `export function request(ctx) {
-  runtime["earlyReturn"]({ ok: true });
-}
-export function response(ctx) {
-  return ctx.stash.result;
-}
-`,
-  );
-  fs.writeFileSync(
-    path.join(dir, "putProfileIfMissing.js"),
-    `export function request(ctx) {
-  runtime.earlyReturn(null);
-}
-export function response(ctx) {
-  return ctx.stash.result;
-}
-`,
-  );
-  const reasons = findEarlyReturnBugs({ srcDir: dir, manifest }).map((bug) => bug.reason);
-  assert.equal(reasons.some((reason) => reason.includes("syncClaims") && reason.includes("finish()")), true);
-  assert.equal(reasons.some((reason) => reason.includes("putProfileIfMissing") && reason.includes("early-return-null")), true);
-  fs.rmSync(dir, { recursive: true, force: true });
-});
-
-test("the rewritten lint flags the pre-75 shopping delete bugs", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-pre75-"));
-  fs.writeFileSync(
     path.join(dir, "batchShopping.js"),
-    `export function request(ctx) {
+    `import { util, runtime } from "@aws-appsync/utils";
+export function request(ctx) {
   if (!slice.length) runtime.earlyReturn({ ok: true });
   return { operation: "BatchDeleteItem" };
 }
@@ -67,7 +67,8 @@ export function response(ctx) {
   );
   fs.writeFileSync(
     path.join(dir, "batchShoppingNext.js"),
-    `export function request(ctx) {
+    `import { util, runtime } from "@aws-appsync/utils";
+export function request(ctx) {
   if (!slice.length) runtime.earlyReturn({ ok: true });
   return { operation: "BatchDeleteItem" };
 }
@@ -77,35 +78,117 @@ export function response(ctx) {
 }
 `,
   );
-  const preManifest = {
-    pipelines: {
-      "Mutation.deleteShoppingList": ["queryShopping", "batchShopping", "batchShoppingNext"],
-      "Mutation.removeShoppingPerson": ["queryShopping", "batchShopping", "batchShoppingNext"],
-    },
-  };
-  fs.writeFileSync(path.join(dir, "queryShopping.js"), "export function request() { return {}; }\nexport function response() { return []; }\n");
-  const functions = new Set(findEarlyReturnBugs({ srcDir: dir, manifest: preManifest }).map((bug) => bug.function));
-  assert.equal(functions.has("batchShopping"), true);
-  assert.equal(functions.has("batchShoppingNext"), true);
+  const bugs = findEarlyReturnBugs({ srcDir: dir, manifest, allowlistPath });
+  assert.equal(bugs.some((bug) => bug.function === "batchShopping"), true);
+  assert.equal(bugs.some((bug) => bug.function === "batchShoppingNext"), true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("findEarlyReturnCalls sees both dotted and computed calls", () => {
-  const calls = findEarlyReturnCalls('runtime.earlyReturn(null);\nruntime["earlyReturn"](finish(ctx, true));\n');
-  assert.deepEqual(
-    calls.map((call) => call.arg),
-    ["null", "finish(ctx, true)"],
+test("an allowlist count mismatch fails", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-count-"));
+  fs.writeFileSync(
+    path.join(dir, "probe.js"),
+    `import { runtime } from "@aws-appsync/utils";
+export function request(ctx) { runtime.earlyReturn(null); }
+export function response(ctx) { return null; }
+`,
   );
+  const allowlist = path.join(dir, "allowlist.json");
+  fs.writeFileSync(
+    allowlist,
+    JSON.stringify({ entries: [{ function: "probe", arg: "null", count: 2, reason: "expected two calls" }] }),
+  );
+  const bugs = findEarlyReturnBugs({ srcDir: dir, manifest: { pipelines: { "Q.x": ["probe"] } }, allowlistPath: allowlist });
+  assert.equal(bugs.some((bug) => bug.reason.includes("count is 1")), true);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("comments and regex literals do not hide an earlyReturn call", () => {
-  const calls = findEarlyReturnCalls(`
-    // runtime.earlyReturn(null)
-    const pattern = /runtime\\.earlyReturn\\(/;
-    runtime.earlyReturn({ data: {} }); // early-return-passthrough: empty batch
-  `);
-  assert.deepEqual(
-    calls.map((call) => call.arg),
-    ["{ data: {} }"],
+test("an unused allowlist entry fails", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-unused-"));
+  fs.writeFileSync(path.join(dir, "probe.js"), `export function request() { return {}; }\nexport function response() { return null; }\n`);
+  const allowlist = path.join(dir, "allowlist.json");
+  fs.writeFileSync(
+    allowlist,
+    JSON.stringify({ entries: [{ function: "probe", arg: "null", count: 1, reason: "no longer used" }] }),
   );
+  const bugs = findEarlyReturnBugs({ srcDir: dir, manifest: { pipelines: { "Q.x": ["probe"] } }, allowlistPath: allowlist });
+  assert.equal(bugs.some((bug) => bug.reason.includes("unused allowlist entry")), true);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("files outside the pipeline list are still scanned", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-scan-"));
+  for (const name of ["unit", "helper", "pipeline"]) {
+    fs.writeFileSync(
+      path.join(dir, name + ".js"),
+      `import { runtime } from "@aws-appsync/utils";\nexport function request(ctx) { runtime.earlyReturn({ ok: true }); }\n`,
+    );
+  }
+  const allowlist = path.join(dir, "allowlist.json");
+  fs.writeFileSync(allowlist, JSON.stringify({ entries: [] }));
+  const bugs = findEarlyReturnBugs({
+    srcDir: dir,
+    manifest: { pipelines: { "Q.x": [] }, units: { "Q.y": "unit" } },
+    allowlistPath: allowlist,
+  });
+  assert.equal(bugs.some((bug) => bug.function === "unit"), true);
+  assert.equal(bugs.some((bug) => bug.function === "helper"), true);
+  assert.equal(bugs.some((bug) => bug.function === "pipeline"), true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const probes = {
+  "baseline dotted unmarked": `runtime.earlyReturn({ ok: true });`,
+  "computed literal": `runtime["earlyReturn"]({ ok: true });`,
+  "optional chaining member": `runtime?.earlyReturn({ ok: true });`,
+  "optional call": `runtime.earlyReturn?.({ ok: true });`,
+  destructuring: `const { earlyReturn } = runtime; earlyReturn({ ok: true });`,
+  "destructuring renamed": `const { earlyReturn: er } = runtime; er({ ok: true });`,
+  "alias runtime": `const rt = runtime; rt.earlyReturn({ ok: true });`,
+  "alias runtime computed": `const rt = runtime; rt["earlyReturn"]({ ok: true });`,
+  "concat key": `runtime["early" + "Return"]({ ok: true });`,
+  "template key": "runtime[`earlyReturn`]({ ok: true });",
+  "unicode escape key": `runtime["early\\u0052eturn"]({ ok: true });`,
+  "unicode escape identifier": `runtime.early\\u0052eturn({ ok: true });`,
+  "call/apply": `runtime.earlyReturn.call(runtime, { ok: true });`,
+  "Reflect.apply": `Reflect.apply(runtime.earlyReturn, runtime, [{ ok: true }]);`,
+  "indirect via object": `const h = { er: runtime.earlyReturn }; h.er({ ok: true });`,
+  "comma expression callee": `(0, runtime.earlyReturn)({ ok: true });`,
+  "namespace import": `import * as u from "@aws-appsync/utils"; u.runtime.earlyReturn({ ok: true });`,
+  "finish alias": `const f = finish; runtime.earlyReturn(f(ctx, true));`,
+  "finish member": `runtime.earlyReturn(helpers.finish(ctx, true));`,
+  "null via void 0? undefined arg": `runtime.earlyReturn(undefined); // early-return-passthrough: x`,
+  "null marker empty reason": `runtime.earlyReturn(null); // early-return-null:`,
+  "null marker whitespace reason": `runtime.earlyReturn(null); // early-return-null:    `,
+  "null marker no colon space": `runtime.earlyReturn(null); // early-return-null:x`,
+  "passthrough marker empty": `runtime.earlyReturn({ ok: true }); // early-return-passthrough:`,
+  "passthrough on null": `runtime.earlyReturn(null); // early-return-passthrough: reason`,
+  "null marker on passthrough": `runtime.earlyReturn({ ok: true }); // early-return-null: reason`,
+  "marker in string on same line": `runtime.earlyReturn({ ok: true }); const s = "// early-return-passthrough: reason";`,
+  "marker in block comment": `runtime.earlyReturn({ ok: true }); /* early-return-passthrough: reason */`,
+  "marker previous line, col0": `// early-return-passthrough: reason\nruntime.earlyReturn({ ok: true });`,
+  "marker previous line, indent 2": `  // early-return-passthrough: reason\n  runtime.earlyReturn({ ok: true });`,
+  "marker next line": `runtime.earlyReturn({ ok: true });\n// early-return-passthrough: reason`,
+  "marker two lines above": `// early-return-passthrough: reason\n\nruntime.earlyReturn({ ok: true });`,
+  "marker on line above unrelated, call col0": `foo(); // early-return-passthrough: reason\nruntime.earlyReturn({ ok: true });`,
+  "marker trailing previous statement same?": `const a = 1; // early-return-passthrough: reason\nruntime.earlyReturn({ ok: true });`,
+  "marker end of multiline call, next line": `runtime.earlyReturn(\n  { ok: true }\n); // early-return-passthrough: reason`,
+  "marker on opening line of multiline call": `runtime.earlyReturn( // early-return-passthrough: reason\n  { ok: true }\n);`,
+  "marker belongs to previous call same line": `runtime.earlyReturn(finish(ctx, 1)); runtime.earlyReturn({ ok: true }); // early-return-passthrough: reason`,
+  "marker for first of two calls same line": `runtime.earlyReturn({ ok: true }); runtime.earlyReturn(null); // early-return-null: reason`,
+  "bogus reason text": `runtime.earlyReturn(ctx.stash.list); // early-return-passthrough: .`,
+  "earlyReturn in response handler": `import { runtime } from "@aws-appsync/utils";\nexport function response(ctx) { runtime.earlyReturn({ ok: true }); }`,
+  "undefined arg unmarked": `runtime.earlyReturn(undefined);`,
+  "no arg unmarked": `runtime.earlyReturn();`,
+  "namespace import statement": `import * as u from "@aws-appsync/utils";\nexport function request(ctx) { u.runtime.earlyReturn({ ok: true }); }`,
+  "marker previous line indent 1": ` // early-return-passthrough: reason\n runtime.earlyReturn({ ok: true });`,
+  "marker on line above crlf": `// early-return-passthrough: reason\r\nruntime.earlyReturn({ ok: true });`,
+  "runtime function parameter": `import { runtime } from "@aws-appsync/utils";\nexport function request(runtime) { runtime.earlyReturn(finish(ctx, true)); }`,
+  "runtime variable": `import { runtime } from "@aws-appsync/utils";\nexport function request(ctx) { const runtime = ctx; return runtime; }`,
+  "runtime catch binding": `import { runtime } from "@aws-appsync/utils";\nexport function request(ctx) { try { return ctx; } catch (runtime) { return runtime; } }`,
+  "runtime class declaration": `import { runtime } from "@aws-appsync/utils";\nclass runtime {}\nexport function request(ctx) { return ctx; }`,
+  "runtime function declaration": `import { runtime } from "@aws-appsync/utils";\nfunction runtime() {}\nexport function request(ctx) { return ctx; }`,
+  "renamed runtime import": `import { runtime as rt } from "@aws-appsync/utils";\nexport function request(ctx) { rt.earlyReturn({ ok: true }); }`,
+};
+
+for (const [name, body] of Object.entries(probes)) assertFlagged(name, body);
