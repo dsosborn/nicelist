@@ -35,12 +35,15 @@ export const colors = stylex.defineVars({
   glassFillStrong: { default: "rgba(255, 255, 255, 0.86)", [DARK]: "rgba(42, 30, 24, 0.84)" },
   glassRim: { default: "rgba(255, 255, 255, 0.9)", [DARK]: "rgba(246, 241, 234, 0.14)" },
   glassShadow: { default: "rgba(28, 20, 16, 0.08)", [DARK]: "rgba(0, 0, 0, 0.36)" },
+  onPhoto: { default: "#ffffff", [DARK]: "#ffffff" },
+  photoFallback: { default: "#3a2416", [DARK]: "#3a2416" },
+  photoScrim: { default: "#1c1410", [DARK]: "#1c1410" },
 });
 
 export const font = stylex.defineVars({
-  family: "'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
-  displayFamily: "Newsreader, Georgia, serif",
-  monoFamily: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+  family: "var(--font-sans, 'Plus Jakarta Sans'), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif",
+  displayFamily: "var(--font-display, Newsreader), Georgia, serif",
+  monoFamily: "var(--font-mono, 'IBM Plex Mono'), ui-monospace, SFMono-Regular, Menlo, monospace",
   xsSize: "0.75rem",
   smSize: "0.875rem",
   bodySize: "1rem",
@@ -126,6 +129,9 @@ const light = {
   glassFillStrong: "rgba(255, 255, 255, 0.86)",
   glassRim: "rgba(255, 255, 255, 0.9)",
   glassShadow: "rgba(28, 20, 16, 0.08)",
+  onPhoto: "#ffffff",
+  photoFallback: "#3a2416",
+  photoScrim: "#1c1410",
 } as const;
 
 const dark = {
@@ -158,6 +164,9 @@ const dark = {
   glassFillStrong: "rgba(42, 30, 24, 0.84)",
   glassRim: "rgba(246, 241, 234, 0.14)",
   glassShadow: "rgba(0, 0, 0, 0.36)",
+  onPhoto: "#ffffff",
+  photoFallback: "#3a2416",
+  photoScrim: "#1c1410",
 } as const;
 
 export const lightTheme = stylex.createTheme(colors, light);

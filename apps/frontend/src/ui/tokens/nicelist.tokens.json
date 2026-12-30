@@ -929,6 +929,42 @@
         "hex": "#1c1410",
         "alpha": 0.08
       }
+    },
+    "onPhoto": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#ffffff"
+      }
+    },
+    "photoFallback": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.227451,
+          0.141176,
+          0.086275
+        ],
+        "hex": "#3a2416"
+      }
+    },
+    "photoScrim": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.109804,
+          0.078431,
+          0.062745
+        ],
+        "hex": "#1c1410"
+      }
     }
   },
   "font": {

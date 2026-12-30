@@ -1,4 +1,4 @@
-@import "./focus.css";
+@import "./tokens.css";
 
 *,
 *::before,
@@ -14,15 +14,15 @@ body {
 
 html {
   color-scheme: light;
-  background: #f6f1ea;
+  background: var(--color-background);
 }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  font-size: 16px;
+  font-family: var(--font-family);
+  font-size: var(--font-bodySize);
   -webkit-font-smoothing: antialiased;
-  color: #1c1410;
-  background: #f6f1ea;
+  color: var(--color-foreground);
+  background: var(--color-background);
 }
 
 p,
@@ -43,12 +43,12 @@ svg {
 @media (prefers-color-scheme: dark) {
   html {
     color-scheme: dark;
-    background: #1c1410;
+    background: var(--color-background);
   }
 
   body {
-    color: #f6f1ea;
-    background: #1c1410;
+    color: var(--color-foreground);
+    background: var(--color-background);
   }
 }
 

@@ -1,5 +1,6 @@
 .next
 out
+public/fonts
 node_modules
 *.tsbuildinfo
 .env
