@@ -14,7 +14,10 @@ export function request(ctx) {
     ]);
   }, []);
   const allKeys = keys.concat(extra);
-  if (!allKeys.length) runtime.earlyReturn({ ok: true });
+  if (!allKeys.length) {
+    finish(ctx, true);
+    runtime.earlyReturn({ ok: true });
+  }
   const tables = {};
   tables[tbl("relationships")] = allKeys.slice(0, 25);
   return { operation: "BatchDeleteItem", tables: tables };

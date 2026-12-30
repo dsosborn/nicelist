@@ -11,12 +11,14 @@ export function request(ctx) {
   let nextPriceSource = null;
   if (ctx.args.priceSource) nextPriceSource = ctx.args.priceSource;
   else if (ctx.args.price === undefined || ctx.args.price === null) nextPriceSource = current.priceSource;
+  const incomingUrl = ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url;
+  const keepUrl = incomingUrl === current.url;
   const parsed = validateGiftInput(
     giftSaveInput(
       {
         kind: current.kind,
         title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
-        url: ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url,
+        url: incomingUrl,
         notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
         price: nextPrice,
         priceSource: nextPriceSource,
@@ -28,8 +30,9 @@ export function request(ctx) {
         membershipPhrase: ctx.args.membershipPhrase || current.membershipPhrase,
         image: ctx.args.image === undefined ? current.image : ctx.args.image,
       },
-      ctx.stash.resolvedUrl,
+      keepUrl ? null : ctx.stash.resolvedUrl,
     ),
+    { keepUrl: keepUrl },
   );
   if (parsed.error) util.error(parsed.error);
   const change = claimQuantityChange(ctx.stash.claims || [], parsed.value.quantity, current.id, []);
@@ -131,5 +134,5 @@ export function response(ctx) {
   gift.membershipPhrase = value.membershipPhrase;
   gift.priceBand = value.priceBand;
   gift.priceBand = giftBand(gift);
-  return gift;
+  return finish(ctx, ownerGiftView(gift, [], false));
 }

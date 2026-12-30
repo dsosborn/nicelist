@@ -21,12 +21,18 @@ export function request(ctx) {
 export function response(ctx) {
   if (ctx.error) util.error(ctx.error.message, ctx.error.type);
   const profile = ctx.stash.profile || {};
-  const email = profile.email || normalizeEmail(ctx.stash.email);
-  ctx.stash.result = {
-    id: ctx.stash.userId,
-    displayName: profile.displayName || displayNameFrom(ctx.stash.givenName, email),
-    email: email,
-    avatarId: ctx.stash.nextAvatar,
-  };
-  return ctx.stash.result;
+  return finish(
+    ctx,
+    profileView(
+      {
+        id: ctx.stash.userId,
+        displayName: profile.displayName,
+        email: profile.email,
+        avatarId: ctx.stash.nextAvatar,
+      },
+      ctx.stash.userId,
+      ctx.stash.email,
+      ctx.stash.givenName,
+    ),
+  );
 }

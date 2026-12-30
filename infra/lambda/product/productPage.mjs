@@ -232,5 +232,5 @@ export function parseProductHtml(html, pageUrl) {
 }
 
 export function emptyProduct() {
-  return { title: null, price: null, color: null, size: null, variants: [], image: null };
+  return { title: null, price: null, color: null, size: null, variants: [], image: null, url: null };
 }

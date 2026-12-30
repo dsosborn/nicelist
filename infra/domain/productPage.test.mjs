@@ -115,6 +115,21 @@ const redirectTo = (location) => ({
 
 const publicLookup = async () => [{ address: "93.184.216.34" }];
 
+test("a short link that redirects off Amazon is not followed", async () => {
+  const seen = [];
+  const page = await fetchProduct(
+    "https://amzn.to/x",
+    async (url) => {
+      seen.push(String(url));
+      if (String(url).startsWith("https://amzn.to")) return redirectTo("https://evil.com/steal");
+      return pageResponse(amazonHtml);
+    },
+    publicLookup,
+  );
+  assert.deepEqual(seen, ["https://amzn.to/x"]);
+  assert.equal(page.url || null, null);
+});
+
 test("a short link that redirects to Amazon returns the title but no price or image", async () => {
   const seen = [];
   const page = await fetchProduct(

@@ -104,7 +104,7 @@
     "Mutation.inviteCoManager": ["queryRecipientLists", "lookupEmail", "coManagerWrite"],
     "Mutation.removeCoManager": ["queryRecipientLists", "coManagerWrite"],
     "Mutation.addGift": ["getListManage", "resolveAmazonUrl", "copyImage", "putGift", "putClaims", "queueDigest"],
-    "Mutation.updateGift": ["getListManage", "resolveAmazonUrl", "queryGifts", "queryClaims", "updateGiftItem", "syncClaims"],
+    "Mutation.updateGift": ["getListManage", "queryGifts", "resolveAmazonUrl", "queryClaims", "updateGiftItem", "syncClaims"],
     "Mutation.deleteGift": ["getListManage", "queryGifts", "queryClaims", "deleteGiftClaims", "deleteGiftItem", "queueDigest"],
     "Mutation.reserveGift": ["getProfile", "putProfileIfMissing", "getListOpen", "queryFriendIds", "queryGifts", "queryClaims", "reserveWrite", "queueDigest", "invokeNotify"],
     "Mutation.setPurchased": ["getProfile", "putProfileIfMissing", "getListOpen", "queryFriendIds", "queryGifts", "queryClaims", "claimUpdate", "recordGiven", "queueDigest", "invokeNotify"],

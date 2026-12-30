@@ -8,11 +8,21 @@ export function request(ctx) {
   ) {
     runtime.earlyReturn(null);
   }
+  if (field === "updateGift") {
+    const current = findGift(ctx.stash.gifts, ctx.args.id);
+    if (current && ctx.args.url === current.url) runtime.earlyReturn(null);
+  }
+  if (field === "updatePlannedGift") {
+    const plan = (ctx.stash.rows || []).find(
+      (row) => row.personId === ctx.args.personId && row.giftId === ctx.args.id && row.sk.indexOf("PLAN#") === 0,
+    );
+    if (plan && ctx.args.url === plan.url) runtime.earlyReturn(null);
+  }
   const url = clean(ctx.args.url);
   if (!url || !isAmazonShortUrl(url)) runtime.earlyReturn(null);
   return {
     operation: "Invoke",
-    payload: { url: url },
+    payload: { action: "resolve", url: url },
   };
 }
 

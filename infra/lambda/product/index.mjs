@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { amazonProductUrl, isAmazonUrl } from "./amazon.mjs";
+import { amazonHopAllowed, amazonProductUrl, isAmazonShortUrl, isAmazonUrl } from "./amazon.mjs";
 import { lookupAmazonProduct } from "./amazonProvider.mjs";
 import { emptyProduct, parseProductHtml } from "./productPage.mjs";
 import { parsePublicUrl, readLimited, sendPublic } from "./net.mjs";
@@ -13,14 +13,17 @@ export function publicUrl(raw) {
 export async function fetchProduct(raw, fetchImpl = globalThis.fetch, lookupImpl = lookup) {
   let amazon = false;
   try {
+    const short = isAmazonShortUrl(raw);
     const opened = await sendPublic(raw, {
-      schemes: ["https:"],
+      schemes: short ? ["http:", "https:"] : ["https:"],
+      webPorts: short,
       headers: {
         accept: "text/html,application/xhtml+xml",
         "user-agent": "Nicelist/1.0 (product preview)",
       },
       fetchImpl,
       lookupImpl,
+      allowHost: short ? amazonHopAllowed : undefined,
       onUrl(url) {
         if (isAmazonUrl(url.href)) amazon = true;
       },

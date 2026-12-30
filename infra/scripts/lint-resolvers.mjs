@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
+import { findEarlyReturnBugs } from "./early-return-lint.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const built = path.join(root, "resolvers/built");
@@ -41,4 +42,16 @@ sizes.sort((a, b) => b[0] - a[0]);
 console.log(`linted ${files.length} resolvers, ${errors} errors, ${warnings} warnings`);
 for (const [size, file] of sizes.slice(0, 5)) console.log(size, file);
 
-if (errors || warnings || oversized) process.exit(1);
+const manifest = JSON.parse(fs.readFileSync(path.join(root, "resolver-src/manifest.json"), "utf8"));
+const pipelineSource = fs.readFileSync(path.join(root, "resolver-src/pipeline.js"), "utf8");
+const earlyBugs = findEarlyReturnBugs({
+  srcDir: path.join(root, "resolver-src"),
+  manifest,
+  pipelineSource,
+});
+for (const bug of earlyBugs) console.error(bug.reason);
+if (earlyBugs.length) {
+  console.error(`${earlyBugs.length} early-return resolver${earlyBugs.length === 1 ? "" : "s"} skip shaping`);
+}
+
+if (errors || warnings || oversized || earlyBugs.length) process.exit(1);

@@ -17,7 +17,7 @@ test("an Amazon gift has no price field, shows a placeholder, and keeps the budg
   await expect(page).toHaveURL(/\/list\?id=/);
 
   await page.getByRole("button", { name: "Add gift" }).click();
-  await page.getByLabel("Product link").fill("https://www.amazon.com/dp/B0TEST");
+  await page.getByLabel("Product link").fill("https://www.amazon.com/dp/B0TEST1234");
   await page.getByLabel("Product link").blur();
   await page.getByRole("button", { name: "More details" }).click();
   await expect(page.getByLabel("Title").first()).toHaveValue("Oak mug");

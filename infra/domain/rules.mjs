@@ -1,4 +1,4 @@
-import { isAmazonUrl, isAmazonImageUrl, isAmazonShortUrl, canonicalAmazonUrl } from "../lambda/product/amazon.mjs";
+import { isAmazonUrl, isAmazonImageUrl, isAmazonShortUrl, parseGiftUrl, amazonProductUrl, canonicalAmazonUrl, clientGiftUrl } from "../lambda/product/amazon.mjs";
 
 const LIMITS = {
   title: 200,
@@ -175,11 +175,14 @@ function giftSaveInput(input, resolvedUrl) {
   return Object.assign({}, input || {}, { url: resolvedUrl || (input && input.url) });
 }
 
-function validateGiftInput(input) {
+function validateGiftInput(input, options) {
   const kind = input.kind;
   const title = clean(input.title);
   const typedUrl = clean(input.url);
-  const url = typedUrl && isAmazonUrl(typedUrl) ? canonicalAmazonUrl(typedUrl) : typedUrl;
+  const keepUrl = !!(options && options.keepUrl);
+  const parsedUrl = typedUrl && !keepUrl ? parseGiftUrl(typedUrl) : null;
+  const amazonUrl = typedUrl && !keepUrl ? amazonProductUrl(typedUrl) : null;
+  const url = keepUrl ? typedUrl : amazonUrl || (parsedUrl && !isAmazonUrl(typedUrl) ? typedUrl : "");
   const notes = clean(input.notes);
   const quantity =
     input.quantity === undefined || input.quantity === null ? 1 : input.quantity;
@@ -207,11 +210,13 @@ function validateGiftInput(input) {
     }
     goalCents = input.goalCents;
   }
-  if (typedUrl && isAmazonShortUrl(typedUrl)) {
+  if (typedUrl && !keepUrl && !parsedUrl) return { error: "Link is invalid." };
+  if (typedUrl && !keepUrl && isAmazonUrl(typedUrl) && !amazonUrl) {
     return { error: "Paste the Amazon product page link, not a short link." };
   }
   if (kind === "PRODUCT") {
-    if (!url) return { error: "A product needs a link." };
+    if (!typedUrl) return { error: "A product needs a link." };
+    if (!keepUrl && !url) return { error: "Link is invalid." };
   } else if (kind === "CUSTOM" || kind === "EXPERIENCE" || kind === "MEMBERSHIP") {
     if (!title) return { error: "A title is required." };
   } else {
@@ -369,20 +374,7 @@ function validateShopperNote(note) {
 }
 
 function isAmazonProduct(url) {
-  if (!url) return false;
-  const lower = ("" + url).toLowerCase();
-  const amazon =
-    lower.indexOf("://www.amazon.") !== -1 ||
-    lower.indexOf("://amazon.") !== -1 ||
-    lower.indexOf("://www.amzn.") !== -1 ||
-    lower.indexOf("://amzn.") !== -1 ||
-    lower.indexOf("://smile.amazon.") !== -1;
-  if (!amazon) return false;
-  return (
-    lower.indexOf("/dp/") !== -1 ||
-    lower.indexOf("/gp/product/") !== -1 ||
-    lower.indexOf("/gp/aw/d/") !== -1
-  );
+  return !!amazonProductUrl(url);
 }
 
 function encodeQuery(value) {
@@ -393,7 +385,7 @@ function encodeQuery(value) {
 
 function appendAssociate(url, tag, subtag) {
   if (!url) return null;
-  const cleaned = isAmazonUrl(url) ? canonicalAmazonUrl(url) : url;
+  const cleaned = clientGiftUrl(url);
   if (!tag || !isAmazonProduct(cleaned)) return cleaned;
   const hashAt = cleaned.indexOf("#");
   let base = cleaned;
@@ -442,7 +434,7 @@ function giftFields(gift) {
     listId: gift.listId || null,
     kind: gift.kind,
     title: gift.title || null,
-    url: gift.url || null,
+    url: clientGiftUrl(gift.url),
     imageUrl: media.imageUrl,
     price: media.price,
     priceSource: media.priceSource,
@@ -1246,7 +1238,7 @@ function shapeShopping(rows, claimedGifts, selector) {
               personId: row.personId,
               kind: row.kind,
               title: row.title || null,
-              url: row.url || null,
+              url: clientGiftUrl(row.url),
               imageUrl: media.imageUrl,
               price: media.price,
               priceSource: media.priceSource,
@@ -1380,6 +1372,17 @@ function displayNameFrom(name, email) {
   return local || "Someone";
 }
 
+function profileView(profile, id, email, givenName) {
+  const row = profile || {};
+  const mail = row.email || normalizeEmail(email || "");
+  return {
+    id: id,
+    displayName: row.displayName || displayNameFrom(givenName, mail),
+    email: mail,
+    avatarId: row.avatarId || null,
+  };
+}
+
 function normalizeEmail(email) {
   return clean(email).toLowerCase();
 }
@@ -1420,6 +1423,7 @@ export {
   isAmazonProduct,
   isAmazonShortUrl,
   canonicalAmazonUrl,
+  clientGiftUrl,
   appendAssociate,
   AMAZON_OWNER_PRICE_ALLOWED,
   retailerMedia,
@@ -1465,4 +1469,5 @@ export {
   chunk,
   displayNameFrom,
   normalizeEmail,
+  profileView,
 };

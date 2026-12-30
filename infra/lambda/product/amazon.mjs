@@ -6,41 +6,11 @@
 // directly; apps/frontend/src/lib/amazon.ts and apps/extension/src/content/amazon.ts are copies,
 // checked against infra/domain/amazon-cases.json.
 
-const AMAZON_RETAIL_DOMAINS = [
-  "amazon.com",
-  "amazon.ca",
-  "amazon.com.mx",
-  "amazon.com.br",
-  "amazon.co.uk",
-  "amazon.de",
-  "amazon.fr",
-  "amazon.it",
-  "amazon.es",
-  "amazon.nl",
-  "amazon.se",
-  "amazon.pl",
-  "amazon.com.be",
-  "amazon.com.tr",
-  "amazon.ae",
-  "amazon.sa",
-  "amazon.eg",
-  "amazon.in",
-  "amazon.co.jp",
-  "amazon.sg",
-  "amazon.com.au",
-  "amazon.cn",
-  "amazon.ie",
-  "amazon.co.za",
-];
+const AMAZON_RETAIL_DOMAINS = "amazon.com amazon.ca amazon.com.mx amazon.com.br amazon.co.uk amazon.de amazon.fr amazon.it amazon.es amazon.nl amazon.se amazon.pl amazon.com.be amazon.com.tr amazon.ae amazon.sa amazon.eg amazon.in amazon.co.jp amazon.sg amazon.com.au amazon.cn amazon.ie amazon.co.za".split(" ");
 
-const AMAZON_SHORT_DOMAINS = ["amzn.to", "amzn.com", "amzn.eu", "amzn.asia", "a.co"];
+const AMAZON_SHORT_DOMAINS = "amzn.to amzn.com amzn.eu amzn.asia a.co".split(" ");
 
-const AMAZON_IMAGE_DOMAINS = [
-  "media-amazon.com",
-  "ssl-images-amazon.com",
-  "images-amazon.com",
-  "amazon-adsystem.com",
-];
+const AMAZON_IMAGE_DOMAINS = "media-amazon.com ssl-images-amazon.com images-amazon.com amazon-adsystem.com".split(" ");
 
 function amazonCutAt(text, chars) {
   return chars.split("").reduce((cut, ch) => {
@@ -119,29 +89,8 @@ function isAmazonShortUrl(raw) {
 }
 
 const AMAZON_ASIN_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const AMAZON_ASIN_MARKERS = [
-  "/dp/",
-  "/gp/product/",
-  "/gp/aw/d/",
-  "/exec/obidos/asin/",
-  "/o/asin/",
-  "/gp/offer-listing/",
-];
-const AMAZON_TRACKING_KEYS = [
-  "tag",
-  "ascsubtag",
-  "linkcode",
-  "linkid",
-  "ref",
-  "psc",
-  "th",
-  "smid",
-  "_encoding",
-  "camp",
-  "qid",
-  "sr",
-  "keywords",
-];
+const AMAZON_ASIN_MARKERS = "/dp/ /gp/product/ /gp/aw/d/ /exec/obidos/asin/ /o/asin/ /gp/offer-listing/".split(" ");
+const AMAZON_HOST_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789.-";
 
 function amazonIsAsin(value) {
   if (!value || ("" + value).length !== 10) return false;
@@ -149,28 +98,49 @@ function amazonIsAsin(value) {
   return upper.split("").every((ch) => AMAZON_ASIN_ALPHABET.indexOf(ch) !== -1);
 }
 
-function amazonWithoutHash(raw) {
-  const text = amazonSimplify(raw).trim();
-  const hash = text.indexOf("#");
-  return hash === -1 ? text : text.substring(0, hash);
+function amazonDecode(text) {
+  return [1, 2, 3].reduce((value) => amazonUnescape(value), "" + text);
 }
 
-function amazonPathOf(raw) {
-  let text = amazonWithoutHash(raw);
-  const query = text.indexOf("?");
-  if (query !== -1) text = text.substring(0, query);
-  const scheme = text.toLowerCase().indexOf("://");
-  const firstCut = amazonCutAt(text, "/\\");
-  if (scheme !== -1 && (firstCut === -1 || scheme < firstCut)) text = text.substring(scheme + 3);
-  else if (text.indexOf("//") === 0) text = text.substring(2);
-  const cut = amazonCutAt(text, "/\\");
-  return cut === -1 ? "" : text.substring(cut);
+// AppSync cannot try/catch or use WHATWG URL, so the raw string is checked, then split.
+// Node tests compare accepted URLs with WHATWG URL.
+function parseGiftUrl(raw) {
+  if (raw === undefined || raw === null) return null;
+  const text = ("" + raw).trim();
+  if (!text || text.indexOf("\\") !== -1 || text.split("").some((ch) => AMAZON_ASCII.indexOf(ch) === -1)) return null;
+  const scheme = text.indexOf("https://") === 0 ? 8 : text.indexOf("http://") === 0 ? 7 : 0;
+  if (!scheme) return null;
+  const rest = text.substring(scheme);
+  if (!rest || "/?#".indexOf(rest.charAt(0)) !== -1) return null;
+  const cut = amazonCutAt(rest, "/?#");
+  const authority = cut === -1 ? rest : rest.substring(0, cut);
+  if (!authority || authority.indexOf("@") !== -1) return null;
+  const colon = authority.indexOf(":");
+  const host = (colon === -1 ? authority : authority.substring(0, colon)).toLowerCase();
+  const port = colon === -1 ? "" : authority.substring(colon + 1);
+  if (!host || host.charAt(0) === "." || host.charAt(host.length - 1) === "." || host.indexOf("..") !== -1) return null;
+  if (!host.split("").every((ch) => AMAZON_HOST_CHARS.indexOf(ch) !== -1)) return null;
+  if (port && port !== "80" && port !== "443") return null;
+  const tail = cut === -1 ? "" : rest.substring(cut);
+  const hash = tail.indexOf("#");
+  const noHash = hash === -1 ? tail : tail.substring(0, hash);
+  const queryAt = noHash.indexOf("?");
+  const path = amazonDecode(queryAt === -1 ? noHash || "/" : noHash.substring(0, queryAt) || "/");
+  const query = queryAt === -1 ? "" : amazonDecode(noHash.substring(queryAt + 1));
+  return { href: text, host: host, path: path, query: query };
 }
 
-function amazonQueryOf(raw) {
-  const text = amazonWithoutHash(raw);
-  const query = text.indexOf("?");
-  return query === -1 ? "" : text.substring(query + 1);
+function amazonQueryHasUrl(query) {
+  return ("" + query).split("&").some((part) => {
+    const eq = part.indexOf("=");
+    const key = (eq === -1 ? part : part.substring(0, eq)).toLowerCase();
+    return key === "url";
+  });
+}
+
+function amazonWrapperPath(path) {
+  const lower = ("" + path).toLowerCase();
+  return "/sspa/click /gp/r.html /gp/redirect".split(" ").some((part) => lower.indexOf(part) !== -1);
 }
 
 function amazonAsinFromPath(path) {
@@ -186,48 +156,27 @@ function amazonAsinFromPath(path) {
   }, "");
 }
 
-function amazonTrackingKey(key) {
-  const lower = ("" + key).toLowerCase();
-  if (AMAZON_TRACKING_KEYS.some((item) => item === lower)) return true;
-  if (lower.indexOf("ref_") === 0) return true;
-  if (lower.indexOf("pd_rd_") === 0) return true;
-  if (lower.indexOf("pf_rd_") === 0) return true;
-  if (lower.indexOf("creative") === 0) return true;
-  return false;
-}
-
-function amazonKeptQuery(query) {
-  if (!query) return "";
-  return query.split("&").reduce((acc, part) => {
-    if (!part) return acc;
-    const eq = part.indexOf("=");
-    const key = eq === -1 ? part : part.substring(0, eq);
-    if (amazonTrackingKey(key)) return acc;
-    return acc ? acc + "&" + part : part;
-  }, "");
-}
-
-// Stored Amazon gift links keep the shop host and, when the path names a product, the /dp/ASIN
-// form. Third-party affiliate and tracking parameters never stay on the saved URL. Short links
-// stay unresolved here; the product Lambda follows them with the existing SSRF guard.
-function canonicalAmazonUrl(raw) {
-  if (raw === undefined || raw === null) return raw;
-  const text = ("" + raw).trim();
-  if (!text || !isAmazonUrl(text)) return text;
-  const host = amazonHostOf(text);
-  const path = amazonPathOf(text);
-  const asin = amazonAsinFromPath(path);
-  if (asin && amazonHostMatches(host, AMAZON_RETAIL_DOMAINS)) {
-    return "https://" + host + "/dp/" + asin;
-  }
-  const kept = amazonKeptQuery(amazonQueryOf(text));
-  return "https://" + host + path + (kept ? "?" + kept : "");
-}
-
 function amazonProductUrl(raw) {
-  if (!raw || isAmazonShortUrl(raw) || !isAmazonUrl(raw)) return null;
-  const canonical = canonicalAmazonUrl(raw);
-  return amazonAsinFromPath(amazonPathOf(canonical)) ? canonical : null;
+  const parsed = parseGiftUrl(raw);
+  if (!parsed || !amazonHostMatches(parsed.host, AMAZON_RETAIL_DOMAINS)) return null;
+  if (amazonWrapperPath(parsed.path) || amazonQueryHasUrl(parsed.query)) return null;
+  const asin = amazonAsinFromPath(parsed.path);
+  return asin ? "https://" + parsed.host + "/dp/" + asin : null;
+}
+
+function canonicalAmazonUrl(raw) {
+  return amazonProductUrl(raw);
+}
+
+function clientGiftUrl(raw) {
+  if (!raw) return null;
+  return amazonProductUrl(raw) || raw;
+}
+
+function amazonHopAllowed(raw) {
+  const parsed = parseGiftUrl(raw);
+  if (!parsed) return false;
+  return amazonHostMatches(parsed.host, AMAZON_RETAIL_DOMAINS) || amazonHostMatches(parsed.host, AMAZON_SHORT_DOMAINS);
 }
 
 export {
@@ -235,6 +184,9 @@ export {
   isAmazonUrl,
   isAmazonImageUrl,
   isAmazonShortUrl,
+  parseGiftUrl,
   canonicalAmazonUrl,
   amazonProductUrl,
+  clientGiftUrl,
+  amazonHopAllowed,
 };
