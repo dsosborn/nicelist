@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const lightPath = path.join(rootDir, "src/ui/tokens/nicelist.tokens.json");
-const darkPath = path.join(rootDir, "src/ui/tokens/nicelist.dark.tokens.json");
-const outPath = path.join(rootDir, "src/ui/tokens.stylex.ts");
+const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoDir = path.resolve(frontendDir, "../..");
+const lightPath = path.join(frontendDir, "src/ui/tokens/nicelist.tokens.json");
+const darkPath = path.join(frontendDir, "src/ui/tokens/nicelist.dark.tokens.json");
 
 const groupExports = [
   ["color", "colors"],
@@ -13,9 +13,57 @@ const groupExports = [
   ["space", "space"],
   ["radius", "radius"],
   ["hit", "hit"],
+  ["blur", "blur"],
+];
+
+const internalGroups = new Set(["primitive"]);
+
+const outputs = [
+  {
+    path: path.join(frontendDir, "src/ui/tokens.stylex.ts"),
+    render: (light, dark) =>
+      renderTokens(
+        light,
+        dark,
+        `// Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+// Edit those JSON files, then run \`pnpm tokens\`.`,
+      ),
+  },
+  {
+    path: path.join(repoDir, "apps/extension/src/popup/tokens.stylex.ts"),
+    render: (light, dark) =>
+      renderTokens(
+        light,
+        dark,
+        `// Generated from apps/frontend/src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+// Edit those JSON files, then run \`pnpm tokens\` in apps/frontend.`,
+      ),
+  },
+  {
+    path: path.join(frontendDir, "src/ui/tokens/focus.css"),
+    render: (light, dark) =>
+      renderFocusCss(
+        light,
+        dark,
+        `/* Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+   Edit those JSON files, then run \`pnpm tokens\`. */`,
+      ),
+  },
+  {
+    path: path.join(repoDir, "apps/extension/src/popup/focus.css"),
+    render: (light, dark) =>
+      renderFocusCss(
+        light,
+        dark,
+        `/* Generated from apps/frontend/src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
+   Edit those JSON files, then run \`pnpm tokens\` in apps/frontend. */`,
+      ),
+  },
 ];
 
 export function validateDocuments(light, dark) {
+  assertExportedGroups(light);
+
   const lightTokens = collectTokens(light);
   for (const token of lightTokens) {
     assertToken(token);
@@ -40,7 +88,16 @@ export function validateDocuments(light, dark) {
   }
 }
 
-export function renderTokens(light, dark) {
+function assertExportedGroups(light) {
+  const exported = new Set(groupExports.map(([group]) => group));
+  for (const key of Object.keys(light)) {
+    if (key.startsWith("$")) continue;
+    if (exported.has(key) || internalGroups.has(key)) continue;
+    throw new Error(`unexported token group ${key}`);
+  }
+}
+
+export function renderTokens(light, dark, header) {
   const colorLines = tokenNames(light.color).map((name) => {
     const day = cssValue(light.color[name]);
     const night = cssValue(dark.color[name]);
@@ -59,8 +116,7 @@ export function renderTokens(light, dark) {
       return `export const ${exportName} = stylex.defineVars({\n${lines.join("\n")}\n});`;
     });
 
-  return `// Generated from src/ui/tokens/nicelist.tokens.json and nicelist.dark.tokens.json.
-// Edit those JSON files, then run \`pnpm tokens\`.
+  return `${header}
 
 import * as stylex from "@stylexjs/stylex";
 
@@ -82,6 +138,29 @@ ${themeLines(dark)}
 
 export const lightTheme = stylex.createTheme(colors, light);
 export const darkTheme = stylex.createTheme(colors, dark);
+`;
+}
+
+export function renderFocusCss(light, dark, header) {
+  return `${header}
+
+:root {
+  --color-focus: ${cssValue(light.color.focus)};
+  --color-focusHalo: ${cssValue(light.color.focusHalo)};
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-focus: ${cssValue(dark.color.focus)};
+    --color-focusHalo: ${cssValue(dark.color.focusHalo)};
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--color-focusHalo);
+}
 `;
 }
 
@@ -143,25 +222,34 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
-function generatedSource() {
+function generatedOutputs() {
   const light = readJson(lightPath);
   const dark = readJson(darkPath);
   validateDocuments(light, dark);
-  return renderTokens(light, dark);
+  return outputs.map((output) => ({
+    path: output.path,
+    contents: output.render(light, dark),
+  }));
 }
 
 const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectRun) {
-  const next = generatedSource();
+  const nextOutputs = generatedOutputs();
   const check = process.argv.includes("--check");
   if (check) {
-    const current = fs.existsSync(outPath) ? fs.readFileSync(outPath, "utf8") : "";
-    if (current !== next) {
-      console.error("tokens.stylex.ts is stale. Run pnpm tokens.");
-      process.exit(1);
+    let stale = false;
+    for (const output of nextOutputs) {
+      const current = fs.existsSync(output.path) ? fs.readFileSync(output.path, "utf8") : "";
+      if (current !== output.contents) {
+        console.error(`${path.relative(repoDir, output.path)} is stale. Run pnpm tokens.`);
+        stale = true;
+      }
     }
+    if (stale) process.exit(1);
   } else {
-    fs.writeFileSync(outPath, next);
+    for (const output of nextOutputs) {
+      fs.writeFileSync(output.path, output.contents);
+    }
   }
 }

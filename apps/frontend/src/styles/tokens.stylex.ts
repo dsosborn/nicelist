@@ -1,4 +1,5 @@
 export {
+  blur,
   colors,
   darkTheme,
   font,
