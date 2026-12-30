@@ -423,6 +423,7 @@ test("each field pipeline matches the old shared pipeline request and response",
       const afterCtx = pipelineCtx(type, field, {});
       oldPipeline.request(beforeCtx);
       next.request(afterCtx);
+      assert.equal(afterCtx.stash.shape, beforeCtx.stash.shape, key + " shape");
       assert.deepEqual(afterCtx.stash, beforeCtx.stash, key + " request");
       Object.assign(beforeCtx.stash, stash);
       Object.assign(afterCtx.stash, stash);

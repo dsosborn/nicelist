@@ -175,6 +175,8 @@ const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.json"), 
 const pipelineSource = fs.readFileSync(path.join(srcDir, "pipeline.js"), "utf8");
 const shapes = manifest.shapes || {};
 const libraryNames = new Set(library.map((chunk) => chunk.name));
+const knownTags = new Set(["", "myList", "guest", "shop", "friends", "shopping", "shoppingLists", "shoppingPerson", "ideas", "received", "preview", "checkout"]);
+const tagShapers = new Map();
 
 for (const file of fs.readdirSync(srcDir)) {
   if (!file.endsWith(".js") || file === "pipeline.js") continue;
@@ -182,10 +184,21 @@ for (const file of fs.readdirSync(srcDir)) {
 }
 
 for (const key of Object.keys(manifest.pipelines)) {
-  const shaper = shapes[key];
-  if (!shaper) throw new Error(`${key} has no shapes entry in manifest.json`);
+  const entry = shapes[key];
+  if (!entry || typeof entry !== "object") throw new Error(`${key} has no shapes entry in manifest.json`);
+  const tag = entry.tag;
+  const shaper = entry.shaper;
+  if (!knownTags.has(tag)) throw new Error(`${key} uses unknown shape tag ${JSON.stringify(tag)}`);
+  if (!shaper) throw new Error(`${key} has no shaper in manifest.json`);
   if (!libraryNames.has(shaper)) throw new Error(`${key} names missing shaper ${shaper}`);
-  writeBundle(`pipeline.${key}.js`, `function SHAPE(ctx) { return ${shaper}(ctx); }\n` + pipelineSource);
+  if (tag && tagShapers.has(tag) && tagShapers.get(tag) !== shaper) {
+    throw new Error(`shape tag ${tag} is paired with both ${tagShapers.get(tag)} and ${shaper}`);
+  }
+  if (tag) tagShapers.set(tag, shaper);
+  writeBundle(
+    `pipeline.${key}.js`,
+    `const SHAPE_TAG = ${JSON.stringify(tag)};\nfunction SHAPE(ctx) { return ${shaper}(ctx); }\n` + pipelineSource,
+  );
 }
 
 sizes.sort((a, b) => b[0] - a[0]);
