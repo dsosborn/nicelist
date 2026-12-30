@@ -19,7 +19,7 @@ export function response(ctx) {
   if (!list || !canManage(list, ctx.stash.userId)) {
     ctx.stash.notFound = true;
     ctx.stash.list = null;
-    if (field === "rateGift" || ctx.info.parentTypeName === "Mutation") util.error("This list wasn't found.");
+    if (field === "rateGift") util.error("This list wasn't found.");
     return null;
   }
   ctx.stash.list = list;

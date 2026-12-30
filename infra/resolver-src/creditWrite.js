@@ -1,7 +1,7 @@
-import { util } from "@aws-appsync/utils";
+import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) util.error("This list wasn't found.");
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
   const list = ctx.stash.list;
   const userId = ctx.stash.userId;
   const locked = creditLockError(list, userId, ctx.stash.friendIds || []);

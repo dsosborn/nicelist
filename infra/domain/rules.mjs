@@ -1370,11 +1370,11 @@ function displayNameFrom(name, email) {
   return local || "Someone";
 }
 
-function profileView(profile, userId, email, givenName) {
+function profileView(profile, id, email, givenName) {
   const row = profile || {};
   const mail = row.email || normalizeEmail(email || "");
   return {
-    id: row.id || row.userId || userId,
+    id: id,
     displayName: row.displayName || displayNameFrom(givenName, mail),
     email: mail,
     avatarId: row.avatarId || null,

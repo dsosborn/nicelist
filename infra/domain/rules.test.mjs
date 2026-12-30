@@ -1074,7 +1074,7 @@ test("guest share resolvers flag a missing token and raise the standard not-foun
 test("profileView maps a stored profile onto the GraphQL Profile shape", () => {
   assert.deepEqual(
     profileView(
-      { userId: "ada", displayName: "Ada Lovelace", email: "ada@example.com", avatarId: "fox" },
+      { displayName: "Ada Lovelace", email: "ada@example.com", avatarId: "fox" },
       "ada",
       "ada@example.com",
       "Ada",

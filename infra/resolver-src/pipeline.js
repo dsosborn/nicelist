@@ -20,7 +20,6 @@ export function request(ctx) {
     removeFriend: "friends",
     shoppingList: "shopping",
     myShoppingLists: "shoppingLists",
-    createShoppingList: "shoppingSummary",
     renameShoppingList: "shopping",
     shoppingPerson: "shoppingPerson",
     askForIdeas: "ideas",
@@ -86,7 +85,6 @@ export function response(ctx) {
     return shapeShopping(stash.rows || [], [], selector || stash.activeYear);
   }
   if (stash.shape === "shoppingLists") return shapeShoppingSummaries(stash.rows || []);
-  if (stash.shape === "shoppingSummary") return stash.result;
   if (stash.shape === "preview") {
     return stash.preview || { title: null, price: null, imageUrl: null, variantNote: null };
   }

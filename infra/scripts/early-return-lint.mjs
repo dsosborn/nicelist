@@ -22,15 +22,24 @@ export function earlyReturns(source) {
   return /runtime\.earlyReturn\s*\(/.test(source);
 }
 
+export function earlyReturnArgs(source) {
+  return [...source.matchAll(/runtime\.earlyReturn\s*\(\s*([^)]*?)\s*\)/g)].map((item) => item[1].trim());
+}
+
+function skipsShaping(request) {
+  const args = earlyReturnArgs(request);
+  return args.some((arg) => arg !== "null");
+}
+
 function readResolver(srcDir, name) {
   return fs.readFileSync(path.join(srcDir, name + ".js"), "utf8");
 }
 
 // Pipeline responses that build the GraphQL payload from stash do not need the
-// last function to leave stash.result. createShoppingList is shaped as
-// shoppingSummary, which still returns stash.result.
+// last function to leave stash.result. Fields that still return stash.result
+// stay out of the shapes map.
 function pipelineOwnsPayload(field, shapes) {
-  return shapes.has(field) && field !== "createShoppingList";
+  return shapes.has(field);
 }
 
 export function findEarlyReturnBugs({ srcDir, manifest, pipelineSource }) {
@@ -44,7 +53,7 @@ export function findEarlyReturnBugs({ srcDir, manifest, pipelineSource }) {
     const lastSource = readResolver(srcDir, last);
     const request = functionBody(lastSource, "request");
     const response = functionBody(lastSource, "response");
-    if (!earlyReturns(request) || assignsResult(request)) continue;
+    if (!earlyReturns(request) || assignsResult(request) || !skipsShaping(request)) continue;
     const earlierAssigns = functions.slice(0, -1).some((name) => assignsResult(readResolver(srcDir, name)));
     if (earlierAssigns) continue;
     if (assignsResult(response) || !assignsResult(lastSource)) {

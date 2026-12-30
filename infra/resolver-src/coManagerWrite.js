@@ -1,9 +1,9 @@
-import { util } from "@aws-appsync/utils";
+import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const field = ctx.info.fieldName;
   const list = ctx.stash.list;
-  if (!list) util.error("This child wasn't found.");
+  if (!list) runtime.earlyReturn(null);
   const managers = managerIdsOf(list).slice();
   if (field === "removeCoManager") {
     const next = managers.filter((managerId) => managerId !== ctx.args.userId);

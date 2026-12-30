@@ -1,7 +1,7 @@
-import { util } from "@aws-appsync/utils";
+import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) util.error("This list wasn't found.");
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
   ctx.stash.result = listSummary(ctx.stash.list);
   const pokes = (ctx.stash.pokes || []).slice(0, 24);
   if (!pokes.length) {
