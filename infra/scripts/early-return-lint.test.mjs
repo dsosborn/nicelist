@@ -237,6 +237,16 @@ test("a string finish import fails", () => {
   assert.equal(bugs.some((bug) => bug.reason.includes("finish")), true);
 });
 
+test("export star re-exports fail the lint", () => {
+  const bugs = probeBugs(`export * from "./other.js";\nexport function request(ctx) { return ctx; }`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("re-export")), true);
+});
+
+test("named re-exports with a string name fail the lint", () => {
+  const bugs = probeBugs(`export { "finish" as f } from "./other.js";\nexport function request(ctx) { return ctx; }`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("re-export")), true);
+});
+
 test("the shared pass marks finish() earlyReturn arguments", async () => {
   const { collectEarlyReturnCalls } = await import("./early-return-lint.mjs");
   const calls = collectEarlyReturnCalls({ srcDir }).calls;

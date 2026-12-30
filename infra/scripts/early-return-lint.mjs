@@ -112,6 +112,9 @@ export function inspectResolverSource(source, functionName) {
     if (node.type === "ImportExpression") {
       bugs.push({ function: functionName, reason: functionName + " may import only from @aws-appsync/utils" });
     }
+    if (node.type === "ExportAllDeclaration" || (node.type === "ExportNamedDeclaration" && node.source)) {
+      bugs.push({ function: functionName, reason: functionName + " must not re-export from another module" });
+    }
 
     const declared = [];
     if (node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression") {
