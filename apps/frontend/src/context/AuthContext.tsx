@@ -24,6 +24,7 @@ import {
 import { Hub } from "aws-amplify/utils";
 import { fetchMe } from "@/lib/api";
 import { trackTrialEvent } from "@/lib/analytics";
+import { normalizeEmail } from "@/lib/email";
 
 export type AuthUser = {
   userId: string;
@@ -135,11 +136,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (username: string, password: string) => {
+      const email = normalizeEmail(username);
       await amplifySignUp({
-        username,
+        username: email,
         password,
         options: {
-          userAttributes: { email: username },
+          userAttributes: { email },
         },
       });
       trackTrialEvent("sign_up");

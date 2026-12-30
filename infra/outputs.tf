@@ -58,3 +58,8 @@ output "github_deploy_role_arn" {
   description = "IAM role ARN assumed by GitHub Actions via OIDC"
   value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_deploy[0].arn : null
 }
+
+output "github_qa_accounts_role_arn" {
+  description = "IAM role ARN assumed by the QA accounts workflow via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa_accounts[0].arn : null
+}

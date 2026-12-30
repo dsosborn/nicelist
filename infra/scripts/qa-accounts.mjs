@@ -10,9 +10,9 @@ export const RELATIONSHIPS_TABLE = "nicelist-relationships";
 export const QA_GROUP = "qa";
 
 export const PERSONAS = [
-  { key: "parent", env: "PARENT_EMAIL", displayName: "QA Parent" },
-  { key: "relative", env: "RELATIVE_EMAIL", displayName: "QA Relative" },
-  { key: "owner", env: "OWNER_EMAIL", displayName: "QA Owner" },
+  { key: "parent", subEnv: "QA_PARENT_SUB", displayName: "QA Parent" },
+  { key: "relative", subEnv: "QA_RELATIVE_SUB", displayName: "QA Relative" },
+  { key: "owner", subEnv: "QA_OWNER_SUB", displayName: "QA Owner" },
 ];
 
 export function passwordProblem(password) {
@@ -24,20 +24,53 @@ export function passwordProblem(password) {
   return "";
 }
 
-export function accountsFromEnv(env) {
-  const problem = passwordProblem(env.QA_ACCOUNT_PASSWORD || "");
-  if (problem) throw new Error(problem);
+export function normalizeEmail(email) {
+  return String(email || "")
+    .trim()
+    .toLowerCase();
+}
+
+export function maskEmail(email) {
+  const value = String(email || "").trim();
+  const at = value.lastIndexOf("@");
+  if (at < 1 || at === value.length - 1) return "(hidden)";
+  return `${value[0]}@${value.slice(at + 1)}`;
+}
+
+export function modeFromEnv(env) {
+  const mode = String(env.QA_ACCOUNTS_MODE || "reset")
+    .trim()
+    .toLowerCase();
+  if (mode === "reset" || mode === "create" || mode === "audit") return mode;
+  throw new Error("QA_ACCOUNTS_MODE must be reset, create, or audit.");
+}
+
+export function subsFromEnv(env) {
   const accounts = PERSONAS.map((persona) => {
-    const email = String(env[persona.env] || "").trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new Error(`${persona.env} must be an email address.`);
+    const sub = String(env[persona.subEnv] || "").trim();
+    if (!sub) throw new Error(`${persona.subEnv} is not set.`);
+    if (!/^[A-Za-z0-9._-]+$/.test(sub)) {
+      throw new Error(`${persona.subEnv} is not a Cognito user id.`);
     }
-    return { ...persona, email };
+    return { ...persona, sub };
   });
-  if (new Set(accounts.map((account) => account.email)).size !== accounts.length) {
-    throw new Error("The three QA emails must be different.");
+  if (new Set(accounts.map((account) => account.sub)).size !== accounts.length) {
+    throw new Error("The three QA user ids must be different.");
   }
   return accounts;
+}
+
+export function createFromEnv(env) {
+  const key = String(env.QA_CREATE_PERSONA || "")
+    .trim()
+    .toLowerCase();
+  const persona = PERSONAS.find((item) => item.key === key);
+  if (!persona) throw new Error("QA_CREATE_PERSONA must be parent, relative, or owner.");
+  const email = normalizeEmail(env.QA_CREATE_EMAIL);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("QA_CREATE_EMAIL must be an email address.");
+  }
+  return { ...persona, email };
 }
 
 export function friendshipPairs(accounts) {
@@ -73,8 +106,9 @@ export function pendingKeys(user, other) {
 }
 
 function redact(text, secret) {
-  if (!secret) return text || "";
-  return String(text || "").split(secret).join("[redacted]");
+  let out = String(text || "");
+  if (secret) out = out.split(secret).join("[redacted]");
+  return out.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]");
 }
 
 function aws(args, secret) {
@@ -112,6 +146,8 @@ function writeJson(dir, name, value) {
 }
 
 function findPoolId(secret) {
+  const pinned = String(process.env.QA_USER_POOL_ID || "").trim();
+  if (pinned) return pinned;
   let token = "";
   do {
     const args = ["cognito-idp", "list-user-pools", "--max-results", "60", "--output", "json"];
@@ -125,28 +161,35 @@ function findPoolId(secret) {
 }
 
 function attribute(user, name) {
-  const found = (user.UserAttributes || []).find((item) => item.Name === name);
+  const found = (user.Attributes || user.UserAttributes || []).find((item) => item.Name === name);
   return found ? found.Value : "";
 }
 
-function existingUser(poolId, username, secret) {
-  return allow(
-    () =>
-      awsJson(
-        [
-          "cognito-idp",
-          "admin-get-user",
-          "--user-pool-id",
-          poolId,
-          "--username",
-          username,
-          "--output",
-          "json",
-        ],
-        secret,
-      ),
-    "UserNotFoundException",
-  );
+function quoteFilter(value) {
+  return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function listUsers(poolId, secret, filter) {
+  const users = [];
+  let token = "";
+  do {
+    const args = ["cognito-idp", "list-users", "--user-pool-id", poolId, "--output", "json"];
+    if (filter) args.push("--filter", filter);
+    if (token) args.push("--pagination-token", token);
+    const page = awsJson(args, secret);
+    users.push(...(page.Users || []));
+    token = page.PaginationToken || "";
+  } while (token);
+  return users;
+}
+
+function emailTaken(poolId, rawEmail, secret) {
+  const want = normalizeEmail(rawEmail);
+  const trimmed = String(rawEmail || "").trim();
+  for (const value of new Set([want, trimmed].filter(Boolean))) {
+    if (listUsers(poolId, secret, `email = "${quoteFilter(value)}"`).length) return true;
+  }
+  return listUsers(poolId, secret).some((user) => normalizeEmail(attribute(user, "email")) === want);
 }
 
 function userInQaGroup(poolId, username, secret) {
@@ -170,85 +213,28 @@ function userInQaGroup(poolId, username, secret) {
   return false;
 }
 
-function assertMayReset(poolId, account, secret) {
-  if (!existingUser(poolId, account.email, secret)) return;
-  if (!userInQaGroup(poolId, account.email, secret)) {
+function resolvePinnedUser(poolId, account, secret) {
+  const matches = listUsers(poolId, secret, `sub = "${quoteFilter(account.sub)}"`);
+  if (matches.length !== 1) {
+    throw new Error(`Refusing to reset ${account.key}: that user id was not found.`);
+  }
+  const user = matches[0];
+  const username = user.Username || "";
+  const sub = attribute(user, "sub");
+  if (!username || sub !== account.sub) {
+    throw new Error(`Refusing to reset ${account.key}: that user id was not found.`);
+  }
+  if (!userInQaGroup(poolId, username, secret)) {
     throw new Error(`Refusing to reset ${account.key}: that account is not already in the QA group.`);
   }
+  const email = attribute(user, "email");
+  if (!email) throw new Error(`Cognito did not return an email for ${account.key}.`);
+  return { ...account, username, email };
 }
 
-function ensureUser(poolId, account, dir, secret) {
-  const attributes = [
-    { Name: "email", Value: account.email },
-    { Name: "email_verified", Value: "true" },
-    { Name: "name", Value: account.displayName },
-  ];
-  const created = allow(
-    () =>
-      awsJson(
-        [
-          "cognito-idp",
-          "admin-create-user",
-          "--cli-input-json",
-          `file://${writeJson(dir, `create-${account.key}.json`, {
-            UserPoolId: poolId,
-            Username: account.email,
-            MessageAction: "SUPPRESS",
-            UserAttributes: attributes,
-          })}`,
-          "--output",
-          "json",
-        ],
-        secret,
-      ),
-    "UsernameExistsException",
-  );
-  if (!created) {
-    assertMayReset(poolId, account, secret);
-    aws(
-      [
-        "cognito-idp",
-        "admin-update-user-attributes",
-        "--cli-input-json",
-        `file://${writeJson(dir, `attrs-${account.key}.json`, {
-          UserPoolId: poolId,
-          Username: account.email,
-          UserAttributes: attributes,
-        })}`,
-      ],
-      secret,
-    );
-  }
-  aws(
-    [
-      "cognito-idp",
-      "admin-set-user-password",
-      "--cli-input-json",
-      `file://${writeJson(dir, `password-${account.key}.json`, {
-        UserPoolId: poolId,
-        Username: account.email,
-        Password: secret,
-        Permanent: true,
-      })}`,
-    ],
-    secret,
-  );
-  const user = awsJson(
-    [
-      "cognito-idp",
-      "admin-get-user",
-      "--user-pool-id",
-      poolId,
-      "--username",
-      account.email,
-      "--output",
-      "json",
-    ],
-    secret,
-  );
-  const sub = attribute(user, "sub");
-  if (!sub) throw new Error(`Cognito did not return a user id for ${account.key}.`);
-  return { ...account, sub };
+function requirePassword(env) {
+  const problem = passwordProblem(env.QA_ACCOUNT_PASSWORD || "");
+  if (problem) throw new Error(problem);
 }
 
 function ensureGroup(poolId, secret) {
@@ -286,7 +272,7 @@ function ensureGroup(poolId, secret) {
   }
 }
 
-function addToGroup(poolId, account, secret) {
+function addToGroup(poolId, username, secret) {
   aws(
     [
       "cognito-idp",
@@ -294,9 +280,26 @@ function addToGroup(poolId, account, secret) {
       "--user-pool-id",
       poolId,
       "--username",
-      account.email,
+      username,
       "--group-name",
       QA_GROUP,
+    ],
+    secret,
+  );
+}
+
+function setPassword(poolId, username, dir, key, secret) {
+  aws(
+    [
+      "cognito-idp",
+      "admin-set-user-password",
+      "--cli-input-json",
+      `file://${writeJson(dir, `password-${key}.json`, {
+        UserPoolId: poolId,
+        Username: username,
+        Password: secret,
+        Permanent: true,
+      })}`,
     ],
     secret,
   );
@@ -312,11 +315,12 @@ function markProfile(account, now, secret) {
       "--key",
       JSON.stringify(profileKey(account.sub)),
       "--update-expression",
-      "SET displayName = :name, email = :email, emailLower = :email, qa = :qa, createdAt = if_not_exists(createdAt, :now)",
+      "SET displayName = :name, email = :email, emailLower = :emailLower, qa = :qa, createdAt = if_not_exists(createdAt, :now)",
       "--expression-attribute-values",
       JSON.stringify({
         ":name": { S: account.displayName },
         ":email": { S: account.email },
+        ":emailLower": { S: normalizeEmail(account.email) },
         ":qa": { BOOL: true },
         ":now": { S: now },
       }),
@@ -354,25 +358,40 @@ function seedFriendship(left, right, now, secret) {
   }
 }
 
-export function main() {
-  const secret = process.env.QA_ACCOUNT_PASSWORD || "";
-  if (secret) process.stdout.write(`::add-mask::${secret}\n`);
-  if (process.env.QA_USER_POOL_NAME && process.env.QA_USER_POOL_NAME !== PROD_POOL_NAME) {
-    throw new Error(`Refusing to touch a pool other than ${PROD_POOL_NAME}.`);
-  }
-  const accounts = accountsFromEnv(process.env);
+function resetAccount(poolId, account, dir, secret) {
+  aws(
+    [
+      "cognito-idp",
+      "admin-update-user-attributes",
+      "--cli-input-json",
+      `file://${writeJson(dir, `attrs-${account.key}.json`, {
+        UserPoolId: poolId,
+        Username: account.username,
+        UserAttributes: [
+          { Name: "email_verified", Value: "true" },
+          { Name: "name", Value: account.displayName },
+        ],
+      })}`,
+    ],
+    secret,
+  );
+  setPassword(poolId, account.username, dir, account.key, secret);
+  addToGroup(poolId, account.username, secret);
+  markProfile(account, new Date().toISOString(), secret);
+}
+
+function resetAll(secret) {
+  requirePassword(process.env);
+  const accounts = subsFromEnv(process.env);
   const poolId = findPoolId(secret);
-  for (const account of accounts) assertMayReset(poolId, account, secret);
+  const ready = accounts.map((account) => resolvePinnedUser(poolId, account, secret));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-qa-"));
   try {
     ensureGroup(poolId, secret);
-    const ready = accounts.map((account) => {
-      const user = ensureUser(poolId, account, dir, secret);
-      addToGroup(poolId, user, secret);
-      markProfile(user, new Date().toISOString(), secret);
-      console.log(`Reset ${user.key} (${user.email}).`);
-      return user;
-    });
+    for (const account of ready) {
+      resetAccount(poolId, account, dir, secret);
+      console.log(`Reset ${account.key} (${account.sub}).`);
+    }
     const now = new Date().toISOString();
     for (const [left, right] of friendshipPairs(ready)) {
       seedFriendship(left, right, now, secret);
@@ -381,6 +400,119 @@ export function main() {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function createAccount(secret) {
+  requirePassword(process.env);
+  const account = createFromEnv(process.env);
+  const poolId = findPoolId(secret);
+  if (emailTaken(poolId, process.env.QA_CREATE_EMAIL, secret)) {
+    throw new Error(`Refusing to create ${account.key}: that email already has an account.`);
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nicelist-qa-"));
+  try {
+    ensureGroup(poolId, secret);
+    const created = allow(
+      () =>
+        awsJson(
+          [
+            "cognito-idp",
+            "admin-create-user",
+            "--cli-input-json",
+            `file://${writeJson(dir, `create-${account.key}.json`, {
+              UserPoolId: poolId,
+              Username: account.email,
+              MessageAction: "SUPPRESS",
+              UserAttributes: [
+                { Name: "email", Value: account.email },
+                { Name: "email_verified", Value: "true" },
+                { Name: "name", Value: account.displayName },
+              ],
+            })}`,
+            "--output",
+            "json",
+          ],
+          secret,
+        ),
+      "UsernameExistsException",
+    );
+    if (!created) {
+      throw new Error(`Refusing to create ${account.key}: that email already has an account.`);
+    }
+    const username = (created.User && created.User.Username) || account.email;
+    setPassword(poolId, username, dir, account.key, secret);
+    addToGroup(poolId, username, secret);
+    const user = awsJson(
+      [
+        "cognito-idp",
+        "admin-get-user",
+        "--user-pool-id",
+        poolId,
+        "--username",
+        username,
+        "--output",
+        "json",
+      ],
+      secret,
+    );
+    const sub = attribute(user, "sub");
+    if (!sub) throw new Error(`Cognito did not return a user id for ${account.key}.`);
+    markProfile({ ...account, username, sub }, new Date().toISOString(), secret);
+    console.log(`Created ${account.key}. Save this user id as ${PERSONAS.find((item) => item.key === account.key).subEnv}:`);
+    console.log(sub);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function listQaGroup(poolId, secret) {
+  const users = [];
+  let token = "";
+  do {
+    const args = [
+      "cognito-idp",
+      "list-users-in-group",
+      "--user-pool-id",
+      poolId,
+      "--group-name",
+      QA_GROUP,
+      "--output",
+      "json",
+    ];
+    if (token) args.push("--next-token", token);
+    const page = awsJson(args, secret);
+    users.push(...(page.Users || []));
+    token = page.NextToken || "";
+  } while (token);
+  return users;
+}
+
+function audit(secret) {
+  const poolId = findPoolId(secret);
+  const users = listQaGroup(poolId, secret);
+  console.log(`QA group members: ${users.length}`);
+  for (const user of users) {
+    const sub = attribute(user, "sub") || "(no sub)";
+    console.log(`${sub} ${maskEmail(attribute(user, "email"))}`);
+  }
+}
+
+export function main() {
+  const secret = process.env.QA_ACCOUNT_PASSWORD || "";
+  if (secret) process.stdout.write(`::add-mask::${secret}\n`);
+  if (process.env.QA_USER_POOL_NAME && process.env.QA_USER_POOL_NAME !== PROD_POOL_NAME) {
+    throw new Error(`Refusing to touch a pool other than ${PROD_POOL_NAME}.`);
+  }
+  const mode = modeFromEnv(process.env);
+  if (mode === "audit") {
+    audit(secret);
+    return;
+  }
+  if (mode === "create") {
+    createAccount(secret);
+    return;
+  }
+  resetAll(secret);
 }
 
 const entry = process.argv[1] && path.resolve(process.argv[1]);

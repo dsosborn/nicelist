@@ -47,6 +47,77 @@ resource "aws_iam_role" "github_deploy" {
   })
 }
 
+resource "aws_iam_role" "github_qa_accounts" {
+  count = local.is_prod && var.github_repository != "" ? 1 : 0
+  name  = "${var.project_name}-github-qa-accounts"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = "sts:AssumeRoleWithWebIdentity"
+      Principal = {
+        Federated = aws_iam_openid_connect_provider.github[0].arn
+      }
+      Condition = {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${var.github_repository}:environment:qa-accounts",
+            "repo:${var.github_repository}:environment:qa-accounts-create",
+            "${var.github_oidc_sub_prefix}:environment:qa-accounts",
+            "${var.github_oidc_sub_prefix}:environment:qa-accounts-create",
+          ]
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "github_qa_accounts" {
+  count = local.is_prod && var.github_repository != "" ? 1 : 0
+  name  = "github-qa-accounts"
+  role  = aws_iam_role.github_qa_accounts[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "QaCognitoPool"
+        Effect = "Allow"
+        Action = [
+          "cognito-idp:AdminAddUserToGroup",
+          "cognito-idp:AdminCreateUser",
+          "cognito-idp:AdminGetUser",
+          "cognito-idp:AdminListGroupsForUser",
+          "cognito-idp:AdminSetUserPassword",
+          "cognito-idp:AdminUpdateUserAttributes",
+          "cognito-idp:CreateGroup",
+          "cognito-idp:GetGroup",
+          "cognito-idp:ListUsers",
+          "cognito-idp:ListUsersInGroup",
+        ]
+        Resource = aws_cognito_user_pool.main.arn
+      },
+      {
+        Sid      = "QaProfiles"
+        Effect   = "Allow"
+        Action   = ["dynamodb:UpdateItem"]
+        Resource = aws_dynamodb_table.profiles.arn
+      },
+      {
+        Sid    = "QaRelationships"
+        Effect = "Allow"
+        Action = [
+          "dynamodb:DeleteItem",
+          "dynamodb:PutItem",
+        ]
+        Resource = aws_dynamodb_table.relationships.arn
+      },
+    ]
+  })
+}
+
 resource "aws_iam_role_policy" "github_deploy" {
   count = local.is_prod && var.github_repository != "" ? 1 : 0
   name  = "github-deploy"

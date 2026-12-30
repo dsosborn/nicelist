@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as stylex from "@stylexjs/stylex";
 import { useAuth } from "@/hooks/useAuth";
+import { normalizeEmail } from "@/lib/email";
 import { authStyles as styles } from "../authStyles";
 import { GoogleSignInButton } from "../GoogleSignInButton";
 
@@ -21,8 +22,9 @@ export default function SignUpPage() {
     setError("");
     setIsSubmitting(true);
     try {
-      await signUp(email, password);
-      router.push(`/confirm?email=${encodeURIComponent(email)}`);
+      const normalized = normalizeEmail(email);
+      await signUp(normalized, password);
+      router.push(`/confirm?email=${encodeURIComponent(normalized)}`);
       router.refresh();
     } catch (err) {
       setError(
