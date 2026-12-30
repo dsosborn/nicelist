@@ -221,3 +221,25 @@ const probes = {
 };
 
 for (const [name, body] of Object.entries(probes)) assertFlagged(name, body);
+
+test("an import from a source other than @aws-appsync/utils fails", () => {
+  const bugs = probeBugs(`import { util } from "./other.js";\nexport function request(ctx) { return ctx; }`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("@aws-appsync/utils")), true);
+});
+
+test("a string import name is compared like an identifier", () => {
+  const bugs = probeBugs(`import { "runtime" as rt } from "@aws-appsync/utils";\nexport function request(ctx) { rt.earlyReturn({ ok: true }); }`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("runtime")), true);
+});
+
+test("a string finish import fails", () => {
+  const bugs = probeBugs(`import { "finish" as f } from "@aws-appsync/utils";\nexport function request(ctx) { return f; }`);
+  assert.equal(bugs.some((bug) => bug.reason.includes("finish")), true);
+});
+
+test("the shared pass marks finish() earlyReturn arguments", async () => {
+  const { collectEarlyReturnCalls } = await import("./early-return-lint.mjs");
+  const calls = collectEarlyReturnCalls({ srcDir }).calls;
+  assert.equal(calls.some((call) => call.file === "putProfileIfMissing.js" && call.finish), true);
+  assert.equal(calls.some((call) => call.file === "reserveWrite.js" && call.arg.startsWith("finish(") && call.finish), true);
+});

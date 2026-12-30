@@ -39,6 +39,24 @@ function patternNames(node, names) {
   }
 }
 
+function importName(node) {
+  if (!node) return "";
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "Literal") return String(node.value);
+  return "";
+}
+
+function isFinishCall(node) {
+  return (
+    node &&
+    node.type === "CallExpression" &&
+    !node.optional &&
+    node.callee &&
+    node.callee.type === "Identifier" &&
+    node.callee.name === "finish"
+  );
+}
+
 function allowedEarlyReturnCall(node, source) {
   if (!node || node.type !== "CallExpression" || node.optional) return false;
   const callee = node.callee;
@@ -67,22 +85,32 @@ export function inspectResolverSource(source, functionName) {
   walk(ast, [], (node, ancestors) => {
     const parent = parentOf(ancestors);
     const grandparent = grandparentOf(ancestors);
-    if (node.type === "ImportDeclaration" && node.source && node.source.value === UTILS) {
+    if (node.type === "ImportDeclaration") {
+      if (!node.source || node.source.value !== UTILS) {
+        bugs.push({ function: functionName, reason: functionName + " may import only from @aws-appsync/utils" });
+      }
       for (const specifier of node.specifiers) {
-        if (specifier.type === "ImportNamespaceSpecifier") {
-          bugs.push({ function: functionName, reason: functionName + " must not namespace-import @aws-appsync/utils" });
+        if (specifier.type === "ImportNamespaceSpecifier" || specifier.type === "ImportDefaultSpecifier") {
+          bugs.push({ function: functionName, reason: functionName + " must not namespace-import or default-import a resolver module" });
         }
         if (specifier.type === "ImportSpecifier") {
-          const imported = specifier.imported.type === "Identifier" ? specifier.imported.name : specifier.imported.value;
-          if (imported === "runtime" && specifier.local.name !== "runtime") {
+          const imported = importName(specifier.imported);
+          const local = importName(specifier.local);
+          if (imported === "finish" || local === "finish") {
+            bugs.push({ function: functionName, reason: functionName + " must not import finish" });
+          }
+          if (imported === "runtime" && local !== "runtime") {
             bugs.push({ function: functionName, reason: functionName + " must import runtime without renaming it" });
           }
-          if (specifier.local.name === "runtime" && imported !== "runtime") {
+          if (local === "runtime" && imported !== "runtime") {
             bugs.push({ function: functionName, reason: functionName + " binds runtime to an import other than runtime" });
           }
-          if (imported === "runtime" && specifier.local.name === "runtime") importedRuntime = true;
+          if (imported === "runtime" && local === "runtime" && node.source && node.source.value === UTILS) importedRuntime = true;
         }
       }
+    }
+    if (node.type === "ImportExpression") {
+      bugs.push({ function: functionName, reason: functionName + " may import only from @aws-appsync/utils" });
     }
 
     const declared = [];
@@ -162,6 +190,7 @@ export function inspectResolverSource(source, functionName) {
       calls.push({
         function: functionName,
         arg: argNode ? source.slice(argNode.start, argNode.end) : "",
+        finish: isFinishCall(argNode),
         line: node.loc.start.line,
       });
     }
