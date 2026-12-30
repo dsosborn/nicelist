@@ -31,6 +31,7 @@ import {
   retailerMedia,
   seasonLockError,
   shapeFriends,
+  guestShareState,
   shapeGuestList,
   shapeMyList,
   shapeReceived,
@@ -100,7 +101,7 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(ownerSeesClaims(revealed, "ada"), true);
   const view = ownerGiftView(gift, claims, true);
   assert.deepEqual(view.slots, [
-    { index: 1, status: "OPEN" },
+    { index: 1, status: "RESERVED" },
     { index: 2, status: "OPEN" },
   ]);
   assert.equal(JSON.stringify(view).includes("Sam"), false);
@@ -114,7 +115,7 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(JSON.stringify(purchased).includes("Sam"), false);
   const list = shapeMyList(revealed, [gift], claims, "ada");
   assert.equal(JSON.stringify(list).includes("Sam"), false);
-  assert.equal(list.gifts[0].slots[0].status, "OPEN");
+  assert.equal(list.gifts[0].slots[0].status, "RESERVED");
   const bought = shapeMyList(
     revealed,
     [gift],
@@ -124,6 +125,25 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(bought.gifts[0].slots[0].status, "PURCHASED");
   assert.equal(Object.hasOwn(bought.gifts[0].slots[0], "shopperName"), false);
   assert.equal(JSON.stringify(bought).includes("Sam"), false);
+});
+
+test("owner payload after reveal tells purchased, reserved, and open quantities apart with no identity", () => {
+  const triple = { ...gift, quantity: 3 };
+  const rows = [
+    { giftId: "g1", slot: 1, status: "PURCHASED", shopperId: "sam", shopperName: "Sam", shopperNote: "Sam's note", claimId: "c1", credit: true, fromLabel: "Sam's crew" },
+    { giftId: "g1", slot: 2, status: "RESERVED", shopperId: "sam", shopperName: "Sam", claimId: "c2" },
+    { giftId: "g1", slot: 3, status: "OPEN", claimId: "c3" },
+  ];
+  const view = ownerGiftView(triple, rows, true);
+  assert.deepEqual(view.slots, [
+    { index: 1, status: "PURCHASED" },
+    { index: 2, status: "RESERVED" },
+    { index: 3, status: "OPEN" },
+  ]);
+  assert.equal(JSON.stringify(view).includes("Sam"), false);
+  const hidden = ownerGiftView(triple, rows, false);
+  assert.equal(Object.hasOwn(hidden, "slots"), false);
+  assert.equal(JSON.stringify(hidden).includes("Sam"), false);
 });
 
 test("shopper and managing adult payloads include who claimed the gift", () => {
@@ -1032,4 +1052,20 @@ test("a tiered Amazon gift counts toward the band so the poke rules still work",
   assert.equal(isThin([tiered("a"), tiered("b")], "MID"), true);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "MID"), false);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "UNDER_25"), true);
+});
+
+test("guestShareState tells a missing list from one that needs sign-in", () => {
+  assert.equal(guestShareState(null), "missing");
+  assert.equal(guestShareState({ visibility: "PUBLIC" }), "open");
+  assert.equal(guestShareState({ visibility: "FRIENDS" }), "signIn");
+  assert.equal(guestShareState({ visibility: "PRIVATE" }), "signIn");
+});
+
+test("guest share resolvers flag a missing token and raise the standard not-found", () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src");
+  const byToken = fs.readFileSync(path.join(dir, "queryByToken.js"), "utf8");
+  const pipeline = fs.readFileSync(path.join(dir, "pipeline.js"), "utf8");
+  assert.match(byToken, /if \(ctx\.error\) util\.error/);
+  assert.match(byToken, /ctx\.stash\.guestMissing = true/);
+  assert.match(pipeline, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
 });
