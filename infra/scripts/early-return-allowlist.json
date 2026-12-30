@@ -244,7 +244,7 @@
       "function": "resolveAmazonUrl",
       "arg": "null",
       "count": 2,
-      "reason": "A missing gift or an empty URL skips the product Lambda; later write functions still run and resolvedUrl stays unset."
+      "reason": "A missing gift on updateGift, or a gift with no URL, skips the product Lambda; later write functions still run and resolvedUrl stays unset."
     },
     {
       "function": "removeChildEdges",

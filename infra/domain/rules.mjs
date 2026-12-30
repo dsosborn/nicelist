@@ -1473,6 +1473,115 @@ function profileView(profile, id, email, givenName) {
   };
 }
 
+function shapeResultResponse(ctx) {
+  if (ctx.stash.result !== undefined) return ctx.stash.result;
+  return null;
+}
+
+function shapeMyListResponse(ctx) {
+  const stash = ctx.stash;
+  if (!stash.list || stash.notFound) return null;
+  return shapeMyList(
+    stash.list,
+    stash.gifts || [],
+    stash.claims || [],
+    stash.userId,
+    stash.associateTag,
+    stash.pokes || [],
+    stash.profiles || {},
+    stash.contributions || [],
+  );
+}
+
+function shapeGuestListResponse(ctx) {
+  const stash = ctx.stash;
+  if (stash.guestMissing) util.error("This list wasn't found.");
+  if (!stash.list || stash.notFound) return null;
+  return shapeGuestList(
+    stash.list,
+    stash.gifts || [],
+    stash.claims || [],
+    stash.associateTag,
+    stash.profiles || {},
+    stash.contributions || [],
+  );
+}
+
+function shapeShopperListResponse(ctx) {
+  const stash = ctx.stash;
+  if (!stash.list || stash.notFound) return null;
+  return shapeShopperList(
+    stash.list,
+    stash.gifts || [],
+    stash.claims || [],
+    stash.userId,
+    stash.friendIds || [],
+    stash.associateTag,
+    stash.pokes || [],
+    stash.profiles || {},
+    stash.contributions || [],
+  );
+}
+
+function shapeFriendsResponse(ctx) {
+  return shapeFriends(ctx.stash.rows || [], ctx.stash.profiles || {});
+}
+
+function shapeShoppingResponse(ctx) {
+  const selector = ctx.args && (ctx.args.id || ctx.args.shoppingListId);
+  return shapeShopping(ctx.stash.rows || [], [], selector || ctx.stash.activeYear);
+}
+
+function shapeShoppingListsResponse(ctx) {
+  return shapeShoppingSummaries(ctx.stash.rows || []);
+}
+
+function shapePreviewResponse(ctx) {
+  return ctx.stash.preview || { title: null, price: null, imageUrl: null, variantNote: null };
+}
+
+function shapeCheckoutResponse(ctx) {
+  return ctx.stash.checkout || null;
+}
+
+function shapeShoppingPersonResponse(ctx) {
+  const stash = ctx.stash;
+  return shapeShoppingPerson(
+    stash.personId,
+    stash.listId,
+    stash.gifts || [],
+    stash.claims || [],
+    stash.userId,
+    stash.associateTag,
+    stash.pokes || [],
+    stash.profiles || {},
+    stash.contributions || [],
+    stash.personLists || [],
+  );
+}
+
+function shapeIdeasResponse(ctx) {
+  return ctx.stash.ideaResult || { ideas: [], message: "Ideas are unavailable right now." };
+}
+
+function shapeReceivedResponse(ctx) {
+  return ctx.stash.received || [];
+}
+
+function shapeMeResponse(ctx) {
+  const stash = ctx.stash;
+  if (stash.result) return stash.result;
+  if (!stash.profile) return null;
+  return profileView(stash.profile, stash.userId, stash.email, stash.givenName);
+}
+
+function shapeUpdateGiftResponse(ctx) {
+  const stash = ctx.stash;
+  if (stash.result !== undefined) return stash.result;
+  if (!stash.currentGift) return null;
+  return ownerGiftView(stash.currentGift, [], false);
+}
+
 function normalizeEmail(email) {
   return clean(email).toLowerCase();
 }
@@ -1563,4 +1672,18 @@ export {
   displayNameFrom,
   normalizeEmail,
   profileView,
+  shapeResultResponse,
+  shapeMyListResponse,
+  shapeGuestListResponse,
+  shapeShopperListResponse,
+  shapeFriendsResponse,
+  shapeShoppingResponse,
+  shapeShoppingListsResponse,
+  shapePreviewResponse,
+  shapeCheckoutResponse,
+  shapeShoppingPersonResponse,
+  shapeIdeasResponse,
+  shapeReceivedResponse,
+  shapeMeResponse,
+  shapeUpdateGiftResponse,
 };

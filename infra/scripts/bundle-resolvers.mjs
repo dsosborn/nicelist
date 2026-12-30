@@ -140,27 +140,65 @@ const srcDir = path.join(root, "resolver-src");
 const outDir = path.join(root, "resolvers/built");
 fs.mkdirSync(outDir, { recursive: true });
 
-const sizes = [];
-for (const file of fs.readdirSync(srcDir)) {
-  if (!file.endsWith(".js")) continue;
-  const source = fs.readFileSync(path.join(srcDir, file), "utf8");
+function splitResolver(source) {
   const imports = [];
   const bodyLines = [];
   for (const line of source.split("\n")) {
     if (line.startsWith("import ")) imports.push(line);
     else bodyLines.push(line);
   }
-  const body = bodyLines.join("\n").trim();
+  return { imports: imports.join("\n"), body: bodyLines.join("\n").trim() };
+}
+
+function bundleBody(imports, body) {
   const used = keptChunks(library, body);
   const consts = used.filter((chunk) => chunk.kind === "const").map((chunk) => chunk.code);
   const functions = used.filter((chunk) => chunk.kind === "function").map((chunk) => chunk.code);
-  const bundled =
-    [imports.join("\n"), ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
+  return [imports, ...[...consts, ...functions, body].map(compact)].filter(Boolean).join("\n\n") + "\n";
+}
+
+const sizes = [];
+function writeBundle(file, source) {
+  const { imports, body } = splitResolver(source);
+  const bundled = bundleBody(imports, body);
   if (bundled.length > CODE_LIMIT) {
     throw new Error(`${file} is ${bundled.length} characters; CI allows ${CODE_LIMIT}`);
   }
   fs.writeFileSync(path.join(outDir, file), bundled);
   sizes.push([bundled.length, file]);
+}
+
+const stalePipeline = path.join(outDir, "pipeline.js");
+if (fs.existsSync(stalePipeline)) fs.unlinkSync(stalePipeline);
+
+const manifest = JSON.parse(fs.readFileSync(path.join(srcDir, "manifest.json"), "utf8"));
+const pipelineSource = fs.readFileSync(path.join(srcDir, "pipeline.js"), "utf8");
+const shapes = manifest.shapes || {};
+const libraryNames = new Set(library.map((chunk) => chunk.name));
+const knownTags = new Set(["", "myList", "guest", "shop", "friends", "shopping", "shoppingLists", "shoppingPerson", "ideas", "received", "preview", "checkout"]);
+const tagShapers = new Map();
+
+for (const file of fs.readdirSync(srcDir)) {
+  if (!file.endsWith(".js") || file === "pipeline.js") continue;
+  writeBundle(file, fs.readFileSync(path.join(srcDir, file), "utf8"));
+}
+
+for (const key of Object.keys(manifest.pipelines)) {
+  const entry = shapes[key];
+  if (!entry || typeof entry !== "object") throw new Error(`${key} has no shapes entry in manifest.json`);
+  const tag = entry.tag;
+  const shaper = entry.shaper;
+  if (!knownTags.has(tag)) throw new Error(`${key} uses unknown shape tag ${JSON.stringify(tag)}`);
+  if (!shaper) throw new Error(`${key} has no shaper in manifest.json`);
+  if (!libraryNames.has(shaper)) throw new Error(`${key} names missing shaper ${shaper}`);
+  if (tag && tagShapers.has(tag) && tagShapers.get(tag) !== shaper) {
+    throw new Error(`shape tag ${tag} is paired with both ${tagShapers.get(tag)} and ${shaper}`);
+  }
+  if (tag) tagShapers.set(tag, shaper);
+  writeBundle(
+    `pipeline.${key}.js`,
+    `const SHAPE_TAG = ${JSON.stringify(tag)};\nfunction SHAPE(ctx) { return ${shaper}(ctx); }\n` + pipelineSource,
+  );
 }
 
 sizes.sort((a, b) => b[0] - a[0]);

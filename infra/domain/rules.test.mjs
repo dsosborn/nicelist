@@ -869,10 +869,14 @@ test("every bundled resolver stays under the AppSync size limit and the pipeline
     const size = fs.readFileSync(path.join(built, file), "utf8").length;
     assert.ok(size <= 30720, file + " is " + size + " characters");
   }
-  const pipelineSize = fs.readFileSync(path.join(built, "pipeline.js"), "utf8").length;
-  assert.ok(pipelineSize <= 30720, "pipeline.js is " + pipelineSize + " characters");
-  const pipeline = fs.readFileSync(path.join(built, "pipeline.js"), "utf8");
-  assert.equal(pipeline.includes("shapeThankYouList"), false);
+  const pipelineFiles = files.filter((file) => file.startsWith("pipeline."));
+  assert.ok(pipelineFiles.length > 0);
+  for (const file of pipelineFiles) {
+    const pipelineSize = fs.readFileSync(path.join(built, file), "utf8").length;
+    assert.ok(pipelineSize <= 30720, file + " is " + pipelineSize + " characters");
+    const pipeline = fs.readFileSync(path.join(built, file), "utf8");
+    assert.equal(pipeline.includes("shapeThankYouList"), false);
+  }
   const shapeThanks = fs.readFileSync(path.join(built, "shapeThanks.js"), "utf8");
   assert.equal(shapeThanks.includes("function shapeThankYouList"), true);
 });
@@ -1086,7 +1090,8 @@ test("guest share resolvers flag a missing token and raise the standard not-foun
   const pipeline = fs.readFileSync(path.join(dir, "pipeline.js"), "utf8");
   assert.match(byToken, /if \(ctx\.error\) util\.error/);
   assert.match(byToken, /ctx\.stash\.guestMissing = true/);
-  assert.match(pipeline, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
+  const guestShape = fs.readFileSync(path.join(dir, "..", "domain", "rules.mjs"), "utf8");
+  assert.match(guestShape, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
 });
 
 function savedGift(input, options) {
@@ -1373,9 +1378,12 @@ test("gift writes resolve Amazon short links through the product Lambda before s
   assert.match(resolver, /giftUrlOk/);
   assert.match(resolver, /resolveShort/);
   assert.match(resolver, /keepUrl: keepUrl/);
-  const built = fs.readFileSync(path.join(here, "../resolvers/built/pipeline.js"), "utf8");
-  assert.equal(built.includes("function amazonProductUrl"), false);
-  assert.equal(built.includes("function parseGiftUrl"), false);
+  const builtDir = path.join(here, "../resolvers/built");
+  for (const file of fs.readdirSync(builtDir).filter((name) => name.startsWith("pipeline."))) {
+    const built = fs.readFileSync(path.join(builtDir, file), "utf8");
+    assert.equal(built.includes("function amazonProductUrl"), false, file);
+    assert.equal(built.includes("function parseGiftUrl"), false, file);
+  }
 });
 
 test("profileView maps a stored profile onto the GraphQL Profile shape", () => {
