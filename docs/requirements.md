@@ -244,7 +244,7 @@ The trial stays on the current serverless stack: a static Next.js export, Cognit
 - Terraform state is in an encrypted, versioned S3 backend with a DynamoDB lock. The AWS profile is not hardcoded. A second workspace holds a dev stack, so the Christmas tables are not the only place changes are applied.
 - Tables are on-demand, with point-in-time recovery. The user pool and tables have deletion protection. The AppSync role has no DynamoDB `Scan` permission.
 - AppSync logs resolver errors, with a short CloudWatch retention, so a failed reservation can be diagnosed. Full request and response logging stays off.
-- GitHub Actions with AWS OIDC typechecks, lints, runs the Vitest, Playwright component, and Playwright integration tiers, and plans Terraform on pull requests. It publishes the static export and applies infrastructure. After that deploy, the Playwright smoke tier runs against the deployed environment. Deploy does not depend on one laptop or a long-lived access key.
+- GitHub Actions with AWS OIDC typechecks, lints, runs the Vitest, Playwright component, and Playwright integration tiers, and plans Terraform on pull requests to `integration` and `main`. A merge to `integration` applies Terraform to the dev workspace only. A merge to `main` publishes the static export and applies infrastructure. After that production deploy, the Playwright smoke tier runs against the deployed environment. Deploy does not depend on one laptop or a long-lived access key.
 - The stack stays out of a VPC. There is no NAT Gateway, no database server, and no second API.
 
 ### Testing

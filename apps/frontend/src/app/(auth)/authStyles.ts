@@ -55,10 +55,6 @@ export const authStyles = stylex.create({
     fontFamily: "inherit",
     backgroundColor: colors.surface,
     color: colors.foreground,
-    outline: {
-      default: "none",
-      ":focus": "none",
-    },
     "::placeholder": {
       color: colors.muted,
     },

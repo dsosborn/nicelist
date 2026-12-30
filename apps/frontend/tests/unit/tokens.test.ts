@@ -28,6 +28,18 @@ describe("design tokens", () => {
     ).toThrow(/missing/);
   });
 
+  it("rejects an unexported token group", () => {
+    expect(() =>
+      validateDocuments(
+        {
+          color: { background: color("#ffffff") },
+          mystery: { glow: color("#000000") },
+        },
+        { color: { background: color("#000000") } },
+      ),
+    ).toThrow(/mystery/);
+  });
+
   it("rejects a token missing $type or $value", () => {
     expect(() =>
       validateDocuments(
