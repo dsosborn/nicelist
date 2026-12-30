@@ -35,7 +35,6 @@ const TEXT_PAIRS: [string, string][] = [
   ["statusBought", "surface"],
   ["statusBought", "statusBoughtBg"],
   ["accentGoldFg", "accentGold"],
-  ["foreground", "glassFillStrong"],
 ];
 
 function themeColor(theme: "light" | "dark", name: string) {
@@ -60,6 +59,23 @@ describe("token contrast", () => {
     it(`keeps the ${theme} focus ring at 3:1 against its halo`, () => {
       const ratio = contrastRatio(themeColor(theme, "focus"), themeColor(theme, "focusHalo"));
       expect(ratio).toBeGreaterThanOrEqual(3);
+    });
+
+    it(`meets WCAG AA for ${theme} foreground on glassFillStrong over black and white`, () => {
+      const failures: string[] = [];
+      for (const behind of ["#000000", "#ffffff"]) {
+        const ratio = contrastRatio(
+          themeColor(theme, "foreground"),
+          themeColor(theme, "glassFillStrong"),
+          behind,
+        );
+        if (ratio < 4.5) {
+          failures.push(
+            `${theme} foreground on glassFillStrong over ${behind}: ${ratio.toFixed(2)}:1`,
+          );
+        }
+      }
+      expect(failures).toEqual([]);
     });
   }
 

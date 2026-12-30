@@ -48,10 +48,7 @@ export const authStyles = stylex.create({
     paddingInline: "1rem",
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: {
-      default: colors.borderStrong,
-      ":focus": colors.focus,
-    },
+    borderColor: colors.borderStrong,
     borderRadius: radius.control,
     fontSize: "1rem",
     fontFamily: "inherit",
