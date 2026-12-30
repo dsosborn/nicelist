@@ -49,7 +49,9 @@ for (const call of calls) {
       ? entry.reason
       : "missing allowlist reason";
   const writes = stashWrites(source);
-  const prior = priorResultNotes[call.function + ":" + call.line] || "This call does not write stash.result.";
+  const prior =
+    priorResultNotes[call.function + ":" + call.line] ||
+    (call.finish ? "finish() writes stash.result." : "This call does not write stash.result.");
   rows.push(
     "| " +
       [
