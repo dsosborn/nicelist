@@ -112,19 +112,7 @@ export function request(ctx) {
   }
   if (field === "addPlannedGift" || field === "updatePlannedGift") {
     if (!person(rows, ctx.args.personId, listId)) util.error("That person isn't on your shopping list.");
-    const parsed = validateGiftInput({
-      kind: ctx.args.kind,
-      title: ctx.args.title,
-      url: ctx.stash.resolvedUrl ? ctx.stash.resolvedUrl : ctx.args.url,
-      notes: ctx.args.notes,
-      price: ctx.args.price,
-      priceSource: ctx.args.priceSource,
-      imageUrl: ctx.args.imageUrl,
-      timingPhrase: ctx.args.timingPhrase,
-      membershipPhrase: ctx.args.membershipPhrase,
-      image: ctx.args.image,
-      quantity: ctx.args.quantity,
-    });
+    const parsed = validateGiftInput(giftSaveInput(ctx.args, ctx.stash.resolvedUrl));
     if (parsed.error) util.error(parsed.error);
     const existingPlan =
       field === "updatePlannedGift"

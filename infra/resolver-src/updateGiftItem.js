@@ -11,25 +11,26 @@ export function request(ctx) {
   let nextPriceSource = null;
   if (ctx.args.priceSource) nextPriceSource = ctx.args.priceSource;
   else if (ctx.args.price === undefined || ctx.args.price === null) nextPriceSource = current.priceSource;
-  const parsed = validateGiftInput({
-    kind: current.kind,
-    title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
-    url: ctx.stash.resolvedUrl
-      ? ctx.stash.resolvedUrl
-      : ctx.args.url === undefined || ctx.args.url === null
-        ? current.url
-        : ctx.args.url,
-    notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
-    price: nextPrice,
-    priceSource: nextPriceSource,
-    priceBand: ctx.args.priceBand === undefined ? current.priceBand : ctx.args.priceBand,
-    imageUrl: ctx.args.imageUrl === undefined || ctx.args.imageUrl === null ? current.imageUrl : ctx.args.imageUrl,
-    goalCents: ctx.args.goalCents === undefined ? current.goalCents : ctx.args.goalCents,
-    quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
-    timingPhrase: ctx.args.timingPhrase || current.timingPhrase,
-    membershipPhrase: ctx.args.membershipPhrase || current.membershipPhrase,
-    image: ctx.args.image === undefined ? current.image : ctx.args.image,
-  });
+  const parsed = validateGiftInput(
+    giftSaveInput(
+      {
+        kind: current.kind,
+        title: ctx.args.title === undefined || ctx.args.title === null ? current.title : ctx.args.title,
+        url: ctx.args.url === undefined || ctx.args.url === null ? current.url : ctx.args.url,
+        notes: ctx.args.notes === undefined || ctx.args.notes === null ? current.notes : ctx.args.notes,
+        price: nextPrice,
+        priceSource: nextPriceSource,
+        priceBand: ctx.args.priceBand === undefined ? current.priceBand : ctx.args.priceBand,
+        imageUrl: ctx.args.imageUrl === undefined || ctx.args.imageUrl === null ? current.imageUrl : ctx.args.imageUrl,
+        goalCents: ctx.args.goalCents === undefined ? current.goalCents : ctx.args.goalCents,
+        quantity: ctx.args.quantity === undefined || ctx.args.quantity === null ? current.quantity : ctx.args.quantity,
+        timingPhrase: ctx.args.timingPhrase || current.timingPhrase,
+        membershipPhrase: ctx.args.membershipPhrase || current.membershipPhrase,
+        image: ctx.args.image === undefined ? current.image : ctx.args.image,
+      },
+      ctx.stash.resolvedUrl,
+    ),
+  );
   if (parsed.error) util.error(parsed.error);
   const change = claimQuantityChange(ctx.stash.claims || [], parsed.value.quantity, current.id, []);
   if (change.error) util.error(change.error);

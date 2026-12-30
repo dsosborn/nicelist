@@ -47,6 +47,7 @@ import {
   validateAvatarId,
   validateFromLabel,
   validateGiftInput,
+  giftSaveInput,
   visiblePokes,
 } from "./rules.mjs";
 
@@ -1144,11 +1145,22 @@ test("clickthrough adds only Nicelist's tag, even if a stored Amazon URL still h
   assert.equal(canonicalAmazonUrl("https://shop.example.com/x?tag=foo-20"), "https://shop.example.com/x?tag=foo-20");
 });
 
+test("giftSaveInput keeps every field and only overrides the URL when a short link was resolved", () => {
+  const input = { kind: "PRODUCT", title: "Kettle", url: "https://amzn.to/3abcXYZ", notes: "navy", quantity: 2, priceBand: "MID" };
+  assert.deepEqual(giftSaveInput(input, null), { ...input });
+  assert.deepEqual(giftSaveInput(input, "https://www.amazon.com/dp/B00TEST123"), {
+    ...input,
+    url: "https://www.amazon.com/dp/B00TEST123",
+  });
+});
+
 test("every gift URL write goes through validateGiftInput", () => {
   const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src");
   for (const file of ["putGift.js", "updateGiftItem.js", "shoppingWrite.js"]) {
     const source = fs.readFileSync(path.join(dir, file), "utf8");
     assert.match(source, /validateGiftInput\(/, file);
+    assert.match(source, /giftSaveInput\(/, file);
+    assert.match(source, /ctx\.stash\.resolvedUrl/, file);
   }
 });
 

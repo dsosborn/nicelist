@@ -171,6 +171,10 @@ function validateListName(name) {
   return { error: null, value: value };
 }
 
+function giftSaveInput(input, resolvedUrl) {
+  return Object.assign({}, input || {}, { url: resolvedUrl || (input && input.url) });
+}
+
 function validateGiftInput(input) {
   const kind = input.kind;
   const title = clean(input.title);
@@ -1399,6 +1403,7 @@ export {
   validateAvatarId,
   validateDisplayName,
   validateListName,
+  giftSaveInput,
   validateGiftInput,
   validateShopperNote,
   listYear,
