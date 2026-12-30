@@ -88,6 +88,7 @@ function runPipeline(field, args, store, identity) {
 }
 
 function memoryStore(data) {
+  data.writes = data.writes || [];
   return (request) => {
     if (!request || !request.operation) return null;
     if (request.operation === "GetItem") {
@@ -103,6 +104,7 @@ function memoryStore(data) {
       return { items: rows };
     }
     if (request.operation === "UpdateItem") {
+      data.writes.push(request);
       const gift = data.gifts.find((row) => row.listId === request.key.listId && row.sk === request.key.sk);
       if (gift && request.update && request.update.expressionValues) {
         const values = request.update.expressionValues;
@@ -114,14 +116,64 @@ function memoryStore(data) {
       return gift || {};
     }
     if (request.operation === "PutItem") {
+      data.writes.push(request);
       const item = { userId: request.key.userId, ...request.attributeValues };
       data.profiles[keyOf(request.key)] = item;
       return item;
     }
     if (request.operation === "BatchPutItem" || request.operation === "BatchDeleteItem") {
+      data.writes.push(request);
       return { unprocessedItems: {} };
     }
     return {};
+  };
+}
+
+function giftWorld(overrides = {}) {
+  const gift = {
+    id: "gift-1",
+    listId: "list-1",
+    sk: "2026-01-01T00:00:00.000Z#gift-1",
+    kind: "CUSTOM",
+    title: "Wooden train",
+    url: null,
+    notes: "",
+    quantity: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  return {
+    gift,
+    data: {
+      profiles: {},
+      lists: {
+        [keyOf({ id: "list-1" })]: {
+          id: "list-1",
+          ownerId: "ada",
+          recipientId: "ada",
+          managerIds: ["ada", "sam"],
+          visibility: "PUBLIC",
+          name: "Ada's list",
+        },
+      },
+      gifts: [{ ...gift }],
+      claims: [{ listId: "list-1", sk: "gift-1#1", giftId: "gift-1", slot: 1, status: "OPEN" }],
+      writes: [],
+      ...overrides,
+    },
+  };
+}
+
+function editArgs(extra = {}) {
+  return {
+    listId: "list-1",
+    id: "gift-1",
+    title: "Painted train",
+    url: null,
+    imageUrl: null,
+    price: null,
+    notes: "",
+    quantity: 1,
+    ...extra,
   };
 }
 
@@ -163,47 +215,8 @@ test("me creates and shapes a profile when the row is missing", () => {
 });
 
 test("updateGift returns an owner gift view when quantity does not change", () => {
-  const gift = {
-    id: "gift-1",
-    listId: "list-1",
-    sk: "2026-01-01T00:00:00.000Z#gift-1",
-    kind: "CUSTOM",
-    title: "Wooden train",
-    url: null,
-    notes: "",
-    quantity: 1,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  };
-  const data = {
-    profiles: {},
-    lists: {
-      [keyOf({ id: "list-1" })]: {
-        id: "list-1",
-        ownerId: "ada",
-        recipientId: "ada",
-        managerIds: ["ada"],
-        visibility: "PUBLIC",
-        name: "Ada's list",
-      },
-    },
-    gifts: [{ ...gift }],
-    claims: [{ listId: "list-1", sk: "gift-1#1", giftId: "gift-1", slot: 1, status: "OPEN" }],
-  };
-  const updated = runPipeline(
-    "updateGift",
-    {
-      listId: "list-1",
-      id: "gift-1",
-      title: "Painted train",
-      url: null,
-      imageUrl: null,
-      price: null,
-      notes: "",
-      quantity: 1,
-    },
-    memoryStore(data),
-    identity,
-  );
+  const { gift, data } = giftWorld();
+  const updated = runPipeline("updateGift", editArgs(), memoryStore(data), identity);
   const expected = ownerGiftView({ ...gift, title: "Painted train", listId: "list-1" }, [], false);
   assert.equal(updated.id, "gift-1");
   assert.equal(updated.title, "Painted train");
@@ -211,3 +224,38 @@ test("updateGift returns an owner gift view when quantity does not change", () =
   assert.equal(updated.quantity, 1);
   assert.deepEqual(updated, expected);
 });
+
+test("a co-manager can edit a gift", () => {
+  const { data } = giftWorld();
+  const updated = runPipeline(
+    "updateGift",
+    editArgs(),
+    memoryStore(data),
+    { sub: "sam", claims: { email: "sam@example.com", name: "Sam" } },
+  );
+  assert.equal(updated.title, "Painted train");
+  assert.equal(data.writes.some((write) => write.operation === "UpdateItem"), true);
+});
+
+test("updateGift can raise quantity and still return the owner gift view", () => {
+  const { gift, data } = giftWorld();
+  const updated = runPipeline("updateGift", editArgs({ quantity: 2 }), memoryStore(data), identity);
+  const expected = ownerGiftView({ ...gift, title: "Painted train", quantity: 2, listId: "list-1" }, [], false);
+  assert.equal(updated.quantity, 2);
+  assert.deepEqual(updated, expected);
+  assert.equal(data.writes.some((write) => write.operation === "BatchPutItem"), true);
+});
+
+for (const [name, caller, missing] of [
+  ["another user", { sub: "bo", claims: { email: "bo@example.com", name: "Bo" } }, false],
+  ["a signed-out caller", null, false],
+  ["a missing list", identity, true],
+]) {
+  test("updateGift returns null and writes nothing for " + name, () => {
+    const { data } = giftWorld(missing ? { lists: {} } : {});
+    const updated = runPipeline("updateGift", editArgs(), memoryStore(data), caller);
+    assert.equal(updated, null);
+    assert.deepEqual(data.writes, []);
+    assert.equal(data.gifts[0].title, "Wooden train");
+  });
+}

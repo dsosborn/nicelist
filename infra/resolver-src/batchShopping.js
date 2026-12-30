@@ -33,8 +33,7 @@ export function request(ctx) {
   ctx.stash.shoppingDeleteKeys = keys;
   const slice = keys.slice(0, 25);
   if (!slice.length) {
-    finish(ctx, true);
-    runtime.earlyReturn({ ok: true });
+    runtime.earlyReturn(finish(ctx, true));
   }
   if (keys.length > 50) util.error("That's more than 50 items to remove at once.");
   const tables = {};

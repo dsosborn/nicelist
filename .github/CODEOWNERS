@@ -1,0 +1,2 @@
+infra/scripts/early-return-allowlist.json @dsosborn
+infra/scripts/early-return-lint.mjs @dsosborn
