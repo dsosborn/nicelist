@@ -55,6 +55,7 @@ export function response(ctx) {
     );
   }
   if (stash.shape === "guest") {
+    if (stash.guestMissing) util.error("This list wasn't found.");
     if (!stash.list || stash.notFound) return null;
     return shapeGuestList(
       stash.list,
