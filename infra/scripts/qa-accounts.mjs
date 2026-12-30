@@ -38,9 +38,7 @@ export function maskEmail(email) {
 }
 
 export function modeFromEnv(env) {
-  const mode = String(env.QA_ACCOUNTS_MODE || "reset")
-    .trim()
-    .toLowerCase();
+  const mode = env.QA_ACCOUNTS_MODE;
   if (mode === "reset" || mode === "create" || mode === "audit") return mode;
   throw new Error("QA_ACCOUNTS_MODE must be reset, create, or audit.");
 }

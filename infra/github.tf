@@ -49,6 +49,10 @@ resource "aws_iam_role" "github_deploy" {
 
 locals {
   github_qa_roles = local.is_prod && var.github_repository != "" ? {
+    audit = {
+      name        = "${var.project_name}-github-qa-accounts-audit"
+      environment = "qa-accounts"
+    }
     accounts = {
       name        = "${var.project_name}-github-qa-accounts"
       environment = "qa-accounts"
@@ -104,16 +108,21 @@ resource "aws_iam_role_policy" "github_qa_accounts" {
             "cognito-idp:CreateGroup",
             "cognito-idp:GetGroup",
             "cognito-idp:ListUsers",
+            ] : each.key == "audit" ? [
+            "cognito-idp:AdminListGroupsForUser",
+            "cognito-idp:GetGroup",
+            "cognito-idp:ListUsers",
+            "cognito-idp:ListUsersInGroup",
             ] : [
             "cognito-idp:AdminListGroupsForUser",
             "cognito-idp:AdminSetUserPassword",
             "cognito-idp:AdminUpdateUserAttributes",
-            "cognito-idp:GetGroup",
             "cognito-idp:ListUsers",
-            "cognito-idp:ListUsersInGroup",
           ]
           Resource = aws_cognito_user_pool.main.arn
         },
+      ],
+      each.key == "audit" ? [] : [
         {
           Sid      = "QaProfiles"
           Effect   = "Allow"
@@ -128,7 +137,7 @@ resource "aws_iam_role_policy" "github_qa_accounts" {
           Action   = ["dynamodb:Query"]
           Resource = "${aws_dynamodb_table.profiles.arn}/index/emailLower-index"
         },
-        ] : [
+        ] : each.key == "accounts" ? [
         {
           Sid    = "QaRelationships"
           Effect = "Allow"
@@ -138,7 +147,7 @@ resource "aws_iam_role_policy" "github_qa_accounts" {
           ]
           Resource = aws_dynamodb_table.relationships.arn
         },
-      ],
+      ] : [],
     )
   })
 }

@@ -10,6 +10,7 @@ import {
   friendshipPairs,
   main,
   maskEmail,
+  modeFromEnv,
   passwordProblem,
   pendingKeys,
   subsFromEnv,
@@ -61,6 +62,15 @@ test("password checks do not repeat the password", () => {
   assert.match(passwordProblem("short1A"), /at least 8/);
   assert.match(passwordProblem("longpassword"), /uppercase/);
   assert.equal(passwordProblem(password), "");
+});
+
+test("mode must be an exact audit, reset, or create value", () => {
+  assert.equal(modeFromEnv({ QA_ACCOUNTS_MODE: "reset" }), "reset");
+  assert.equal(modeFromEnv({ QA_ACCOUNTS_MODE: "create" }), "create");
+  assert.equal(modeFromEnv({ QA_ACCOUNTS_MODE: "audit" }), "audit");
+  assert.throws(() => modeFromEnv({}), /must be reset, create, or audit/);
+  assert.throws(() => modeFromEnv({ QA_ACCOUNTS_MODE: "RESET" }), /must be reset, create, or audit/);
+  assert.throws(() => modeFromEnv({ QA_ACCOUNTS_MODE: " reset" }), /must be reset, create, or audit/);
 });
 
 test("reset uses pinned Cognito user ids and create normalizes email", () => {
@@ -133,7 +143,12 @@ const calls = JSON.parse(fs.readFileSync(logFile, "utf8"));
 const specIndex = args.indexOf("--cli-input-json");
 const spec = specIndex >= 0 ? args[specIndex + 1] : "";
 const body = spec.startsWith("file://") ? JSON.parse(fs.readFileSync(spec.slice(7), "utf8")) : null;
-calls.push(body && body.Username ? args.concat(["Username=" + body.Username]) : args);
+const recorded = body && body.Username ? args.concat(["Username=" + body.Username]) : args.slice();
+const keyIndex = args.indexOf("--key");
+const itemIndex = args.indexOf("--item");
+if (keyIndex >= 0) recorded.push("UserId=" + JSON.parse(args[keyIndex + 1]).userId.S);
+if (itemIndex >= 0) recorded.push("UserId=" + JSON.parse(args[itemIndex + 1]).userId.S);
+calls.push(recorded);
 fs.writeFileSync(logFile, JSON.stringify(calls));
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(state));
@@ -182,6 +197,11 @@ if (command === "list-user-pools") {
     for (const user of Object.values(state.users)) {
       user.email = "changed-" + user.sub + "@example.com";
     }
+    state.users["44444444-4444-4444-8444-444444444444"] = {
+      sub: "sub-real",
+      email: "parent@example.com",
+      groups: [],
+    };
     save();
   }
 } else if (command === "list-users-in-group") {
@@ -480,17 +500,22 @@ test("an email change mid-run still resets the pinned sub", () => {
     qaUsers,
     ({ calls, writes, users }) => {
       main();
-      const passwordUsers = writes()
-        .filter((args) => args[1] === "admin-set-user-password")
-        .map((args) => (args.find((part) => String(part).startsWith("Username=")) || "").slice(9))
-        .sort();
-      assert.deepEqual(passwordUsers, [USERNAMES.parent, USERNAMES.relative, USERNAMES.owner].sort());
+      const qaUsernames = new Set([USERNAMES.parent, USERNAMES.relative, USERNAMES.owner]);
+      const qaSubs = new Set(["sub-parent", "sub-relative", "sub-owner"]);
+      for (const args of writes()) {
+        const username = (args.find((part) => String(part).startsWith("Username=")) || "").slice(9);
+        const userId = (args.find((part) => String(part).startsWith("UserId=")) || "").slice(7);
+        if (username) assert.equal(qaUsernames.has(username), true);
+        if (userId) assert.equal(qaSubs.has(userId), true);
+        assert.equal(Boolean(username || userId), true);
+      }
       assert.equal(
-        calls().some((args) => args.includes("changed-sub-parent@example.com")),
+        calls().some((args) => args.includes(USERNAMES.real) || args.includes("sub-real")),
         false,
       );
       assert.equal(users()[USERNAMES.parent].email, "changed-sub-parent@example.com");
-      assert.equal(users()[USERNAMES.real], undefined);
+      assert.equal(users()[USERNAMES.real].email, "parent@example.com");
+      assert.deepEqual(users()[USERNAMES.real].groups, []);
     },
     {},
     { changeEmail: true },
