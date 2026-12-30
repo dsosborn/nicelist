@@ -1,0 +1,38 @@
+{
+  "audit": {
+    "name_suffix": "github-qa-accounts-audit",
+    "environment": "qa-accounts",
+    "cognito_actions": ["cognito-idp:ListUsersInGroup"],
+    "profiles": false,
+    "profiles_email_index": false,
+    "relationships": false
+  },
+  "accounts": {
+    "name_suffix": "github-qa-accounts",
+    "environment": "qa-accounts",
+    "cognito_actions": [
+      "cognito-idp:AdminListGroupsForUser",
+      "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:ListUsers"
+    ],
+    "profiles": true,
+    "profiles_email_index": false,
+    "relationships": true
+  },
+  "create": {
+    "name_suffix": "github-qa-accounts-create",
+    "environment": "qa-accounts-create",
+    "cognito_actions": [
+      "cognito-idp:AdminAddUserToGroup",
+      "cognito-idp:AdminCreateUser",
+      "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:CreateGroup",
+      "cognito-idp:GetGroup",
+      "cognito-idp:ListUsers"
+    ],
+    "profiles": true,
+    "profiles_email_index": true,
+    "relationships": false
+  }
+}

@@ -15,6 +15,7 @@ import {
   pendingKeys,
   subsFromEnv,
 } from "./qa-accounts.mjs";
+import roleGrants from "./qa-accounts-roles.json" with { type: "json" };
 
 const password = "ExamplePass1";
 
@@ -129,7 +130,15 @@ function withFakeAws(users, run, overrides = {}, options = {}) {
   const stateFile = path.join(dir, "state.json");
   const logFile = path.join(dir, "calls.json");
   const profiles = options.profiles || Object.values(users).map((user) => String(user.email || "").toLowerCase());
-  fs.writeFileSync(stateFile, JSON.stringify({ users, group: true, profiles, changeEmail: !!options.changeEmail }));
+  fs.writeFileSync(
+    stateFile,
+    JSON.stringify({
+      users,
+      group: options.group !== false,
+      profiles,
+      changeEmail: !!options.changeEmail,
+    }),
+  );
   fs.writeFileSync(logFile, "[]");
   const awsPath = path.join(dir, "aws");
   fs.writeFileSync(
@@ -278,7 +287,7 @@ if (command === "list-user-pools") {
   process.env.PATH = `${dir}${path.delimiter}${previousPath}`;
   Object.assign(process.env, env(overrides));
   delete process.env.QA_USER_POOL_NAME;
-  delete process.env.QA_USER_POOL_ID;
+  if (!overrides.QA_USER_POOL_ID) delete process.env.QA_USER_POOL_ID;
   const logs = [];
   const originalLog = console.log;
   const originalWrite = process.stdout.write.bind(process.stdout);
@@ -520,4 +529,67 @@ test("an email change mid-run still resets the pinned sub", () => {
     {},
     { changeEmail: true },
   );
+});
+
+const COMMAND_ACTIONS = {
+  "list-users": "cognito-idp:ListUsers",
+  "list-users-in-group": "cognito-idp:ListUsersInGroup",
+  "admin-list-groups-for-user": "cognito-idp:AdminListGroupsForUser",
+  "get-group": "cognito-idp:GetGroup",
+  "create-group": "cognito-idp:CreateGroup",
+  "admin-create-user": "cognito-idp:AdminCreateUser",
+  "admin-set-user-password": "cognito-idp:AdminSetUserPassword",
+  "admin-update-user-attributes": "cognito-idp:AdminUpdateUserAttributes",
+  "admin-add-user-to-group": "cognito-idp:AdminAddUserToGroup",
+  "update-item": "dynamodb:UpdateItem",
+  query: "dynamodb:Query",
+  "delete-item": "dynamodb:DeleteItem",
+  "put-item": "dynamodb:PutItem",
+};
+
+function allowedActions(grant) {
+  return [
+    ...grant.cognito_actions,
+    ...(grant.profiles ? ["dynamodb:UpdateItem"] : []),
+    ...(grant.profiles_email_index ? ["dynamodb:Query"] : []),
+    ...(grant.relationships ? ["dynamodb:DeleteItem", "dynamodb:PutItem"] : []),
+  ].sort();
+}
+
+test("each mode's AWS calls match that role's grants", () => {
+  const cases = [
+    { mode: "audit", role: "audit", users: qaUsers, overrides: { QA_ACCOUNTS_MODE: "audit", QA_ACCOUNT_PASSWORD: "" } },
+    { mode: "reset", role: "accounts", users: qaUsers, overrides: { QA_ACCOUNTS_MODE: "reset" } },
+    {
+      mode: "create",
+      role: "create",
+      users: {},
+      overrides: {
+        QA_ACCOUNTS_MODE: "create",
+        QA_CREATE_PERSONA: "parent",
+        QA_CREATE_EMAIL: "parent@example.com",
+      },
+      options: { group: false },
+    },
+  ];
+  for (const item of cases) {
+    withFakeAws(
+      item.users,
+      ({ calls }) => {
+        main();
+        const used = [
+          ...new Set(
+            calls().map((args) => {
+              const action = COMMAND_ACTIONS[args[1]];
+              assert.ok(action, `${item.mode} made unmapped aws ${args[1]}`);
+              return action;
+            }),
+          ),
+        ].sort();
+        assert.deepEqual(used, allowedActions(roleGrants[item.role]));
+      },
+      { ...item.overrides, QA_USER_POOL_ID: "pool-1" },
+      item.options || {},
+    );
+  }
 });
