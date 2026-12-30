@@ -185,7 +185,8 @@ function giftUrlOk(raw) {
   if (raw === undefined || raw === null) return false;
   const text = ("" + raw).trim();
   if (!text || text.indexOf("\\") !== -1 || text.split("").some((ch) => GIFT_URL_ASCII.indexOf(ch) === -1)) return false;
-  const scheme = text.indexOf("https://") === 0 ? 8 : text.indexOf("http://") === 0 ? 7 : 0;
+  const lower = text.toLowerCase();
+  const scheme = lower.indexOf("https://") === 0 ? 8 : lower.indexOf("http://") === 0 ? 7 : 0;
   if (!scheme) return false;
   const rest = text.substring(scheme);
   if (!rest || "/?#".indexOf(rest.charAt(0)) !== -1) return false;
@@ -226,7 +227,8 @@ function hostMatchesDomain(host, domain) {
 // One Amazon host check for stored gift URLs. Clickthrough and read-time cleaning both use it.
 function isAmazonStoredHost(host) {
   if (!host) return false;
-  return AMAZON_RETAIL_DOMAINS.concat(AMAZON_SHORT_DOMAINS).some((domain) => hostMatchesDomain(host, domain));
+  const name = ("" + host).toLowerCase();
+  return AMAZON_RETAIL_DOMAINS.concat(AMAZON_SHORT_DOMAINS).some((domain) => hostMatchesDomain(name, domain));
 }
 
 function isAmazonStoredUrl(url) {
@@ -256,14 +258,19 @@ function storedAsin(url) {
 function cleanStoredUrl(url) {
   if (!url) return url || null;
   if (!giftUrlOk(url)) return null;
-  const host = storedHost(url);
+  const text = ("" + url).trim();
+  const lower = text.toLowerCase();
+  const n = lower.indexOf("https://") === 0 ? 8 : 7;
+  const rest = text.substring(n);
+  const cutAt = giftUrlCut(rest, "/?#");
+  const href = lower.substring(0, n) + (cutAt === -1 ? rest : rest.substring(0, cutAt)).toLowerCase() + (cutAt === -1 ? "" : rest.substring(cutAt));
+  const host = storedHost(href);
   if (AMAZON_SHORT_DOMAINS.some((domain) => hostMatchesDomain(host, domain))) return null;
-  if (!isAmazonStoredUrl(url)) return url;
-  const asin = storedAsin(url);
+  if (!isAmazonStoredUrl(href)) return href;
+  const asin = storedAsin(href);
   if (asin) return "https://" + host + "/dp/" + asin;
-  const text = "" + url;
-  const cut = giftUrlCut(text, "?#");
-  return cut === -1 ? text : text.substring(0, cut);
+  const cut = giftUrlCut(href, "?#");
+  return cut === -1 ? href : href.substring(0, cut);
 }
 
 function amazonCdnImage(url) {
@@ -1491,6 +1498,8 @@ export {
   validateListName,
   giftSaveInput,
   giftUrlOk,
+  storedHost,
+  isAmazonStoredHost,
   cleanStoredUrl,
   AMAZON_RETAIL_DOMAINS,
   AMAZON_SHORT_DOMAINS,

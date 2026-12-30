@@ -38,9 +38,7 @@ export function maskEmail(email) {
 }
 
 export function modeFromEnv(env) {
-  const mode = String(env.QA_ACCOUNTS_MODE || "reset")
-    .trim()
-    .toLowerCase();
+  const mode = env.QA_ACCOUNTS_MODE;
   if (mode === "reset" || mode === "create" || mode === "audit") return mode;
   throw new Error("QA_ACCOUNTS_MODE must be reset, create, or audit.");
 }
@@ -330,13 +328,18 @@ function markProfile(account, now, secret, withEmail) {
     ":name": { S: account.displayName },
     ":qa": { BOOL: true },
     ":now": { S: now },
+    ":emailLower": { S: normalizeEmail(account.email) },
   };
-  let update = "SET displayName = :name, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
+  const clauses = [
+    "displayName = :name",
+    "qa = :qa",
+    "createdAt = if_not_exists(createdAt, :now)",
+  ];
   if (withEmail) {
-    update =
-      "SET displayName = :name, email = :email, emailLower = :emailLower, qa = :qa, createdAt = if_not_exists(createdAt, :now)";
+    clauses.push("email = :email", "emailLower = :emailLower");
     values[":email"] = { S: account.email };
-    values[":emailLower"] = { S: normalizeEmail(account.email) };
+  } else {
+    clauses.push("emailLower = if_not_exists(emailLower, :emailLower)");
   }
   aws(
     [
@@ -347,7 +350,7 @@ function markProfile(account, now, secret, withEmail) {
       "--key",
       JSON.stringify(profileKey(account.sub)),
       "--update-expression",
-      update,
+      `SET ${clauses.join(", ")}`,
       "--expression-attribute-values",
       JSON.stringify(values),
     ],

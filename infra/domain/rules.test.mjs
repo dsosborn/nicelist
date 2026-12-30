@@ -50,6 +50,8 @@ import {
   giftSaveInput,
   cleanStoredUrl,
   giftUrlOk,
+  storedHost,
+  isAmazonStoredHost,
   visiblePokes,
 } from "./rules.mjs";
 import {
@@ -1283,6 +1285,26 @@ test("read path serves null unless the stored URL passes giftUrlOk", () => {
   );
   assert.equal(planned.plannedGifts[0].title, "Kettle");
   assert.equal(planned.plannedGifts[0].url, null);
+});
+
+test("giftUrlOk, storedHost, isAmazonStoredHost, and clickthrough accept mixed-case scheme and host", () => {
+  const mixed = "HTTPS://WWW.Amazon.com/dp/B00TEST123?tag=foo-20";
+  assert.equal(giftUrlOk(mixed), true);
+  assert.equal(giftUrlOk("HTTP://Shop.Example.COM/mug"), true);
+  assert.equal(storedHost(mixed), "www.amazon.com");
+  assert.equal(isAmazonStoredHost("WWW.Amazon.com"), true);
+  assert.equal(isAmazonStoredHost("Shop.Example.COM"), false);
+  assert.equal(cleanStoredUrl(mixed), "https://www.amazon.com/dp/B00TEST123");
+  assert.equal(cleanStoredUrl("HTTPS://Shop.Example.COM/mug?tag=keep"), "https://shop.example.com/mug?tag=keep");
+  assert.equal(ownerGiftView({ ...gift, url: mixed }, [], false).url, "https://www.amazon.com/dp/B00TEST123");
+  assert.equal(
+    appendAssociate(mixed, "nicelist-20", null),
+    "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20",
+  );
+  assert.equal(
+    shopperGiftView({ ...gift, url: mixed }, claims, "sam", "nicelist-20", false).url,
+    "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20&ascsubtag=c1",
+  );
 });
 
 test("planned-gift mutation responses clean the stored URL", () => {

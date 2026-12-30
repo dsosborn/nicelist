@@ -50,11 +50,9 @@ for (const [name, steps] of Object.entries(manifest.pipelines || {})) {
     longPipelines += 1;
   }
 }
-const pipelineSource = fs.readFileSync(path.join(root, "resolver-src/pipeline.js"), "utf8");
 const earlyBugs = findEarlyReturnBugs({
   srcDir: path.join(root, "resolver-src"),
   manifest,
-  pipelineSource,
 });
 for (const bug of earlyBugs) console.error(bug.reason);
 if (earlyBugs.length) {

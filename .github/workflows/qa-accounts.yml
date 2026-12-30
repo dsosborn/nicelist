@@ -41,15 +41,35 @@ jobs:
     environment: ${{ inputs.mode == 'create' && 'qa-accounts-create' || 'qa-accounts' }}
     steps:
       - name: Only change production accounts from main
+        id: role
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "Run this workflow from the main branch. It writes to the production user pool."
             exit 1
           fi
+          case "$MODE" in
+            audit)
+              ROLE_VAR=QA_ACCOUNTS_AUDIT_ROLE_ARN
+              QA_ROLE_ARN="$QA_ACCOUNTS_AUDIT_ROLE_ARN"
+              ;;
+            reset)
+              ROLE_VAR=QA_ACCOUNTS_ROLE_ARN
+              QA_ROLE_ARN="$QA_ACCOUNTS_ROLE_ARN"
+              ;;
+            create)
+              ROLE_VAR=QA_ACCOUNTS_CREATE_ROLE_ARN
+              QA_ROLE_ARN="$QA_ACCOUNTS_CREATE_ROLE_ARN"
+              ;;
+            *)
+              echo "QA accounts mode must be audit, reset, or create."
+              exit 1
+              ;;
+          esac
           if [ -z "$QA_ROLE_ARN" ]; then
-            echo "Repository variable for this mode's QA accounts role is not set."
+            echo "Repository variable $ROLE_VAR is not set."
             exit 1
           fi
+          echo "arn=$QA_ROLE_ARN" >> "$GITHUB_OUTPUT"
           if [ "$MODE" = "reset" ]; then
             if [ -z "$QA_PARENT_SUB" ] || [ -z "$QA_RELATIVE_SUB" ] || [ -z "$QA_OWNER_SUB" ]; then
               echo "Repository variables QA_PARENT_SUB, QA_RELATIVE_SUB, and QA_OWNER_SUB must be set."
@@ -67,7 +87,9 @@ jobs:
             exit 1
           fi
         env:
-          QA_ROLE_ARN: ${{ inputs.mode == 'create' && vars.QA_ACCOUNTS_CREATE_ROLE_ARN || vars.QA_ACCOUNTS_ROLE_ARN }}
+          QA_ACCOUNTS_AUDIT_ROLE_ARN: ${{ vars.QA_ACCOUNTS_AUDIT_ROLE_ARN }}
+          QA_ACCOUNTS_ROLE_ARN: ${{ vars.QA_ACCOUNTS_ROLE_ARN }}
+          QA_ACCOUNTS_CREATE_ROLE_ARN: ${{ vars.QA_ACCOUNTS_CREATE_ROLE_ARN }}
           MODE: ${{ inputs.mode }}
           QA_PARENT_SUB: ${{ vars.QA_PARENT_SUB }}
           QA_RELATIVE_SUB: ${{ vars.QA_RELATIVE_SUB }}
@@ -80,7 +102,7 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ inputs.mode == 'create' && vars.QA_ACCOUNTS_CREATE_ROLE_ARN || vars.QA_ACCOUNTS_ROLE_ARN }}
+          role-to-assume: ${{ steps.role.outputs.arn }}
           aws-region: us-east-1
 
       - name: Reset, create, or audit QA accounts

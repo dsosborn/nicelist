@@ -93,7 +93,8 @@ function amazonIsAsin(value) {
 }
 
 function rawAuthority(text) {
-  const scheme = text.startsWith("https://") ? 8 : text.startsWith("http://") ? 7 : 0;
+  const lower = text.toLowerCase();
+  const scheme = lower.startsWith("https://") ? 8 : lower.startsWith("http://") ? 7 : 0;
   if (!scheme) return "";
   const rest = text.slice(scheme);
   const cut = rest.search(/[/?#]/);
@@ -117,7 +118,8 @@ function parseGiftUrl(raw) {
   if (raw === undefined || raw === null) return null;
   const text = String(raw).trim();
   if (!text || text.includes("\\") || [...text].some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) > 126)) return null;
-  if (!text.startsWith("https://") && !text.startsWith("http://")) return null;
+  const scheme = text.toLowerCase();
+  if (!scheme.startsWith("https://") && !scheme.startsWith("http://")) return null;
   if (!rawHostIsAscii(text)) return null;
   let parsed;
   try {

@@ -46,6 +46,8 @@ test("canonicalAmazonUrl keeps a 10-character /dp/ASIN and drops the query strin
   assert.equal(amazonProductUrl("https://m.amazon.com/dp/B00TEST123"), "https://m.amazon.com/dp/B00TEST123");
   assert.equal(amazonHopAllowed("https://amzn.to/3abcXYZ"), true);
   assert.equal(amazonHopAllowed("https://evil.com/x"), false);
+  assert.equal(parseGiftUrl("HTTPS://WWW.Amazon.com/dp/B00TEST123").host, "www.amazon.com");
+  assert.equal(amazonProductUrl("HTTPS://WWW.Amazon.com/dp/B00TEST123?tag=foo-20"), "https://www.amazon.com/dp/B00TEST123");
   const parsed = parseGiftUrl("https://www.amazon.com/dp/B00TEST123?tag=foo-20");
   const whatwg = new URL("https://www.amazon.com/dp/B00TEST123?tag=foo-20");
   assert.equal(parsed.host, whatwg.hostname);

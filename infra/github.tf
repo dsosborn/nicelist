@@ -48,14 +48,23 @@ resource "aws_iam_role" "github_deploy" {
 }
 
 locals {
+  github_qa_role_grants = jsondecode(file("${path.module}/scripts/qa-accounts-roles.json"))
+  github_qa_tables = {
+    profiles      = aws_dynamodb_table.profiles.arn
+    relationships = aws_dynamodb_table.relationships.arn
+  }
   github_qa_roles = local.is_prod && var.github_repository != "" ? {
-    accounts = {
-      name        = "${var.project_name}-github-qa-accounts"
-      environment = "qa-accounts"
-    }
-    create = {
-      name        = "${var.project_name}-github-qa-accounts-create"
-      environment = "qa-accounts-create"
+    for key, grant in local.github_qa_role_grants : key => {
+      name            = "${var.project_name}-${grant.name_suffix}"
+      environment     = grant.environment
+      cognito_actions = grant.cognito_actions
+      dynamodb = [
+        for item in grant.dynamodb : {
+          table   = item.table
+          index   = try(item.index, "")
+          actions = item.actions
+        }
+      ]
     }
   } : {}
 }
@@ -95,49 +104,19 @@ resource "aws_iam_role_policy" "github_qa_accounts" {
     Statement = concat(
       [
         {
-          Sid    = "QaCognitoPool"
-          Effect = "Allow"
-          Action = each.key == "create" ? [
-            "cognito-idp:AdminAddUserToGroup",
-            "cognito-idp:AdminCreateUser",
-            "cognito-idp:AdminSetUserPassword",
-            "cognito-idp:CreateGroup",
-            "cognito-idp:GetGroup",
-            "cognito-idp:ListUsers",
-            ] : [
-            "cognito-idp:AdminListGroupsForUser",
-            "cognito-idp:AdminSetUserPassword",
-            "cognito-idp:AdminUpdateUserAttributes",
-            "cognito-idp:GetGroup",
-            "cognito-idp:ListUsers",
-            "cognito-idp:ListUsersInGroup",
-          ]
+          Sid      = "QaCognitoPool"
+          Effect   = "Allow"
+          Action   = each.value.cognito_actions
           Resource = aws_cognito_user_pool.main.arn
         },
-        {
-          Sid      = "QaProfiles"
-          Effect   = "Allow"
-          Action   = ["dynamodb:UpdateItem"]
-          Resource = aws_dynamodb_table.profiles.arn
-        },
       ],
-      each.key == "create" ? [
-        {
-          Sid      = "QaProfileEmailIndex"
-          Effect   = "Allow"
-          Action   = ["dynamodb:Query"]
-          Resource = "${aws_dynamodb_table.profiles.arn}/index/emailLower-index"
-        },
-        ] : [
-        {
-          Sid    = "QaRelationships"
+      [
+        for i, grant in each.value.dynamodb : {
+          Sid    = "QaDynamo${i}"
           Effect = "Allow"
-          Action = [
-            "dynamodb:DeleteItem",
-            "dynamodb:PutItem",
-          ]
-          Resource = aws_dynamodb_table.relationships.arn
-        },
+          Action = grant.actions
+          Resource = grant.index == "" ? local.github_qa_tables[grant.table] : "${local.github_qa_tables[grant.table]}/index/${grant.index}"
+        }
       ],
     )
   })

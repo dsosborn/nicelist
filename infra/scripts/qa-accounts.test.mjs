@@ -10,10 +10,12 @@ import {
   friendshipPairs,
   main,
   maskEmail,
+  modeFromEnv,
   passwordProblem,
   pendingKeys,
   subsFromEnv,
 } from "./qa-accounts.mjs";
+import roleGrants from "./qa-accounts-roles.json" with { type: "json" };
 
 const password = "ExamplePass1";
 
@@ -61,6 +63,15 @@ test("password checks do not repeat the password", () => {
   assert.match(passwordProblem("short1A"), /at least 8/);
   assert.match(passwordProblem("longpassword"), /uppercase/);
   assert.equal(passwordProblem(password), "");
+});
+
+test("mode must be an exact audit, reset, or create value", () => {
+  assert.equal(modeFromEnv({ QA_ACCOUNTS_MODE: "reset" }), "reset");
+  assert.equal(modeFromEnv({ QA_ACCOUNTS_MODE: "create" }), "create");
+  assert.equal(modeFromEnv({ QA_ACCOUNTS_MODE: "audit" }), "audit");
+  assert.throws(() => modeFromEnv({}), /must be reset, create, or audit/);
+  assert.throws(() => modeFromEnv({ QA_ACCOUNTS_MODE: "RESET" }), /must be reset, create, or audit/);
+  assert.throws(() => modeFromEnv({ QA_ACCOUNTS_MODE: " reset" }), /must be reset, create, or audit/);
 });
 
 test("reset uses pinned Cognito user ids and create normalizes email", () => {
@@ -119,7 +130,16 @@ function withFakeAws(users, run, overrides = {}, options = {}) {
   const stateFile = path.join(dir, "state.json");
   const logFile = path.join(dir, "calls.json");
   const profiles = options.profiles || Object.values(users).map((user) => String(user.email || "").toLowerCase());
-  fs.writeFileSync(stateFile, JSON.stringify({ users, group: true, profiles, changeEmail: !!options.changeEmail }));
+  fs.writeFileSync(
+    stateFile,
+    JSON.stringify({
+      users,
+      group: options.group !== false,
+      profiles,
+      profileRows: options.profileRows || {},
+      changeEmail: !!options.changeEmail,
+    }),
+  );
   fs.writeFileSync(logFile, "[]");
   const awsPath = path.join(dir, "aws");
   fs.writeFileSync(
@@ -133,7 +153,17 @@ const calls = JSON.parse(fs.readFileSync(logFile, "utf8"));
 const specIndex = args.indexOf("--cli-input-json");
 const spec = specIndex >= 0 ? args[specIndex + 1] : "";
 const body = spec.startsWith("file://") ? JSON.parse(fs.readFileSync(spec.slice(7), "utf8")) : null;
-calls.push(body && body.Username ? args.concat(["Username=" + body.Username]) : args);
+const recorded = body && body.Username ? args.concat(["Username=" + body.Username]) : args.slice();
+const keyIndex = args.indexOf("--key");
+const itemIndex = args.indexOf("--item");
+if (keyIndex >= 0) recorded.push("UserId=" + JSON.parse(args[keyIndex + 1]).userId.S);
+if (itemIndex >= 0) recorded.push("UserId=" + JSON.parse(args[itemIndex + 1]).userId.S);
+const valuesIndex = args.indexOf("--expression-attribute-values");
+if (valuesIndex >= 0) {
+  const values = JSON.parse(args[valuesIndex + 1]);
+  if (values[":emailLower"]) recorded.push("EmailLower=" + values[":emailLower"].S);
+}
+calls.push(recorded);
 fs.writeFileSync(logFile, JSON.stringify(calls));
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(state));
@@ -182,6 +212,11 @@ if (command === "list-user-pools") {
     for (const user of Object.values(state.users)) {
       user.email = "changed-" + user.sub + "@example.com";
     }
+    state.users["44444444-4444-4444-8444-444444444444"] = {
+      sub: "sub-real",
+      email: "parent@example.com",
+      groups: [],
+    };
     save();
   }
 } else if (command === "list-users-in-group") {
@@ -232,7 +267,19 @@ if (command === "list-user-pools") {
   if (!user) fail("UserNotFoundException");
   user.groups = Array.from(new Set([...(user.groups || []), flag("--group-name")]));
   save();
-} else if (command === "update-item" || command === "delete-item" || command === "put-item") {
+} else if (command === "update-item") {
+  const key = JSON.parse(flag("--key"));
+  const values = JSON.parse(flag("--expression-attribute-values") || "{}");
+  const expression = flag("--update-expression");
+  const row = state.profileRows[key.userId.S] || {};
+  if (expression.includes("emailLower = if_not_exists(emailLower, :emailLower)")) {
+    if (!row.emailLower) row.emailLower = values[":emailLower"].S;
+  } else if (expression.includes("emailLower = :emailLower")) {
+    row.emailLower = values[":emailLower"].S;
+  }
+  state.profileRows[key.userId.S] = row;
+  save();
+} else if (command === "delete-item" || command === "put-item") {
   // recorded above
 } else {
   fail("unexpected " + command);
@@ -258,7 +305,7 @@ if (command === "list-user-pools") {
   process.env.PATH = `${dir}${path.delimiter}${previousPath}`;
   Object.assign(process.env, env(overrides));
   delete process.env.QA_USER_POOL_NAME;
-  delete process.env.QA_USER_POOL_ID;
+  if (!overrides.QA_USER_POOL_ID) delete process.env.QA_USER_POOL_ID;
   const logs = [];
   const originalLog = console.log;
   const originalWrite = process.stdout.write.bind(process.stdout);
@@ -277,6 +324,7 @@ if (command === "list-user-pools") {
       writes: () =>
         JSON.parse(fs.readFileSync(logFile, "utf8")).filter((args) => WRITE_COMMANDS.has(args[1])),
       users: () => JSON.parse(fs.readFileSync(stateFile, "utf8")).users,
+      profileRows: () => JSON.parse(fs.readFileSync(stateFile, "utf8")).profileRows,
       logs: () => logs.join(""),
     });
   } finally {
@@ -480,19 +528,123 @@ test("an email change mid-run still resets the pinned sub", () => {
     qaUsers,
     ({ calls, writes, users }) => {
       main();
-      const passwordUsers = writes()
-        .filter((args) => args[1] === "admin-set-user-password")
-        .map((args) => (args.find((part) => String(part).startsWith("Username=")) || "").slice(9))
-        .sort();
-      assert.deepEqual(passwordUsers, [USERNAMES.parent, USERNAMES.relative, USERNAMES.owner].sort());
+      const qaUsernames = new Set([USERNAMES.parent, USERNAMES.relative, USERNAMES.owner]);
+      const qaSubs = new Set(["sub-parent", "sub-relative", "sub-owner"]);
+      for (const args of writes()) {
+        const username = (args.find((part) => String(part).startsWith("Username=")) || "").slice(9);
+        const userId = (args.find((part) => String(part).startsWith("UserId=")) || "").slice(7);
+        if (username) assert.equal(qaUsernames.has(username), true);
+        if (userId) assert.equal(qaSubs.has(userId), true);
+        assert.equal(Boolean(username || userId), true);
+      }
       assert.equal(
-        calls().some((args) => args.includes("changed-sub-parent@example.com")),
+        calls().some((args) => args.includes(USERNAMES.real) || args.includes("sub-real")),
         false,
       );
       assert.equal(users()[USERNAMES.parent].email, "changed-sub-parent@example.com");
-      assert.equal(users()[USERNAMES.real], undefined);
+      assert.equal(users()[USERNAMES.real].email, "parent@example.com");
+      assert.deepEqual(users()[USERNAMES.real].groups, []);
     },
     {},
     { changeEmail: true },
+  );
+});
+
+const COMMAND_ACTIONS = {
+  "list-users": "cognito-idp:ListUsers",
+  "list-users-in-group": "cognito-idp:ListUsersInGroup",
+  "admin-list-groups-for-user": "cognito-idp:AdminListGroupsForUser",
+  "get-group": "cognito-idp:GetGroup",
+  "create-group": "cognito-idp:CreateGroup",
+  "admin-create-user": "cognito-idp:AdminCreateUser",
+  "admin-set-user-password": "cognito-idp:AdminSetUserPassword",
+  "admin-update-user-attributes": "cognito-idp:AdminUpdateUserAttributes",
+  "admin-add-user-to-group": "cognito-idp:AdminAddUserToGroup",
+  "update-item": "dynamodb:UpdateItem",
+  query: "dynamodb:Query",
+  "delete-item": "dynamodb:DeleteItem",
+  "put-item": "dynamodb:PutItem",
+};
+
+function allowedActions(grant) {
+  return [...grant.cognito_actions, ...grant.dynamodb.flatMap((item) => item.actions)].sort();
+}
+
+test("each mode's AWS calls match that role's grants", () => {
+  const cases = [
+    { mode: "audit", role: "audit", users: qaUsers, overrides: { QA_ACCOUNTS_MODE: "audit", QA_ACCOUNT_PASSWORD: "" } },
+    { mode: "reset", role: "accounts", users: qaUsers, overrides: { QA_ACCOUNTS_MODE: "reset" } },
+    {
+      mode: "create",
+      role: "create",
+      users: {},
+      overrides: {
+        QA_ACCOUNTS_MODE: "create",
+        QA_CREATE_PERSONA: "parent",
+        QA_CREATE_EMAIL: "parent@example.com",
+      },
+      options: { group: false },
+    },
+  ];
+  for (const item of cases) {
+    withFakeAws(
+      item.users,
+      ({ calls }) => {
+        main();
+        const used = [
+          ...new Set(
+            calls().map((args) => {
+              const action = COMMAND_ACTIONS[args[1]];
+              assert.ok(action, `${item.mode} made unmapped aws ${args[1]}`);
+              return action;
+            }),
+          ),
+        ].sort();
+        assert.deepEqual(used, allowedActions(roleGrants[item.role]));
+      },
+      { ...item.overrides, QA_USER_POOL_ID: "pool-1" },
+      item.options || {},
+    );
+  }
+});
+
+test("reset writes a normalized emailLower when it creates a missing profile", () => {
+  withFakeAws(
+    {
+      ...qaUsers,
+      [USERNAMES.parent]: {
+        sub: "sub-parent",
+        email: "Parent@Example.com",
+        groups: ["qa"],
+      },
+    },
+    ({ calls }) => {
+      main();
+      const lowers = calls()
+        .filter((args) => args[1] === "update-item")
+        .map((args) => (args.find((part) => String(part).startsWith("EmailLower=")) || "").slice(11))
+        .sort();
+      assert.deepEqual(lowers, ["owner@example.com", "parent@example.com", "relative@example.com"]);
+    },
+  );
+});
+
+test("reset does not overwrite an existing profile emailLower", () => {
+  withFakeAws(
+    {
+      ...qaUsers,
+      [USERNAMES.parent]: {
+        sub: "sub-parent",
+        email: "Parent@Example.com",
+        groups: ["qa"],
+      },
+    },
+    ({ profileRows }) => {
+      main();
+      assert.equal(profileRows()["sub-parent"].emailLower, "kept@example.com");
+      assert.equal(profileRows()["sub-relative"].emailLower, "relative@example.com");
+    },
+    {},
+    { profileRows: { "sub-parent": { emailLower: "kept@example.com" } } },
   );
 });
