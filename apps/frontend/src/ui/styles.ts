@@ -231,7 +231,6 @@ export const ui = stylex.create({
     fontFamily: "inherit",
     fontSize: "1.0625rem",
     lineHeight: "24px",
-    outline: "none",
   },
   status: {
     fontWeight: font.statusWeight,

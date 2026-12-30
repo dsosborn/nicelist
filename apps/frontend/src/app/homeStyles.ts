@@ -152,7 +152,6 @@ export const homeStyles = stylex.create({
     fontFamily: "inherit",
     fontSize: 17,
     lineHeight: "24px",
-    outline: "none",
   },
   submit: {
     display: "inline-flex",
