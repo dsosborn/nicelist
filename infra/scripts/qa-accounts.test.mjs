@@ -136,6 +136,7 @@ function withFakeAws(users, run, overrides = {}, options = {}) {
       users,
       group: options.group !== false,
       profiles,
+      profileRows: options.profileRows || {},
       changeEmail: !!options.changeEmail,
     }),
   );
@@ -157,6 +158,11 @@ const keyIndex = args.indexOf("--key");
 const itemIndex = args.indexOf("--item");
 if (keyIndex >= 0) recorded.push("UserId=" + JSON.parse(args[keyIndex + 1]).userId.S);
 if (itemIndex >= 0) recorded.push("UserId=" + JSON.parse(args[itemIndex + 1]).userId.S);
+const valuesIndex = args.indexOf("--expression-attribute-values");
+if (valuesIndex >= 0) {
+  const values = JSON.parse(args[valuesIndex + 1]);
+  if (values[":emailLower"]) recorded.push("EmailLower=" + values[":emailLower"].S);
+}
 calls.push(recorded);
 fs.writeFileSync(logFile, JSON.stringify(calls));
 const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
@@ -261,7 +267,19 @@ if (command === "list-user-pools") {
   if (!user) fail("UserNotFoundException");
   user.groups = Array.from(new Set([...(user.groups || []), flag("--group-name")]));
   save();
-} else if (command === "update-item" || command === "delete-item" || command === "put-item") {
+} else if (command === "update-item") {
+  const key = JSON.parse(flag("--key"));
+  const values = JSON.parse(flag("--expression-attribute-values") || "{}");
+  const expression = flag("--update-expression");
+  const row = state.profileRows[key.userId.S] || {};
+  if (expression.includes("emailLower = if_not_exists(emailLower, :emailLower)")) {
+    if (!row.emailLower) row.emailLower = values[":emailLower"].S;
+  } else if (expression.includes("emailLower = :emailLower")) {
+    row.emailLower = values[":emailLower"].S;
+  }
+  state.profileRows[key.userId.S] = row;
+  save();
+} else if (command === "delete-item" || command === "put-item") {
   // recorded above
 } else {
   fail("unexpected " + command);
@@ -306,6 +324,7 @@ if (command === "list-user-pools") {
       writes: () =>
         JSON.parse(fs.readFileSync(logFile, "utf8")).filter((args) => WRITE_COMMANDS.has(args[1])),
       users: () => JSON.parse(fs.readFileSync(stateFile, "utf8")).users,
+      profileRows: () => JSON.parse(fs.readFileSync(stateFile, "utf8")).profileRows,
       logs: () => logs.join(""),
     });
   } finally {
@@ -548,12 +567,7 @@ const COMMAND_ACTIONS = {
 };
 
 function allowedActions(grant) {
-  return [
-    ...grant.cognito_actions,
-    ...(grant.profiles ? ["dynamodb:UpdateItem"] : []),
-    ...(grant.profiles_email_index ? ["dynamodb:Query"] : []),
-    ...(grant.relationships ? ["dynamodb:DeleteItem", "dynamodb:PutItem"] : []),
-  ].sort();
+  return [...grant.cognito_actions, ...grant.dynamodb.flatMap((item) => item.actions)].sort();
 }
 
 test("each mode's AWS calls match that role's grants", () => {
@@ -592,4 +606,45 @@ test("each mode's AWS calls match that role's grants", () => {
       item.options || {},
     );
   }
+});
+
+test("reset writes a normalized emailLower when it creates a missing profile", () => {
+  withFakeAws(
+    {
+      ...qaUsers,
+      [USERNAMES.parent]: {
+        sub: "sub-parent",
+        email: "Parent@Example.com",
+        groups: ["qa"],
+      },
+    },
+    ({ calls }) => {
+      main();
+      const lowers = calls()
+        .filter((args) => args[1] === "update-item")
+        .map((args) => (args.find((part) => String(part).startsWith("EmailLower=")) || "").slice(11))
+        .sort();
+      assert.deepEqual(lowers, ["owner@example.com", "parent@example.com", "relative@example.com"]);
+    },
+  );
+});
+
+test("reset does not overwrite an existing profile emailLower", () => {
+  withFakeAws(
+    {
+      ...qaUsers,
+      [USERNAMES.parent]: {
+        sub: "sub-parent",
+        email: "Parent@Example.com",
+        groups: ["qa"],
+      },
+    },
+    ({ profileRows }) => {
+      main();
+      assert.equal(profileRows()["sub-parent"].emailLower, "kept@example.com");
+      assert.equal(profileRows()["sub-relative"].emailLower, "relative@example.com");
+    },
+    {},
+    { profileRows: { "sub-parent": { emailLower: "kept@example.com" } } },
+  );
 });
