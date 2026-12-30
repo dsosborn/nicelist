@@ -31,6 +31,9 @@
   --color-glassFillStrong: rgba(255, 255, 255, 0.86);
   --color-glassRim: rgba(255, 255, 255, 0.9);
   --color-glassShadow: rgba(28, 20, 16, 0.08);
+  --color-onPhoto: #ffffff;
+  --color-photoFallback: #3a2416;
+  --color-photoScrim: #1c1410;
   --font-family: var(--font-sans, 'Plus Jakarta Sans'), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-displayFamily: var(--font-display, Newsreader), Georgia, serif;
   --font-monoFamily: var(--font-mono, 'IBM Plex Mono'), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -108,6 +111,9 @@
     --color-glassFillStrong: rgba(42, 30, 24, 0.84);
     --color-glassRim: rgba(246, 241, 234, 0.14);
     --color-glassShadow: rgba(0, 0, 0, 0.36);
+    --color-onPhoto: #ffffff;
+    --color-photoFallback: #3a2416;
+    --color-photoScrim: #1c1410;
   }
 }
 
@@ -141,6 +147,9 @@
   --color-glassFillStrong: rgba(255, 255, 255, 0.86);
   --color-glassRim: rgba(255, 255, 255, 0.9);
   --color-glassShadow: rgba(28, 20, 16, 0.08);
+  --color-onPhoto: #ffffff;
+  --color-photoFallback: #3a2416;
+  --color-photoScrim: #1c1410;
 }
 
 :root[data-theme="dark"] {
@@ -173,6 +182,9 @@
   --color-glassFillStrong: rgba(42, 30, 24, 0.84);
   --color-glassRim: rgba(246, 241, 234, 0.14);
   --color-glassShadow: rgba(0, 0, 0, 0.36);
+  --color-onPhoto: #ffffff;
+  --color-photoFallback: #3a2416;
+  --color-photoScrim: #1c1410;
 }
 
 :focus-visible {

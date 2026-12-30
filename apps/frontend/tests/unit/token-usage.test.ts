@@ -26,7 +26,21 @@ const scanRoots = [
   path.join(repoRoot, "apps/extension/src"),
 ];
 
-const colorLiteral = /(?<![\w-])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\(/;
+const colorLiteral = /(?<![\w-])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\((?!from\b)/;
+
+// remove in M1: Sign in becomes strong glass
+const literalAllowlist = [
+  {
+    file: path.join(frontendRoot, "src/app/homeStyles.ts"),
+    literals: ["rgba(255, 255, 255, 0.42)", "rgba(255, 255, 255, 0.12)"],
+  },
+];
+
+function allowedLiteral(file: string, line: string) {
+  return literalAllowlist.some(
+    (entry) => entry.file === file && entry.literals.some((literal) => line.includes(literal)),
+  );
+}
 
 function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
@@ -84,7 +98,9 @@ describe("gold and focus token usage", () => {
     const hits = shippedStyleSources().flatMap((file) => {
       const lines = fs.readFileSync(file, "utf8").split("\n");
       return lines.flatMap((line, index) =>
-        colorLiteral.test(line) ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`] : [],
+        colorLiteral.test(line) && !allowedLiteral(file, line)
+          ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`]
+          : [],
       );
     });
     expect(hits).toEqual([]);

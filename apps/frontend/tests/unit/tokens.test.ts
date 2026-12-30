@@ -39,6 +39,9 @@ describe("design tokens", () => {
       expect(sheet).toContain("--color-borderStrong: #93765e;");
       expect(sheet).toContain("--color-accent: #775b47;");
       expect(sheet).toContain("--blur-card: 28px;");
+      expect(sheet).toContain("--color-onPhoto: #ffffff;");
+      expect(sheet).toContain("--color-photoFallback: #3a2416;");
+      expect(sheet).toContain("--color-photoScrim: #1c1410;");
       expect(sheet).toContain("outline: 2px solid var(--color-focus);");
       expect(sheet).toContain("outline-offset: 2px;");
       expect(sheet).toContain("box-shadow: 0 0 0 6px var(--color-focusHalo);");

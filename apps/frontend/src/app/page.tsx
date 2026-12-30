@@ -1,6 +1,7 @@
 import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { HomeWish } from "./HomeWish";
+import { heroPhotoImage } from "./heroPhoto";
 import { homeStyles } from "./homeStyles";
 
 const BENEFITS = [
@@ -25,7 +26,7 @@ export default function Home() {
   return (
     <div {...stylex.props(homeStyles.page)}>
       <section {...stylex.props(homeStyles.hero)}>
-        <div {...stylex.props(homeStyles.photo)} />
+        <div {...stylex.props(homeStyles.photo)} style={{ backgroundImage: heroPhotoImage }} />
         <header {...stylex.props(homeStyles.header)}>
           <Link href="/" {...stylex.props(homeStyles.brand)}>
             Nicelist

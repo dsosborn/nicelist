@@ -18,7 +18,7 @@ export const homeStyles = stylex.create({
       [NARROW]: "auto",
     },
     flexDirection: "column",
-    color: "#fff",
+    color: colors.onPhoto,
     backgroundColor: colors.background,
   },
   photo: {
@@ -34,9 +34,7 @@ export const homeStyles = stylex.create({
       default: "100%",
       [NARROW]: "72vh",
     },
-    backgroundColor: "#3a2416",
-    backgroundImage:
-      "linear-gradient(100deg, rgba(28, 16, 8, 0.42) 0%, rgba(28, 16, 8, 0.12) 46%, rgba(28, 16, 8, 0) 68%), url(/hero-holiday.jpg)",
+    backgroundColor: colors.photoFallback,
     backgroundSize: "cover",
     backgroundPosition: "right center",
     backgroundRepeat: "no-repeat",
@@ -60,7 +58,7 @@ export const homeStyles = stylex.create({
     fontSize: font.lgSize,
     fontWeight: font.statusWeight,
     letterSpacing: "-0.04em",
-    color: "#fff",
+    color: colors.onPhoto,
     textDecoration: "none",
   },
   signIn: {
@@ -72,7 +70,7 @@ export const homeStyles = stylex.create({
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: "rgba(255, 255, 255, 0.42)",
-    color: "#fff",
+    color: colors.onPhoto,
     fontSize: 14,
     fontWeight: 500,
     textDecoration: "none",
@@ -119,7 +117,7 @@ export const homeStyles = stylex.create({
     letterSpacing: "-0.045em",
     textWrap: "balance",
     color: {
-      default: "#fff",
+      default: colors.onPhoto,
       [NARROW]: colors.foreground,
     },
   },
@@ -182,7 +180,7 @@ export const homeStyles = stylex.create({
   error: {
     marginTop: -12,
     color: {
-      default: "#fff",
+      default: colors.onPhoto,
       [NARROW]: colors.error,
     },
     fontSize: 14,

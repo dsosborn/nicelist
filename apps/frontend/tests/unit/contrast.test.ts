@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { cssValue } from "../../scripts/generate-tokens.mjs";
-import { contrastRatio } from "./contrast";
+import { contrastRatio, parseColor } from "./contrast";
 
 const tokensDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../src/ui/tokens");
 const light = JSON.parse(fs.readFileSync(path.join(tokensDir, "nicelist.tokens.json"), "utf8"));
@@ -78,6 +78,19 @@ describe("token contrast", () => {
         }
       }
       expect(failures).toEqual([]);
+    });
+  }
+
+  for (const theme of ["light", "dark"] as const) {
+    it(`meets WCAG AA for ${theme} text on the photo scrim`, () => {
+      const onPhoto = themeColor(theme, "onPhoto");
+      const fallback = themeColor(theme, "photoFallback");
+      const scrim = parseColor(themeColor(theme, "photoScrim"));
+      const scrimAtStop = `rgba(${scrim.r}, ${scrim.g}, ${scrim.b}, 0.42)`;
+      expect(contrastRatio(onPhoto, fallback)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(onPhoto, scrimAtStop, fallback)).toBeGreaterThanOrEqual(4.5);
+      const overWhite = contrastRatio(onPhoto, scrimAtStop, "#ffffff");
+      console.log(`${theme} onPhoto over photoScrim 0.42 on white: ${overWhite.toFixed(4)}:1`);
     });
   }
 
