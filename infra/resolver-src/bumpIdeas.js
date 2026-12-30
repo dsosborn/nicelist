@@ -6,7 +6,7 @@ export function request(ctx) {
   const count = profile.ideaDay === today ? profile.ideaCount || 0 : 0;
   if (count >= LIMITS.ideaCap) {
     ctx.stash.ideaResult = { ideas: [], message: "You've reached today's idea limit." };
-    runtime.earlyReturn(profile);
+    runtime.earlyReturn(null); // early-return-null: daily idea cap already recorded
   }
   const extra = {};
   if (ctx.stash.person) {

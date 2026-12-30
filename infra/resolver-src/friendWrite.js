@@ -88,7 +88,7 @@ export function request(ctx) {
     };
   }
   if (field === "declineFriendRequest") {
-    if (!hasSk(rows, "FRIEND_IN#" + other)) runtime.earlyReturn({ ok: true });
+    if (!hasSk(rows, "FRIEND_IN#" + other)) runtime.earlyReturn(null); // early-return-null: no incoming request to decline
     return {
       operation: "TransactWriteItems",
       transactItems: [
@@ -106,7 +106,7 @@ export function request(ctx) {
     };
   }
   if (field === "cancelFriendRequest") {
-    if (!hasSk(rows, "FRIEND_OUT#" + other)) runtime.earlyReturn({ ok: true });
+    if (!hasSk(rows, "FRIEND_OUT#" + other)) runtime.earlyReturn(null); // early-return-null: no outgoing request to cancel
     return {
       operation: "TransactWriteItems",
       transactItems: [
@@ -123,7 +123,7 @@ export function request(ctx) {
       ],
     };
   }
-  if (!hasSk(rows, "FRIEND#" + other)) runtime.earlyReturn({ ok: true });
+  if (!hasSk(rows, "FRIEND#" + other)) runtime.earlyReturn(null); // early-return-null: already not friends
   return {
     operation: "TransactWriteItems",
     transactItems: [

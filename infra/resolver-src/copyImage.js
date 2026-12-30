@@ -7,7 +7,7 @@ export function request(ctx) {
   }
   if (isAmazonUrl(ctx.args.url) || isAmazonImageUrl(url)) {
     ctx.stash.copiedImage = null;
-    runtime.earlyReturn(null);
+    runtime.earlyReturn(null); // early-return-null: Amazon images are not copied
   }
   return { operation: "Invoke", payload: { action: "copy", url: url, pageUrl: clean(ctx.args.url) } };
 }

@@ -43,11 +43,9 @@ console.log(`linted ${files.length} resolvers, ${errors} errors, ${warnings} war
 for (const [size, file] of sizes.slice(0, 5)) console.log(size, file);
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "resolver-src/manifest.json"), "utf8"));
-const pipelineSource = fs.readFileSync(path.join(root, "resolver-src/pipeline.js"), "utf8");
 const earlyBugs = findEarlyReturnBugs({
   srcDir: path.join(root, "resolver-src"),
   manifest,
-  pipelineSource,
 });
 for (const bug of earlyBugs) console.error(bug.reason);
 if (earlyBugs.length) {

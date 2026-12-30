@@ -236,7 +236,7 @@ export function request(ctx) {
       }),
     };
   }
-  runtime.earlyReturn(null);
+  runtime.earlyReturn(null); // early-return-null: shopping write field is not handled here
 }
 
 export function response(ctx) {

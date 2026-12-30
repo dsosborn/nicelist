@@ -7,7 +7,7 @@ export function request(ctx) {
   if (!chosen) {
     ctx.stash.claims = [];
     ctx.stash.listId = null;
-    runtime.earlyReturn({ items: [] });
+    runtime.earlyReturn(null); // early-return-null: no revealed own list
   }
   ctx.stash.listId = chosen.id;
   ctx.stash.skipClaims = false;

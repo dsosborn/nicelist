@@ -3,7 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   if (!ctx.stash.list || !ctx.stash.list.id) {
     ctx.stash.contributions = [];
-    runtime.earlyReturn({ items: [] });
+    runtime.earlyReturn(null); // early-return-null: no list to load contributions for
   }
   return {
     operation: "Query",

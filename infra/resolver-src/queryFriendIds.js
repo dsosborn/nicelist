@@ -3,11 +3,11 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   if (!ctx.stash.needsFriends && ctx.stash.shape !== "shop" && !ctx.stash.thanks) {
     ctx.stash.friendIds = [];
-    runtime.earlyReturn({ items: [] });
+    runtime.earlyReturn(null); // early-return-null: friend ids not needed or unavailable
   }
   if (!ctx.stash.userId || (ctx.stash.thanks && !ctx.stash.list)) {
     ctx.stash.friendIds = [];
-    runtime.earlyReturn({ items: [] });
+    runtime.earlyReturn(null); // early-return-null: friend ids not needed or unavailable
   }
   return {
     operation: "Query",

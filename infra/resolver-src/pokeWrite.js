@@ -33,7 +33,7 @@ export function request(ctx) {
       band: band,
       createdAt: choice.poke.createdAt || null,
     };
-    runtime.earlyReturn(ctx.stash.result);
+    runtime.earlyReturn(finish(ctx, ctx.stash.result));
   }
   const now = util.time.nowISO8601();
   const sk = pokeKey(ctx.stash.userId, band);

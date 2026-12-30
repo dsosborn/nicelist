@@ -5,7 +5,7 @@ export function request(ctx) {
   if (ctx.stash.notFound || !list) {
     if (ctx.info.parentTypeName === "Mutation") util.error("This list wasn't found.");
     ctx.stash.result = null;
-    runtime.earlyReturn(null);
+    runtime.earlyReturn(null); // early-return-null: thank-you list query found nothing
   }
   ctx.stash.result = shapeThankYouList(
     list,
@@ -16,7 +16,7 @@ export function request(ctx) {
     ctx.stash.friendIds || [],
     ctx.stash.userId,
   );
-  runtime.earlyReturn(ctx.stash.result);
+  runtime.earlyReturn(finish(ctx, ctx.stash.result));
 }
 
 export function response(ctx) {

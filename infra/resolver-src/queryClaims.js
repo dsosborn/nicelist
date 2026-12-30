@@ -3,7 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   if (ctx.stash.notFound || !ctx.stash.listId || ctx.stash.skipClaims) {
     ctx.stash.claims = [];
-    runtime.earlyReturn({ items: [] });
+    runtime.earlyReturn(null); // early-return-null: claims skipped or list missing
   }
   const values = { ":listId": ctx.stash.listId };
   let expression = "listId = :listId";

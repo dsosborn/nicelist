@@ -1,7 +1,7 @@
 import { runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (!ctx.stash.mail) runtime.earlyReturn(null);
+  if (!ctx.stash.mail) runtime.earlyReturn(null); // early-return-null: no mail to send
   return {
     operation: "Invoke",
     payload: ctx.stash.mail,

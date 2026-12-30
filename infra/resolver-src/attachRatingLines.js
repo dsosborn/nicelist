@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const ideas = ctx.stash.ideaResult && ctx.stash.ideaResult.ideas ? ctx.stash.ideaResult.ideas : [];
-  if (!ideas.length) runtime.earlyReturn([]);
+  if (!ideas.length) runtime.earlyReturn(null); // early-return-null: no ideas to rate
   const keys = ideas.slice(0, 8).map((idea) =>
     util.dynamodb.toMapValues({ recipientId: "AGG", sk: normalizeTitle(idea.title) }),
   );

@@ -1,7 +1,7 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
+  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null); // early-return-null: missing list, getListOpen already failed closed
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
   const field = ctx.info.fieldName;
