@@ -61,18 +61,20 @@ describe("token contrast", () => {
       expect(ratio).toBeGreaterThanOrEqual(3);
     });
 
-    it(`meets WCAG AA for ${theme} foreground on glassFillStrong over black and white`, () => {
+    it(`meets WCAG AA for ${theme} text on glassFillStrong over black and white`, () => {
       const failures: string[] = [];
-      for (const behind of ["#000000", "#ffffff"]) {
-        const ratio = contrastRatio(
-          themeColor(theme, "foreground"),
-          themeColor(theme, "glassFillStrong"),
-          behind,
-        );
-        if (ratio < 4.5) {
-          failures.push(
-            `${theme} foreground on glassFillStrong over ${behind}: ${ratio.toFixed(2)}:1`,
+      for (const fg of ["foreground", "accent", "statusTaken"]) {
+        for (const behind of ["#000000", "#ffffff"]) {
+          const ratio = contrastRatio(
+            themeColor(theme, fg),
+            themeColor(theme, "glassFillStrong"),
+            behind,
           );
+          if (ratio < 4.5) {
+            failures.push(
+              `${theme} ${fg} on glassFillStrong over ${behind}: ${ratio.toFixed(2)}:1`,
+            );
+          }
         }
       }
       expect(failures).toEqual([]);

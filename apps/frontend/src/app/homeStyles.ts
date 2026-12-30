@@ -134,7 +134,7 @@ export const homeStyles = stylex.create({
     backgroundColor: colors.glassFillStrong,
     backdropFilter: `blur(${blur.card})`,
     WebkitBackdropFilter: `blur(${blur.card})`,
-    boxShadow: "0 18px 50px rgba(28, 16, 8, 0.28)",
+    boxShadow: `0 18px 50px ${colors.glassShadow}`,
   },
   label: {
     position: "absolute",

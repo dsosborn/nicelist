@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { findFocusUses, findGoldColorUses, relativeHit } from "./token-usage";
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const repoRoot = path.resolve(frontendRoot, "../..");
@@ -14,15 +15,18 @@ const generated = new Set([
   path.join(repoRoot, "apps/extension/src/popup/tokens.css"),
 ]);
 
+const artwork = new Set([
+  path.join(frontendRoot, "src/ui/avatars.tsx"),
+  path.join(repoRoot, "apps/extension/src/popup/marks.tsx"),
+]);
+
 const scanRoots = [
   path.join(frontendRoot, "src"),
   path.join(frontendRoot, ".storybook"),
   path.join(repoRoot, "apps/extension/src"),
 ];
 
-const textColorUse =
-  /\bcolor\s*:\s*(?:colors\.(?:accentGold|focus)\b|var\(--color-(?:accentGold|focus)\))/;
-const focusUse = /\bcolors\.focus\b|--color-focus\b/;
+const colorLiteral = /(?<![\w-])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|rgba?\(/;
 
 function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
@@ -37,22 +41,50 @@ function styleSources() {
   return scanRoots.flatMap(walk).filter((file) => !generated.has(file));
 }
 
+function shippedStyleSources() {
+  return styleSources().filter((file) => !artwork.has(file));
+}
+
 describe("gold and focus token usage", () => {
   it("does not use accentGold or focus as a text color", () => {
-    const hits = styleSources().flatMap((file) => {
-      const lines = fs.readFileSync(file, "utf8").split("\n");
-      return lines.flatMap((line, index) =>
-        textColorUse.test(line) ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`] : [],
-      );
-    });
+    const hits = styleSources().flatMap((file) =>
+      findGoldColorUses(file, fs.readFileSync(file, "utf8")).map((hit) => relativeHit(repoRoot, hit)),
+    );
     expect(hits).toEqual([]);
   });
 
   it("uses focus only in the shared generated focus rule", () => {
-    const hits = styleSources().flatMap((file) => {
+    const hits = styleSources().flatMap((file) =>
+      findFocusUses(file, fs.readFileSync(file, "utf8")).map((hit) => relativeHit(repoRoot, hit)),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("catches quoted, hovered, multi-line, and aliased gold or focus uses", () => {
+    const source = `
+      const gold = colors.accentGold;
+      const ring = colors.focus;
+      const styles = {
+        label: { color: "var(--color-accentGold)" },
+        hover: { ":hover": { color: colors.accentGold } },
+        wrap: {
+          color:
+            gold,
+        },
+        ring: { borderColor: ring },
+      };
+    `;
+    expect(findGoldColorUses("fixture.ts", source).length).toBeGreaterThan(0);
+    expect(findFocusUses("fixture.ts", source).length).toBeGreaterThan(0);
+    expect(findGoldColorUses("fixture.css", "a { color: var(--color-accentGold); }").length).toBe(1);
+    expect(findFocusUses("fixture.css", "a { outline-color: var(--color-focus); }").length).toBe(1);
+  });
+
+  it("does not hard-code hex, rgb(), or rgba() in shipped style sources", () => {
+    const hits = shippedStyleSources().flatMap((file) => {
       const lines = fs.readFileSync(file, "utf8").split("\n");
       return lines.flatMap((line, index) =>
-        focusUse.test(line) ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`] : [],
+        colorLiteral.test(line) ? [`${path.relative(repoRoot, file)}:${index + 1}: ${line.trim()}`] : [],
       );
     });
     expect(hits).toEqual([]);

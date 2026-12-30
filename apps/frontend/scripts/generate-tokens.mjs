@@ -24,6 +24,12 @@ const FONT_VARIABLES = {
   "IBM Plex Mono": "--font-mono",
 };
 
+const requiredTokens = ["color.focus", "color.focusHalo"];
+const dimensionUnits = new Set(["px", "rem"]);
+const hexColor = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const rgbColor =
+  /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1|0?\.\d+|1\.0+))?\s*\)$/;
+
 const outputs = [
   {
     path: path.join(frontendDir, "src/ui/tokens.stylex.ts"),
@@ -90,6 +96,17 @@ export function validateDocuments(light, dark) {
     const name = token.path.slice("color.".length);
     if (!lightColors.has(name)) {
       throw new Error(`dark color ${name} is not in the light file`);
+    }
+  }
+
+  const darkPaths = new Set(collectTokens({ color: dark.color }).map((token) => token.path));
+  const lightPaths = new Set(lightTokens.map((token) => token.path));
+  for (const required of requiredTokens) {
+    if (!lightPaths.has(required)) {
+      throw new Error(`light theme is missing required token ${required}`);
+    }
+    if (!darkPaths.has(required)) {
+      throw new Error(`dark theme is missing required token ${required}`);
     }
   }
 }
@@ -223,6 +240,83 @@ function assertToken(token) {
   }
   if (!("$value" in token)) {
     throw new Error(`${token.path} is missing $value`);
+  }
+  assertTokenValue(token);
+}
+
+function assertTokenValue(token) {
+  if (token.$type === "color") {
+    assertColorValue(token);
+    assertCssColor(cssValue(token), token.path);
+    return;
+  }
+  if (token.$type === "dimension") {
+    const { value, unit } = token.$value ?? {};
+    if (typeof value !== "number" || !Number.isFinite(value) || !dimensionUnits.has(unit)) {
+      throw new Error(`${token.path} is not a dimension`);
+    }
+    return;
+  }
+  if (token.$type === "fontFamily") {
+    if (!Array.isArray(token.$value) || token.$value.length === 0) {
+      throw new Error(`${token.path} is not a font family`);
+    }
+    for (const name of token.$value) {
+      if (typeof name !== "string" || !/^-?[a-zA-Z0-9][a-zA-Z0-9 -]*$/.test(name)) {
+        throw new Error(`${token.path} has an invalid font family name`);
+      }
+    }
+    return;
+  }
+  if (token.$type === "fontWeight") {
+    if (typeof token.$value !== "number" || !Number.isInteger(token.$value) || token.$value < 1 || token.$value > 1000) {
+      throw new Error(`${token.path} is not a font weight`);
+    }
+    return;
+  }
+  throw new Error(`unsupported token type ${token.$type}`);
+}
+
+function assertColorValue(token) {
+  const value = token.$value;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${token.path} is not a color`);
+  }
+  if (typeof value.hex === "string" && !hexColor.test(value.hex)) {
+    throw new Error(`${token.path} has an invalid hex color`);
+  }
+  if (!Array.isArray(value.components) || value.components.length !== 3) {
+    throw new Error(`${token.path} is missing color components`);
+  }
+  for (const channel of value.components) {
+    if (typeof channel !== "number" || !Number.isFinite(channel) || channel < 0 || channel > 1) {
+      throw new Error(`${token.path} has a color component out of range`);
+    }
+  }
+  if ("alpha" in value) {
+    if (typeof value.alpha !== "number" || !Number.isFinite(value.alpha) || value.alpha < 0 || value.alpha > 1) {
+      throw new Error(`${token.path} has an alpha out of range`);
+    }
+  }
+}
+
+function assertCssColor(value, pathName) {
+  if (hexColor.test(value)) return;
+  const match = value.match(rgbColor);
+  if (!match) {
+    throw new Error(`${pathName} is not a valid CSS color`);
+  }
+  for (const channel of match.slice(1, 4)) {
+    const number = Number(channel);
+    if (!Number.isInteger(number) || number < 0 || number > 255) {
+      throw new Error(`${pathName} has a color component out of range`);
+    }
+  }
+  if (match[4] !== undefined) {
+    const alpha = Number(match[4]);
+    if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) {
+      throw new Error(`${pathName} has an alpha out of range`);
+    }
   }
 }
 

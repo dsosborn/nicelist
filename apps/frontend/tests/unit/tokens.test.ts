@@ -13,6 +13,11 @@ const color = (hex: string) => ({
   $value: { colorSpace: "srgb", components: [0, 0, 0], hex },
 });
 
+const required = {
+  focus: color("#96691f"),
+  focusHalo: color("#ffffff"),
+};
+
 function read(rel: string) {
   return fs.readFileSync(path.join(repoRoot, rel), "utf8");
 }
@@ -49,8 +54,8 @@ describe("design tokens", () => {
   it("rejects a dark color that is not in the light file", () => {
     expect(() =>
       validateDocuments(
-        { color: { background: color("#ffffff") } },
-        { color: { missing: color("#000000") } },
+        { color: { background: color("#ffffff"), ...required } },
+        { color: { missing: color("#000000"), ...required } },
       ),
     ).toThrow(/missing/);
   });
@@ -59,10 +64,10 @@ describe("design tokens", () => {
     expect(() =>
       validateDocuments(
         {
-          color: { background: color("#ffffff") },
+          color: { background: color("#ffffff"), ...required },
           mystery: { glow: color("#000000") },
         },
-        { color: { background: color("#000000") } },
+        { color: { background: color("#000000"), ...required } },
       ),
     ).toThrow(/mystery/);
   });
@@ -70,15 +75,54 @@ describe("design tokens", () => {
   it("rejects a token missing $type or $value", () => {
     expect(() =>
       validateDocuments(
-        { color: { background: { $value: color("#ffffff").$value } } },
-        { color: {} },
+        { color: { background: { $value: color("#ffffff").$value }, ...required } },
+        { color: { ...required } },
       ),
     ).toThrow(/\$type/);
     expect(() =>
       validateDocuments(
-        { color: { background: { $type: "color" } } },
-        { color: {} },
+        { color: { background: { $type: "color" }, ...required } },
+        { color: { ...required } },
       ),
     ).toThrow(/\$value/);
+  });
+
+  it("rejects invalid CSS colors and dimensions", () => {
+    expect(() =>
+      validateDocuments(
+        { color: { background: color("#zzzzzz"), ...required } },
+        { color: { ...required } },
+      ),
+    ).toThrow(/hex|color/);
+    expect(() =>
+      validateDocuments(
+        { color: { background: color("#000; } body{"), ...required } },
+        { color: { ...required } },
+      ),
+    ).toThrow(/hex|color/);
+    expect(() =>
+      validateDocuments(
+        {
+          color: { ...required },
+          space: { sm: { $type: "dimension", $value: { value: "8", unit: "px" } } },
+        },
+        { color: { ...required } },
+      ),
+    ).toThrow(/dimension/);
+  });
+
+  it("fails when focus or focusHalo is missing from either theme", () => {
+    expect(() =>
+      validateDocuments(
+        { color: { background: color("#ffffff"), focus: required.focus } },
+        { color: { background: color("#000000"), ...required } },
+      ),
+    ).toThrow(/focusHalo/);
+    expect(() =>
+      validateDocuments(
+        { color: { background: color("#ffffff"), ...required } },
+        { color: { background: color("#000000"), focus: required.focus } },
+      ),
+    ).toThrow(/focusHalo/);
   });
 });
