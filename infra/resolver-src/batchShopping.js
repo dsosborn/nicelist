@@ -32,7 +32,10 @@ export function request(ctx) {
     .map((row) => util.dynamodb.toMapValues({ shopperId: ctx.stash.userId, sk: row.sk }));
   ctx.stash.shoppingDeleteKeys = keys;
   const slice = keys.slice(0, 25);
-  if (!slice.length) runtime.earlyReturn({ ok: true });
+  if (!slice.length) {
+    finish(ctx, true);
+    runtime.earlyReturn({ ok: true });
+  }
   if (keys.length > 50) util.error("That's more than 50 items to remove at once.");
   const tables = {};
   tables[tbl("shopping")] = slice;

@@ -1,7 +1,7 @@
-import { util, runtime } from "@aws-appsync/utils";
+import { util } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
+  if (ctx.stash.notFound || !ctx.stash.list) util.error("This list wasn't found.");
   if (ctx.stash.list.revealedAt) util.error("This list is revealed.");
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
@@ -126,5 +126,5 @@ export function response(ctx) {
   gift.membershipPhrase = value.membershipPhrase;
   gift.priceBand = value.priceBand;
   gift.priceBand = giftBand(gift);
-  return gift;
+  return finish(ctx, ownerGiftView(gift, [], false));
 }

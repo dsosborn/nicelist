@@ -1370,6 +1370,17 @@ function displayNameFrom(name, email) {
   return local || "Someone";
 }
 
+function profileView(profile, userId, email, givenName) {
+  const row = profile || {};
+  const mail = row.email || normalizeEmail(email || "");
+  return {
+    id: row.id || row.userId || userId,
+    displayName: row.displayName || displayNameFrom(givenName, mail),
+    email: mail,
+    avatarId: row.avatarId || null,
+  };
+}
+
 function normalizeEmail(email) {
   return clean(email).toLowerCase();
 }
@@ -1452,4 +1463,5 @@ export {
   chunk,
   displayNameFrom,
   normalizeEmail,
+  profileView,
 };

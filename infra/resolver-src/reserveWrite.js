@@ -1,7 +1,7 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
+  if (ctx.stash.notFound || !ctx.stash.list) util.error("This list wasn't found.");
   const locked = seasonLockError(ctx.stash.list);
   if (locked) util.error(locked);
   const choice = pickReserve(ctx.stash.claims || [], ctx.stash.userId);
@@ -11,8 +11,7 @@ export function request(ctx) {
   ctx.stash.currentGift = gift;
   if (choice.action === "taken") util.error("Already taken.");
   if (choice.action === "return") {
-    ctx.stash.result = shopperGiftView(gift, ctx.stash.claims, ctx.stash.userId, ctx.stash.associateTag, false);
-    runtime.earlyReturn(ctx.stash.result);
+    runtime.earlyReturn(finish(ctx, shopperGiftView(gift, ctx.stash.claims, ctx.stash.userId, ctx.stash.associateTag, false)));
   }
   const note = validateShopperNote(ctx.args.note || "");
   if (note.error) util.error(note.error);

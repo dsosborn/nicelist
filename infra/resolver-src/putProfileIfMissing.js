@@ -2,7 +2,7 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   if (ctx.stash.profile) {
-    runtime.earlyReturn(ctx.stash.profile);
+    runtime.earlyReturn(finish(ctx, profileView(ctx.stash.profile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName)));
   }
   const email = normalizeEmail(ctx.stash.email);
   const displayName = displayNameFrom(ctx.stash.givenName, email);
@@ -29,15 +29,8 @@ export function request(ctx) {
 
 export function response(ctx) {
   if (ctx.stash.profile) {
-    ctx.stash.result = {
-      id: ctx.stash.profile.userId,
-      displayName: ctx.stash.profile.displayName,
-      email: ctx.stash.profile.email,
-      avatarId: ctx.stash.profile.avatarId || null,
-    };
-    return ctx.stash.result;
+    return finish(ctx, profileView(ctx.stash.profile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName));
   }
   ctx.stash.profile = ctx.stash.createdProfile;
-  ctx.stash.result = ctx.stash.createdProfile;
-  return ctx.stash.result;
+  return finish(ctx, profileView(ctx.stash.createdProfile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName));
 }

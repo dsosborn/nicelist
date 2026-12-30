@@ -22,6 +22,7 @@ import {
   listSummary,
   openListError,
   ownerGiftView,
+  profileView,
   ownerSeesClaims,
   pickPoke,
   pickReserve,
@@ -1068,4 +1069,16 @@ test("guest share resolvers flag a missing token and raise the standard not-foun
   assert.match(byToken, /if \(ctx\.error\) util\.error/);
   assert.match(byToken, /ctx\.stash\.guestMissing = true/);
   assert.match(pipeline, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
+});
+
+test("profileView maps a stored profile onto the GraphQL Profile shape", () => {
+  assert.deepEqual(
+    profileView(
+      { userId: "ada", displayName: "Ada Lovelace", email: "ada@example.com", avatarId: "fox" },
+      "ada",
+      "ada@example.com",
+      "Ada",
+    ),
+    { id: "ada", displayName: "Ada Lovelace", email: "ada@example.com", avatarId: "fox" },
+  );
 });

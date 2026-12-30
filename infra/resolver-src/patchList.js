@@ -1,7 +1,7 @@
-import { util, runtime } from "@aws-appsync/utils";
+import { util } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (ctx.stash.notFound || !ctx.stash.list) runtime.earlyReturn(null);
+  if (ctx.stash.notFound || !ctx.stash.list) util.error("This list wasn't found.");
   const list = ctx.stash.list;
   const field = ctx.info.fieldName;
   let expression = "";
