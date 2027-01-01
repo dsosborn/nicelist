@@ -43,7 +43,7 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   await page.getByRole("button", { name: "More details" }).click();
   await page.getByLabel("Title").fill("Navy cable sweater");
   await page.getByLabel("Notes").fill("Size M, navy");
-  await page.getByLabel("Price").fill("45");
+  await page.getByLabel("Budget tier").selectOption("MID");
   await page.getByRole("button", { name: "Add gift" }).click();
   await expect(page.getByText("Navy cable sweater")).toBeVisible();
 
@@ -130,11 +130,13 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
     .click();
 
   await expect(page.getByText("1 of 1 were purchased")).toBeVisible();
-  await expect(page.locator("body")).not.toContainText("Purchased by Sam");
+  await expect(page.locator("body")).not.toContainText("Purchased by");
   await page
     .getByRole("button", { name: "See which gifts were purchased" })
     .click();
-  await expect(page.getByText("Purchased by Sam")).toBeVisible();
+  await expect(page.getByText("Purchased", { exact: true })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Purchased by");
+  await expect(page.locator("body")).not.toContainText("Bought by");
   await expect(page.getByText("Blackhawks tickets")).toBeVisible();
   await expect(page.locator("body")).not.toContainText("Bought by Sam");
 
@@ -257,3 +259,49 @@ test("friends-only link redirects signed-out visitor to sign-in, child-safe view
   expect(childSafeTools).not.toContain("nicelist_pokes");
 });
 
+
+test("shopping list shows every list a friend has, keeps a claim on the second after reload, and hides a private list", async ({
+  page,
+}) => {
+  const world = new TrialFixtureWorld();
+  const ada = world.seedUser("ada@example.com", "Winter2026", "Ada");
+  const sam = world.seedUser("sam@example.com", "Winter2026", "Sam");
+  world.makeFriends(ada.sub, sam.sub);
+  world.seedWishlist(ada.sub, "Ada Christmas", ["Wool scarf"], { createdAt: "2026-11-02T00:00:00.000Z" });
+  world.seedWishlist(ada.sub, "Ada Birthday", ["Copper kettle"], { createdAt: "2026-11-03T00:00:00.000Z" });
+  world.seedWishlist(ada.sub, "Ada Secret", ["Hidden telescope"], {
+    visibility: "PRIVATE",
+    createdAt: "2026-11-04T00:00:00.000Z",
+  });
+  await world.attach(page);
+
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("sam@example.com");
+  await page.getByLabel("Password").fill("Winter2026");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await page.getByRole("link", { name: "Shopping Lists" }).click();
+  await page.getByRole("link", { name: "Christmas 2026" }).click();
+  await page.getByRole("button", { name: "Add Ada" }).click();
+
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Ada", exact: true }) });
+  await expect(card.getByText("Wool scarf")).toBeVisible();
+  await expect(card.getByText("Copper kettle")).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Ada Christmas" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Ada Birthday" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Hidden telescope");
+  await expect(page.locator("body")).not.toContainText("Ada Secret");
+
+  await card
+    .getByRole("region", { name: "Ada: Ada Birthday" })
+    .getByRole("button", { name: "I'll get this" })
+    .click();
+  await page.getByRole("dialog", { name: "Did you buy it?" }).getByRole("button", { name: "Not yet" }).click();
+  await expect(card.getByText(/Copper kettle.*Reserved/)).toBeVisible();
+
+  await page.reload();
+  const reloaded = page.locator("section", { has: page.getByRole("heading", { name: "Ada", exact: true }) });
+  await expect(reloaded.getByText(/Copper kettle.*Reserved/)).toBeVisible();
+  await expect(reloaded.getByText(/Wool scarf.*Available/)).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Hidden telescope");
+});

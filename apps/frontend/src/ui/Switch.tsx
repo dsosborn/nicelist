@@ -9,10 +9,12 @@ export function Switch({
   label,
   checked,
   onCheckedChange,
+  disabled,
 }: {
   label: string;
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -21,6 +23,7 @@ export function Switch({
         id={id}
         checked={checked}
         onCheckedChange={onCheckedChange}
+        disabled={disabled}
         {...stylex.props(ui.switchRoot, checked && ui.switchOn)}
       >
         <SwitchPrimitive.Thumb {...stylex.props(ui.switchThumb, checked && ui.switchThumbOn)} />

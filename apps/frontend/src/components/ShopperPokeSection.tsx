@@ -12,7 +12,7 @@ import {
 } from "@/lib/api";
 
 export function purchasedSummary(list: OwnerList) {
-  const slots = list.gifts.flatMap((gift) => gift.slots ?? []);
+  const slots = list.gifts.flatMap((gift) => gift.slots ?? gift.shopperSlots ?? []);
   const bought = slots.filter((slot) => slot.status === "PURCHASED").length;
   return `${bought} of ${slots.length || list.gifts.length} were purchased`;
 }

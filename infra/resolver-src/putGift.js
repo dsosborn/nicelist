@@ -14,7 +14,7 @@ export function request(ctx) {
   gift.listId = ctx.stash.list.id;
   gift.createdAt = now;
   gift.sk = now + "#" + id;
-  if (ctx.stash.copiedImage) gift.imageUrl = ctx.stash.copiedImage;
+  if (ctx.stash.copiedImage && !isAmazonUrl(gift.url)) gift.imageUrl = ctx.stash.copiedImage;
   ctx.stash.gift = gift;
   const item = defined({
     id: id,
@@ -25,6 +25,8 @@ export function request(ctx) {
     url: gift.url,
     imageUrl: gift.imageUrl,
     price: gift.price,
+    priceSource: gift.priceSource,
+    priceBand: gift.priceBand,
     goalCents: gift.goalCents,
     notes: gift.notes,
     quantity: gift.quantity,
@@ -36,6 +38,7 @@ export function request(ctx) {
     image: gift.image,
     createdAt: now,
   });
+  gift.priceBand = giftBand(gift);
   return {
     operation: "PutItem",
     key: util.dynamodb.toMapValues({ listId: ctx.stash.list.id, sk: gift.sk }),

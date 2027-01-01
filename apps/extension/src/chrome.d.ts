@@ -30,6 +30,7 @@ declare namespace chrome {
       active?: boolean;
       currentWindow?: boolean;
     }): Promise<Array<{ id?: number; url?: string }>>;
+    function create(createProperties: { url: string }): Promise<{ id?: number }>;
   }
   namespace scripting {
     function executeScript<T>(injection: {

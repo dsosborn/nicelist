@@ -15,6 +15,7 @@ export function request(ctx) {
 export function response(ctx) {
   const list = ctx.result;
   const field = ctx.info.fieldName;
+  if (field === "openThankYouList" || field === "thankYouList") ctx.stash.thanks = true;
   if (!list || !canManage(list, ctx.stash.userId)) {
     ctx.stash.notFound = true;
     ctx.stash.list = null;

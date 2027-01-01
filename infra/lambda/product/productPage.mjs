@@ -1,3 +1,5 @@
+import { isAmazonImageUrl } from "./amazon.mjs";
+
 const EMPTY = { title: null, price: null, color: null, size: null, variants: [], image: null };
 
 function clean(value) {
@@ -92,7 +94,8 @@ function httpsUrl(raw, pageUrl) {
     ) {
       return null;
     }
-    return absolute.href.slice(0, 2048);
+    const href = absolute.href.slice(0, 2048);
+    return isAmazonImageUrl(href) ? null : href;
   } catch {
     return null;
   }

@@ -57,6 +57,7 @@ export const handler = async (event) => {
     );
     const rows = (gifts.Items || []).map((item) => ({
       title: attr(item, "title"),
+      url: attr(item, "url"),
       imageUrl: attr(item, "imageUrl"),
     }));
     return htmlResponse(

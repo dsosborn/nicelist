@@ -21,34 +21,29 @@ export function request(ctx) {
       expression: "recipientId = :recipientId",
       expressionValues: util.dynamodb.toMapValues({ ":recipientId": recipientId }),
     },
-    limit: 10,
+    limit: 50,
   };
 }
 
 export function response(ctx) {
   const items = itemsOf(ctx.result);
-  const eligible = items.filter((list) => {
-    if (ctx.args.childId && !canManage(list, ctx.stash.userId)) return false;
-    if (ctx.stash.person && ctx.stash.person.kind === "CHILD" && !canManage(list, ctx.stash.userId)) return false;
-    if (ctx.stash.person && ctx.stash.person.kind === "FRIEND") {
-      if (list.visibility === "PRIVATE") return false;
-      if (
-        list.visibility === "FRIENDS" &&
-        !contains(ctx.stash.friendIds || [], list.ownerId) &&
-        !contains(list.managerIds || [], ctx.stash.userId)
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
-  const chosen = eligible.length ? eligible[eligible.length - 1] : null;
-  if (ctx.args.childId && !chosen) util.error("This child wasn't found.");
+  ctx.stash.recipientLists = items;
+  if (ctx.args.childId) {
+    const managed = items.filter((list) => canManage(list, ctx.stash.userId));
+    const last = managed.length ? managed[managed.length - 1] : null;
+    if (!last) util.error("This child wasn't found.");
+    ctx.stash.list = last;
+    ctx.stash.listId = last.id;
+    ctx.stash.skipClaims = false;
+    return items;
+  }
+  const eligible = shoppingListsFor(items, ctx.stash.person, ctx.stash.userId, ctx.stash.friendIds || []);
+  ctx.stash.personLists = eligible;
+  const chosen = pickShoppingList(eligible, ctx.args.listId);
   if (chosen) {
     ctx.stash.list = chosen;
     ctx.stash.listId = chosen.id;
     ctx.stash.skipClaims = false;
   }
-  ctx.stash.recipientLists = items;
   return items;
 }

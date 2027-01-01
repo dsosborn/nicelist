@@ -6,6 +6,7 @@ import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
 import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { creditChanged, myClaimSlot } from "@/lib/credit";
 import { variantLine, viewOnLabel } from "@/lib/productPage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
@@ -30,10 +31,11 @@ import {
   deleteShoppingList,
   dollars,
   fetchFriends,
+  giftPriceText,
   fetchMyLists,
   fetchShoppingList,
   fetchShoppingLists,
-  fetchShoppingPerson,
+  fetchShoppingPersonLists,
   membershipCopy,
   releaseGift,
   removeShoppingPerson,
@@ -41,6 +43,7 @@ import {
   reserveGift,
   setAgainNextYear,
   setPlannedPurchased,
+  setGiftCredit,
   setPurchased,
   setStandingNote,
   startNextSeason,
@@ -49,10 +52,10 @@ import {
   type FriendsView,
   type GiftIdea,
   type ListSummary,
-  type Poke,
   type PriceBand,
   type ShopperGift,
   type ShoppingList,
+  type ShoppingPersonListView,
 } from "@/lib/api";
 
 export default function ShoppingPage() {
@@ -131,9 +134,7 @@ function ShoppingListsIndex() {
 }
 
 type PersonGiftState = {
-  listId: string | null;
-  gifts: ShopperGift[];
-  myPokes: Poke[];
+  lists: ShoppingPersonListView[];
 };
 
 function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
@@ -150,15 +151,8 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
       people
         .filter((person) => person.refId)
         .map(async (person) => {
-          const result = await fetchShoppingPerson(person.id, shoppingListId);
-          return [
-            person.id,
-            {
-              listId: result?.listId ?? null,
-              gifts: result?.gifts ?? [],
-              myPokes: result?.myPokes ?? [],
-            },
-          ] as const;
+          const lists = await fetchShoppingPersonLists(person.id, shoppingListId);
+          return [person.id, { lists }] as const;
         }),
     );
     return Object.fromEntries(entries);
@@ -207,7 +201,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
   const claimedWishlistCents = Object.values(gifts).reduce((sum, entry) => {
     return (
       sum +
-      entry.gifts.reduce((giftSum, gift) => {
+      entry.lists.flatMap((item) => item.gifts).reduce((giftSum, gift) => {
         const mineCount = gift.slots.filter(
           (slot) => slot.mine && slot.status !== "OPEN",
         ).length;
@@ -346,17 +340,12 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
         ))}
       </Row>
       {list.people.map((person) => {
-        const personGifts = gifts[person.id]?.gifts ?? [];
-        const personListId = gifts[person.id]?.listId ?? null;
-        const personPokes = gifts[person.id]?.myPokes ?? [];
+        const personLists = gifts[person.id]?.lists ?? [];
+        const personGifts = personLists.flatMap((item) => item.gifts);
         const planned = list.plannedGifts.filter(
           (gift) => gift.personId === person.id,
         );
-        const bands = thinBands([
-          ...personGifts.map((g) => g.price),
-          ...planned.map((g) => g.price),
-        ]);
-        const wishlistBands = thinBands(personGifts.map((g) => g.price));
+        const bands = thinBands([...personGifts, ...planned]);
         return (
           <Card as="section" key={person.id} >
             <h2>{person.name}</h2>
@@ -380,23 +369,37 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
                 Save note
               </Button>
             </Row>
-            <PersonGifts
-              personId={person.id}
-              listId={personListId || ""}
-              shoppingListId={shoppingListId}
-              gifts={personGifts}
-              again={list.againClaimIds}
-              onChange={reload}
-             />
-            {person.kind === "FRIEND" && personListId && wishlistBands.length > 0 ? (
-              <ShopperPokeSection
-                listId={personListId}
-                recipientName={person.name}
-                bands={wishlistBands}
-                myPokes={personPokes}
-                onPoked={reload}
-               />
-            ) : null}
+            {personLists.map((personList) => {
+              const wishlistBands = thinBands(personList.gifts);
+              return (
+                <Stack as="section" key={personList.id} aria-label={`${person.name}: ${personList.name}`}>
+                  {personLists.length > 1 && personList.gifts.length > 0 ? (
+                    <h3>{personList.name}</h3>
+                  ) : null}
+                  <PersonGifts
+                    personId={person.id}
+                    listId={personList.id}
+                    locked={personList.readOnly || personList.revealed}
+                    shoppingListId={shoppingListId}
+                    gifts={personList.gifts}
+                    again={list.againClaimIds}
+                    onChange={reload}
+                   />
+                  {person.kind === "FRIEND" &&
+                  !personList.revealed &&
+                  !personList.readOnly &&
+                  wishlistBands.length > 0 ? (
+                    <ShopperPokeSection
+                      listId={personList.id}
+                      recipientName={person.name}
+                      bands={wishlistBands}
+                      myPokes={personList.myPokes}
+                      onPoked={reload}
+                     />
+                  ) : null}
+                </Stack>
+              );
+            })}
             <PlannedGifts
               personId={person.id}
               shoppingListId={shoppingListId}
@@ -444,6 +447,7 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
 function PersonGifts({
   personId,
   listId,
+  locked,
   shoppingListId,
   gifts,
   again,
@@ -451,6 +455,7 @@ function PersonGifts({
 }: {
   personId: string;
   listId: string;
+  locked: boolean;
   shoppingListId: string;
   gifts: ShopperGift[];
   again: string[];
@@ -464,11 +469,11 @@ function PersonGifts({
         gift.slots
           .filter((slot) => slot.status === "OPEN" || slot.mine)
           .map((slot) => (
-            <Row key={`${gift.id}-${slot.index}`} >
+            <Row key={`${listId}-${gift.id}-${slot.index}`} >
               <span>
                 {giftTitle(gift)}
                 {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}
-                {gift.price != null ? ` · ${dollars(gift.price)}` : ""} ·{" "}
+                {giftPriceText(gift) ? ` · ${giftPriceText(gift)}` : ""} ·{" "}
                 {slot.status === "OPEN"
                   ? "Available"
                   : slot.status === "PURCHASED"
@@ -478,7 +483,7 @@ function PersonGifts({
               {slot.status === "OPEN" ? (
                 <Button variant="solid"
                   type="button"
-                  
+                  disabled={locked}
                   onClick={async () => {
                     const updated = await reserveGift(listId, gift.id);
                     setPending(updated);
@@ -550,14 +555,22 @@ function PersonGifts({
           gift={pending}
           note={note}
           setNote={setNote}
-          onAnswer={async (bought) => {
-            const slot =
-              pending.slots.find(
-                (item) => item.mine && item.status === "RESERVED",
-              ) || pending.slots.find((item) => item.mine);
+          onAnswer={async (bought, choice) => {
+            const slot = myClaimSlot(pending);
             if (!slot) return;
             await setPurchased(listId, pending.id, slot.index, bought, note, personId);
+            if (creditChanged(slot, choice)) {
+              await setGiftCredit(listId, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setNote("");
+            setPending(null);
+            await onChange();
+          }}
+          onNotYet={async (choice) => {
+            const slot = myClaimSlot(pending);
+            if (slot && creditChanged(slot, choice)) {
+              await setGiftCredit(listId, pending.id, slot.index, choice.credit, choice.fromLabel);
+            }
             setPending(null);
             await onChange();
           }}
@@ -592,7 +605,7 @@ function PlannedGifts({
             {giftTitle(gift)}
             {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}{" "}
             {gift.purchased ? "· purchased" : "· still to buy"}{" "}
-            {gift.price != null ? dollars(gift.price) : ""}
+            {giftPriceText(gift) ?? ""}
             {gift.timingPhrase ? ` · ${timingCopy[gift.timingPhrase]}` : ""}
             {gift.membershipPhrase
               ? ` · ${membershipCopy[gift.membershipPhrase]}`
@@ -636,6 +649,7 @@ function PlannedGifts({
       <GiftForm
         submitLabel="Add planned gift"
         allowQuantity={false}
+        allowBand={false}
         initialKind="CUSTOM"
         onAdd={async (input) => {
           await addPlannedGift(personId, input, shoppingListId);

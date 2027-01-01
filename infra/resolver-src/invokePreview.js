@@ -11,10 +11,11 @@ export function request(ctx) {
 
 export function response(ctx) {
   const result = ctx.result || {};
+  const amazon = isAmazonUrl(ctx.args.url);
   ctx.stash.preview = {
     title: result.title || null,
-    price: typeof result.price === "number" ? result.price : null,
-    imageUrl: result.imageUrl || null,
+    price: !amazon && typeof result.price === "number" ? result.price : null,
+    imageUrl: amazon || isAmazonImageUrl(result.imageUrl) ? null : result.imageUrl || null,
     variantNote: result.variantNote || null,
   };
   return ctx.stash.preview;

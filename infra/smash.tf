@@ -153,6 +153,10 @@ data "archive_file" "preview_edge" {
     content  = file("${path.module}/lambda/preview-html.mjs")
     filename = "preview-html.mjs"
   }
+  source {
+    content  = file("${path.module}/lambda/product/amazon.mjs")
+    filename = "product/amazon.mjs"
+  }
 }
 
 resource "aws_iam_role" "preview" {

@@ -1,10 +1,11 @@
 {
   "name": "@nicelist/extension",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "package": "pnpm build && rm -f nicelist-extension.zip && (cd dist && zip -qr ../nicelist-extension.zip .)",
     "lint": "tsc --noEmit",
     "test:unit": "vitest run"
   },

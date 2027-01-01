@@ -4,11 +4,13 @@ import {
   canPoke,
   claimQuantityChange,
   claimSlots,
+  creditLockError,
   friendIdsOf,
   listSummary,
   openListError,
   pickPoke,
   pickReserve,
+  pickShoppingList,
   ratingDelta,
   shapeFriends,
   shapeGuestList,
@@ -18,17 +20,22 @@ import {
   shapeShopping,
   shapeShoppingSummaries,
   shapeShoppingPerson,
+  shapeThankYouList,
+  shoppingListsFor,
+  shoppingPersonAllowed,
   shopperGiftView,
   slotKey,
   defaultAvatarId,
   validateAvatarId,
   validateDisplayName,
+  validateFromLabel,
   validateGiftInput,
   validateListName,
   validateShopperNote,
   ownerGiftView,
   claimMailUserIds,
 } from "../../../../infra/domain/rules.mjs";
+import { isAmazonUrl } from "../../../../infra/lambda/product/amazon.mjs";
 
 type UserRecord = {
   sub: string;
@@ -132,11 +139,60 @@ export class TrialFixtureWorld {
     return record;
   }
 
+  seedWishlist(
+    ownerSub: string,
+    name: string,
+    titles: string[],
+    options: { visibility?: string; createdAt?: string } = {},
+  ) {
+    const listId = this.nextId("list");
+    this.lists.push({
+      id: listId,
+      ownerId: ownerSub,
+      recipientId: ownerSub,
+      recipientName: this.profiles[ownerSub] || "Someone",
+      isChild: false,
+      name,
+      visibility: options.visibility || "PUBLIC",
+      shareToken: this.nextId("tok"),
+      createdAt: options.createdAt || new Date().toISOString(),
+      managerIds: [ownerSub],
+      year: 2026,
+      readOnly: false,
+    });
+    this.gifts[listId] = [];
+    this.claims[listId] = [];
+    for (const title of titles) {
+      const giftId = this.nextId("gift");
+      this.gifts[listId].push({
+        id: giftId,
+        listId,
+        kind: "CUSTOM",
+        title,
+        quantity: 1,
+        price: 2000,
+        createdAt: "2026-11-02T00:00:00.000Z",
+      });
+      this.claims[listId].push(...claimSlots(giftId, 1, [this.nextId("claim")]));
+    }
+    return listId;
+  }
+
   makeFriends(subA: string, subB: string) {
     const nameA = this.profiles[subA] || "Friend A";
     const nameB = this.profiles[subB] || "Friend B";
     this.rels[subA] = (this.rels[subA] || []).concat([{ sk: `FRIEND#${subB}`, otherId: subB, name: nameB }]);
     this.rels[subB] = (this.rels[subB] || []).concat([{ sk: `FRIEND#${subA}`, otherId: subA, name: nameA }]);
+  }
+
+  deleteProfile(sub: string) {
+    delete this.profiles[sub];
+    delete this.avatars[sub];
+  }
+
+  unfriend(subA: string, subB: string) {
+    this.rels[subA] = (this.rels[subA] || []).filter((r) => !r.sk.endsWith(`#${subB}`));
+    this.rels[subB] = (this.rels[subB] || []).filter((r) => !r.sk.endsWith(`#${subA}`));
   }
 
   profileMap() {
@@ -541,6 +597,18 @@ this.profileMap(),
           return reply({ removeCoManager: true });
         }
         if (field === "readProduct") {
+          if (String(vars.url || "").includes("shop.example/oak")) {
+            return reply({
+              readProduct: {
+                title: "Oak mug",
+                price: 1800,
+                color: null,
+                size: null,
+                variants: [],
+                image: "https://images.example/mug.jpg",
+              },
+            });
+          }
           return reply({
             readProduct: {
               title: null,
@@ -582,6 +650,11 @@ this.profileMap(),
             url: vars.url !== undefined ? vars.url : current.url,
             notes: vars.notes !== undefined ? vars.notes : current.notes,
             price: vars.price !== undefined ? vars.price : current.price,
+            priceSource:
+              vars.priceSource ?? (vars.price === undefined || vars.price === null ? current.priceSource : null),
+            priceBand: vars.priceBand !== undefined ? vars.priceBand : current.priceBand,
+            imageUrl: current.imageUrl,
+            image: current.image,
             quantity: vars.quantity !== undefined && vars.quantity !== null ? vars.quantity : current.quantity,
             timingPhrase: vars.timingPhrase || current.timingPhrase,
             membershipPhrase: vars.membershipPhrase || current.membershipPhrase,
@@ -687,6 +760,8 @@ this.profileMap(),
             delete claim.shopperId;
             delete claim.shopperName;
             delete claim.shopperNote;
+            delete claim.credit;
+            delete claim.fromLabel;
           } else {
             claim.status = vars.purchased ? "PURCHASED" : "RESERVED";
             if (vars.note != null) claim.shopperNote = String(vars.note).trim();
@@ -703,6 +778,75 @@ this.profileMap(),
               this.contributions[list.id] || [],
             ),
           });
+        }
+        if (field === "setGiftCredit") {
+          const list = this.lists.find((l) => l.id === vars.listId);
+          const friendIds = friendIdsOf(this.rels[userId!] || []);
+          const lockErr = creditLockError(list, userId, friendIds);
+          if (lockErr || !list) return fail(lockErr || "This list wasn't found.");
+          const gift = (this.gifts[list.id] || []).find((g) => g.id === vars.giftId);
+          const claim = (this.claims[list.id] || []).find((c) => c.sk === slotKey(vars.giftId, vars.slot));
+          if (!gift || !claim || claim.shopperId !== userId || claim.status === "OPEN") {
+            return fail("That gift isn't yours to change.");
+          }
+          let label = "";
+          if (vars.credit) {
+            const parsed = validateFromLabel(vars.fromLabel);
+            if (parsed.error) return fail(parsed.error);
+            label = parsed.value ?? "";
+          }
+          claim.credit = !!vars.credit;
+          if (label) claim.fromLabel = label;
+          else delete claim.fromLabel;
+          return reply({
+            setGiftCredit: shopperGiftView(
+              gift,
+              this.claims[list.id] || [],
+              userId,
+              this.associateTag,
+              false,
+              this.profileMap(),
+              [],
+            ),
+          });
+        }
+        if (field === "openThankYouList" || field === "thankYouList") {
+          const list = this.lists.find((l) => l.id === vars.listId);
+          if (!list || !canManage(list, userId)) {
+            if (field === "thankYouList") return reply({ thankYouList: null });
+            return fail("This list wasn't found.");
+          }
+          if (!list.revealedAt) {
+            if (field === "thankYouList") return reply({ thankYouList: null });
+            return fail("Reveal the list first.");
+          }
+          if (field === "openThankYouList" && !list.thanksOpenedAt) {
+            list.thanksOpenedAt = new Date().toISOString();
+          }
+          const friendIds = friendIdsOf(this.rels[userId!] || []);
+          return reply({
+            [field]: shapeThankYouList(
+              list,
+              this.gifts[list.id] || [],
+              this.claims[list.id] || [],
+              this.contributions[list.id] || [],
+              this.profileMap(),
+              friendIds,
+              userId,
+            ),
+          });
+        }
+        if (field === "setThanked") {
+          const list = this.lists.find((l) => l.id === vars.listId);
+          if (!list || !canManage(list, userId)) return fail("This list wasn't found.");
+          if (!list.thanksOpenedAt) return fail("Open the thank-you list first.");
+          const groupId = String(vars.groupId);
+          if (!groupId.startsWith("giver-")) return fail("That group can't be marked thanked.");
+          const current: string[] = list.thankedGroups || [];
+          list.thankedGroups = vars.thanked
+            ? current.filter((id) => id !== groupId).concat([groupId])
+            : current.filter((id) => id !== groupId);
+          return reply({ setThanked: true });
         }
         if (field === "pokeList") {
           const list = this.lists.find((l) => l.id === vars.listId);
@@ -830,6 +974,14 @@ this.mail.push({
           const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
           const id = this.nextId("sp");
           const listId = vars.shoppingListId || "primary";
+          const edges = (this.rels[userId!] || []).concat(
+            this.lists
+              .filter((l) => l.isChild && canManage(l, userId))
+              .map((l) => ({ sk: `CHILD#${l.recipientId}` })),
+          );
+          if (!shoppingPersonAllowed(vars.kind, vars.refId, edges)) {
+            return fail("Choose a person from your list.");
+          }
           const row = {
             sk: listId === "primary" ? `PERSON#${id}` : `PERSON#${listId}#${id}`,
             listId,
@@ -948,16 +1100,13 @@ this.mail.push({
           return reply({ deleteShoppingList: true });
         }
         if (field === "shoppingPerson") {
-          const person = (this.shopping[userId!] || []).find((r) => r.sk === `PERSON#${vars.personId}`);
+          const named = vars.shoppingListId && vars.shoppingListId !== "primary";
+          const sk = named ? `PERSON#${vars.shoppingListId}#${vars.personId}` : `PERSON#${vars.personId}`;
+          const person = (this.shopping[userId!] || []).find((r) => r.sk === sk);
           if (!person) return fail("That person isn't on your shopping list.");
           const friendIds = friendIdsOf(this.rels[userId!] || []);
-          const list = this.lists.find((l) => {
-            if (l.recipientId !== person.refId) return false;
-            if (person.personKind === "CHILD") return canManage(l, userId);
-            if (l.visibility === "PRIVATE") return false;
-            if (l.visibility === "FRIENDS") return friendIds.includes(l.ownerId);
-            return true;
-          });
+          const eligible = shoppingListsFor(this.lists, person, userId, friendIds);
+          const list = pickShoppingList(eligible, vars.listId);
           return reply({
             shoppingPerson: shapeShoppingPerson(
               person.personId,
@@ -968,6 +1117,8 @@ this.mail.push({
               this.associateTag,
               list ? this.pokes[list.id] || [] : [],
               this.profileMap(),
+              [],
+              eligible,
             ),
           });
         }
@@ -1010,11 +1161,12 @@ this.mail.push({
         if (field === "previewProduct") {
           const url = String(vars.url || "");
           const variant = url.includes("size=") ? "size: from the link" : null;
+          const amazon = isAmazonUrl(url);
           return reply({
             previewProduct: {
               title: "Oak mug",
-              price: 1800,
-              imageUrl: "https://images.example/mug.jpg",
+              price: amazon ? null : 1800,
+              imageUrl: amazon ? null : "https://images.example/mug.jpg",
               variantNote: variant,
             },
           });

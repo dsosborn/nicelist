@@ -1,11 +1,11 @@
 import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
-  if (!ctx.stash.needsFriends && ctx.stash.shape !== "shop") {
+  if (!ctx.stash.needsFriends && ctx.stash.shape !== "shop" && !ctx.stash.thanks) {
     ctx.stash.friendIds = [];
     runtime.earlyReturn({ items: [] });
   }
-  if (!ctx.stash.userId) {
+  if (!ctx.stash.userId || (ctx.stash.thanks && !ctx.stash.list)) {
     ctx.stash.friendIds = [];
     runtime.earlyReturn({ items: [] });
   }
@@ -27,6 +27,11 @@ export function response(ctx) {
   const field = ctx.info.fieldName;
   if (field === "reserveGift" || field === "setPurchased" || field === "releaseGift") {
     const err = openListError(ctx.stash.list, ctx.stash.userId, ctx.stash.friendIds);
+    if (err) util.error(err);
+    return ctx.stash.friendIds;
+  }
+  if (field === "setGiftCredit") {
+    const err = creditLockError(ctx.stash.list, ctx.stash.userId, ctx.stash.friendIds);
     if (err) util.error(err);
     return ctx.stash.friendIds;
   }

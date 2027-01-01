@@ -1,0 +1,612 @@
+[
+  {
+    "url": "https://www.amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.ca/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com.mx/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com.br/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.co.uk/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.de/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.fr/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.it/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.es/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.nl/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.se/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.pl/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com.be/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com.tr/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.ae/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.sa/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.eg/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.in/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.co.jp/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.sg/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com.au/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.cn/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.ie/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.co.za/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://smile.amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://m.amazon.co.uk/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com/gp/product/B0TEST?th=1&psc=1",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com/Some-Product-Name/dp/B0TEST/ref=sr_1_1?keywords=x#frag",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon.com",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon.com?tag=x",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon.com#top",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amzn.to/3abcXYZ",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amzn.com/B0TEST",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amzn.eu/d/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amzn.asia/d/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "https://a.co/d/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "http://a.co/d/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.amzn.to/x",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "www.amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "amzn.to/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "a.co/d/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "//www.amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "  https://www.amazon.com/dp/B0TEST  ",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "HTTPS://WWW.AMAZON.COM/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://Www.Amazon.Co.Uk/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com:443/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com:8443",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://user:pass@www.amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://user@amazon.com/",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com./dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com../dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.com\\@evil.com/",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://evil.com/?u=https://www.amazon.com/dp/B0TEST",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://evil.com/#https://amzn.to/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.amazon.com.evil.net/dp/B0TEST",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon.com.evil.net/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon.example.com/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://myamazon.com/dp/B0TEST",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://notamazon.co.uk/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.notamazon.com/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon.com@evil.com/dp/B0TEST",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon.com:pw@evil.com/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://evil.com\\@amazon.com/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amzn.to.evil.net/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://data.co/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://zappos.com/p/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.audible.com/pd/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.woot.com/offers/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.wholefoodsmarket.com/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.amazonaws.com/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon.invalid/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.amazon/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://oak.example/products/mug",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://www.jcrew.com/p/x",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "   ",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "not a url",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://m.media-amazon.com/images/I/71abc._AC_SL1500_.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://images-na.ssl-images-amazon.com/images/I/71abc.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://images-eu.ssl-images-amazon.com/images/I/71abc.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://images-fe.ssl-images-amazon.com/images/I/71abc.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://ecx.images-amazon.com/images/I/71abc.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://g-ecx.images-amazon.com/images/G/01/x.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://ws-na.amazon-adsystem.com/widgets/q?ASIN=B0TEST",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://media-amazon.com/x.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://m.media-amazon.com:443/images/I/x.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "HTTPS://M.MEDIA-AMAZON.COM/images/I/x.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://m.media-amazon.com./images/I/x.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "//m.media-amazon.com/images/I/x.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://notmedia-amazon.com/x.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://media-amazon.com.evil.net/x.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://evil.com/?u=https://m.media-amazon.com/x.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://cdn.example.com/media-amazon.com/x.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://oak.example/mug.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://nicelist.co/gifts/abc",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://images.jcrew.com/x.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://m.media-amazon.com@evil.com/x.jpg",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon%2Ecom/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon%2ecom/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www%2Eamazon%2Ecom/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://%77ww.amazon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://www.amazon.co%2Euk/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amzn%2Eto/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "https://a%2Eco/abc",
+    "amazon": true,
+    "amazonImage": false
+  },
+  {
+    "url": "//amazon%2Ecom/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "amazon%2Ecom/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon%2Ecom%2Fevil/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon%252Ecom/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon%2Ecom.evil.example/dp/B0",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon%zzcom/",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://evil.example/amazon%2Ecom",
+    "amazon": false,
+    "amazonImage": false
+  },
+  {
+    "url": "https://amazon。com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon．com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://amazon｡com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://ama\tzon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://ama\nzon.com/dp/B0TEST",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://images-na.amazon.com/images/I/abc.jpg",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://fls-na.amazon.co.uk/x.png",
+    "amazon": true,
+    "amazonImage": true
+  },
+  {
+    "url": "https://m.media-amazon.com/images/I/abc.jpg",
+    "amazon": false,
+    "amazonImage": true
+  },
+  {
+    "url": "https://images-na.ssl-images-amazon.com/images/I/abc.jpg",
+    "amazon": false,
+    "amazonImage": true
+  }
+]

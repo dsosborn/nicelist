@@ -1,11 +1,15 @@
-import { util } from "@aws-appsync/utils";
+import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const url = clean(ctx.args.imageUrl);
   if (!url) {
     return { operation: "Invoke", payload: { action: "copy", url: "" } };
   }
-  return { operation: "Invoke", payload: { action: "copy", url: url } };
+  if (isAmazonUrl(ctx.args.url) || isAmazonImageUrl(url)) {
+    ctx.stash.copiedImage = null;
+    runtime.earlyReturn(null);
+  }
+  return { operation: "Invoke", payload: { action: "copy", url: url, pageUrl: clean(ctx.args.url) } };
 }
 
 export function response(ctx) {

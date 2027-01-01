@@ -159,6 +159,28 @@ moved {
   to   = aws_cloudfront_function.site_router[0]
 }
 
+resource "aws_cloudfront_response_headers_policy" "gift_images" {
+  count   = local.is_prod ? 1 : 0
+  name    = "${var.project_name}-gift-images"
+  comment = "Sandbox objects under gifts so a stored file cannot run script"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = "default-src 'none'; sandbox"
+      override                = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "site" {
   count               = local.is_prod ? 1 : 0
   enabled             = true
@@ -181,13 +203,14 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   ordered_cache_behavior {
-    path_pattern           = "gifts/*"
-    target_origin_id       = "images"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    compress               = true
-    cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    path_pattern               = "gifts/*"
+    target_origin_id           = "images"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.gift_images[0].id
   }
 
   default_cache_behavior {

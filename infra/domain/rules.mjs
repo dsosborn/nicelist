@@ -1,9 +1,12 @@
+import { isAmazonUrl, isAmazonImageUrl } from "../lambda/product/amazon.mjs";
+
 const LIMITS = {
   title: 200,
   url: 2048,
   imageUrl: 2048,
   notes: 1000,
   shopperNote: 200,
+  fromLabel: 80,
   standingNote: 500,
   name: 80,
   displayName: 80,
@@ -16,6 +19,11 @@ const LIMITS = {
 };
 
 const DEFAULT_YEAR = 2026;
+
+// Option A from issue #12: an Amazon gift never stores or shows an exact price, not even one the
+// list owner typed. An owner may pick a budget tier (priceBand) instead. Set to true to bring back
+// owner-typed Amazon prices (Option B).
+const AMAZON_OWNER_PRICE_ALLOWED = false;
 
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const BANDS = { UNDER_25: 1, MID: 1, OVER_75: 1 };
@@ -130,6 +138,31 @@ function openListError(list, userId, friendIds) {
   return null;
 }
 
+function creditLockError(list, userId, friendIds) {
+  if (!list || !canView(list, userId, friendIds)) return "This list wasn't found.";
+  if (list.recipientId === userId) return "You can't change this on your own list.";
+  const locked = seasonLockError(list);
+  if (locked) return locked;
+  if (list.thanksOpenedAt) return "The thank-you list is already open.";
+  return null;
+}
+
+function creditCancelError(reasons, message) {
+  let types = (reasons || []).map((row) => (row && row.type ? row.type : "None"));
+  const text = "" + (message || "");
+  const open = text.lastIndexOf("[");
+  const close = text.lastIndexOf("]");
+  if (!types.length && open !== -1 && close > open) {
+    types = text
+      .substring(open + 1, close)
+      .split(",")
+      .map((part) => part.trim());
+  }
+  if (types[0] === "ConditionalCheckFailed") return "The thank-you list is already open.";
+  if (types[1] === "ConditionalCheckFailed") return "That gift isn't yours to change.";
+  return "Couldn't save that. Try again.";
+}
+
 function validateDisplayName(name) {
   const value = clean(name);
   if (!value) return { error: "Name is required." };
@@ -180,8 +213,10 @@ function validateGiftInput(input) {
       return { error: "Price is invalid." };
     }
   }
-  const imageUrl = clean(input.imageUrl);
-  if (imageUrl.length > LIMITS.imageUrl) return { error: "Image link is too long." };
+  const hasBand = input.priceBand !== undefined && input.priceBand !== null && input.priceBand !== "";
+  if (hasBand && !BANDS[input.priceBand]) return { error: "Budget tier is invalid." };
+  const typedImageUrl = clean(input.imageUrl);
+  if (typedImageUrl.length > LIMITS.imageUrl) return { error: "Image link is too long." };
   let goalCents = null;
   if (input.goalCents !== undefined && input.goalCents !== null && input.goalCents !== "") {
     if (kind !== "CUSTOM") return { error: "Only a custom gift can collect money." };
@@ -207,6 +242,15 @@ function validateGiftInput(input) {
       return { error: "Choose a membership type." };
     }
   }
+  const amazon = isAmazonUrl(url);
+  const typedImage = clipImage(input.image);
+  const hasPrice = input.price !== undefined && input.price !== null;
+  const priceSource =
+    hasPrice && (input.priceSource === "OWNER" || input.priceSource === "PAGE")
+      ? input.priceSource
+      : null;
+  const keepPrice = !amazon || (AMAZON_OWNER_PRICE_ALLOWED && priceSource === "OWNER");
+  const dropImage = (link) => amazon || isAmazonImageUrl(link);
   return {
     error: null,
     value: {
@@ -215,15 +259,17 @@ function validateGiftInput(input) {
       url: url,
       notes: notes,
       quantity: quantity,
-      price: input.price === undefined ? null : input.price,
-      imageUrl: imageUrl,
+      price: hasPrice && keepPrice ? input.price : null,
+      priceSource: hasPrice && keepPrice ? priceSource : null,
+      priceBand: hasBand ? input.priceBand : null,
+      imageUrl: dropImage(typedImageUrl) ? "" : typedImageUrl,
       goalCents: goalCents,
       timingPhrase: kind === "EXPERIENCE" ? input.timingPhrase : null,
       membershipPhrase: kind === "MEMBERSHIP" ? input.membershipPhrase : null,
       color: clipChoice(input.color),
       size: clipChoice(input.size),
       variants: cleanVariants(input.variants),
-      image: clipImage(input.image),
+      image: dropImage(typedImage) ? null : typedImage,
     },
   };
 }
@@ -325,6 +371,12 @@ function cleanVariants(input) {
   }, []);
 }
 
+function validateFromLabel(label) {
+  const value = clean(label);
+  if (value.length > LIMITS.fromLabel) return { error: "That name is too long." };
+  return { error: null, value: value };
+}
+
 function validateShopperNote(note) {
   const value = clean(note);
   if (value.length > LIMITS.shopperNote) return { error: "That note is too long." };
@@ -369,15 +421,45 @@ function appendAssociate(url, tag, subtag) {
   return next + hash;
 }
 
+function retailerMedia(row, ownerPriceAllowed) {
+  const source = row || {};
+  const amazon = isAmazonUrl(source.url);
+  const hasPrice = source.price !== undefined && source.price !== null && source.price !== "";
+  const allowed = ownerPriceAllowed === undefined ? AMAZON_OWNER_PRICE_ALLOWED : ownerPriceAllowed;
+  const ownerPriced = allowed && source.priceSource === "OWNER";
+  const price = hasPrice && (!amazon || ownerPriced) ? source.price : null;
+  const imageUrl = source.imageUrl || null;
+  const image = source.image || null;
+  const explicitBand = BANDS[source.priceBand] ? source.priceBand : null;
+  return {
+    imageUrl: amazon || isAmazonImageUrl(imageUrl) ? null : imageUrl,
+    image: amazon || isAmazonImageUrl(image) ? null : image,
+    price: price,
+    priceSource: price === null ? null : source.priceSource || null,
+    priceBand: explicitBand || (price === null ? null : bandOf(price)),
+  };
+}
+
+function displayPrice(row, ownerPriceAllowed) {
+  return retailerMedia(row, ownerPriceAllowed).price;
+}
+
+function giftBand(row) {
+  return retailerMedia(row).priceBand;
+}
+
 function giftFields(gift) {
+  const media = retailerMedia(gift);
   return {
     id: gift.id,
     listId: gift.listId || null,
     kind: gift.kind,
     title: gift.title || null,
     url: gift.url || null,
-    imageUrl: gift.imageUrl || null,
-    price: gift.price === undefined || gift.price === null || gift.price === "" ? null : gift.price,
+    imageUrl: media.imageUrl,
+    price: media.price,
+    priceSource: media.priceSource,
+    priceBand: media.priceBand,
     goalCents:
       gift.goalCents === undefined || gift.goalCents === null || gift.goalCents === ""
         ? null
@@ -389,7 +471,7 @@ function giftFields(gift) {
     color: gift.color || null,
     size: gift.size || null,
     variants: gift.variants && gift.variants.length ? gift.variants : [],
-    image: gift.image || null,
+    image: media.image,
     createdAt: gift.createdAt || null,
   };
 }
@@ -487,24 +569,18 @@ function ownerGiftView(gift, claims, showSlots, extra) {
   const view = giftFields(gift);
   if (extra && extra.listId) view.listId = extra.listId;
   if (!showSlots) return view;
-  const profiles = extra && extra.profiles;
   const rows = claimsForGift(claims, gift.id);
   view.slots = rows.map((row) => {
     const purchased = row.status === "PURCHASED";
-    const slot = {
+    return {
       index: row.slot,
       status: purchased ? "PURCHASED" : "OPEN",
     };
-    if (purchased) {
-      slot.shopperName = nameFromProfiles(profiles, row.shopperId, row.shopperName);
-    }
-    return slot;
   });
   if (extra && extra.contributions) {
-    const progress = contributionTotals(gift, extra.contributions, true, null);
+    const progress = contributionTotals(gift, extra.contributions, false, null);
     view.contributedCents = progress.contributedCents;
     view.netCents = progress.netCents;
-    view.contributors = progress.contributors;
   }
   return view;
 }
@@ -525,6 +601,8 @@ function shopperGiftView(gift, claims, shopperId, tag, onlyMine, profiles, contr
         shopperNote: row.status === "OPEN" ? null : row.shopperNote || null,
         claimId: row.claimId || null,
         mine: mine,
+        credit: mine ? row.credit !== false : null,
+        fromLabel: mine ? row.fromLabel || null : null,
       };
       return {
         openCount: acc.openCount + (row.status === "OPEN" ? 1 : 0),
@@ -574,7 +652,7 @@ function bandOf(price) {
 }
 
 function isThin(gifts, band) {
-  const count = (gifts || []).filter((row) => bandOf(row.price) === band).length;
+  const count = (gifts || []).filter((row) => giftBand(row) === band).length;
   return count < 3;
 }
 
@@ -620,13 +698,79 @@ function listSummary(list, profiles) {
     isChild: !!list.isChild,
     year: listYear(list),
     readOnly: !!list.readOnly,
+    thanksOpenedAt: list.thanksOpenedAt || null,
   };
 }
 
-function shapeShoppingPerson(personId, listId, gifts, claims, userId, tag, pokes, profiles, contributions) {
+function personKindOf(person) {
+  if (!person) return "";
+  return person.personKind || person.kind || "";
+}
+
+function listComesBefore(a, b) {
+  const aOld = a.readOnly ? 1 : 0;
+  const bOld = b.readOnly ? 1 : 0;
+  if (aOld !== bOld) return aOld < bOld;
+  if (listYear(a) !== listYear(b)) return listYear(a) > listYear(b);
+  const aMade = a.createdAt || "";
+  const bMade = b.createdAt || "";
+  if (aMade !== bMade) return aMade < bMade;
+  return a.id < b.id;
+}
+
+function orderShoppingLists(lists) {
+  const ranked = lists.map((list) => ({
+    list: list,
+    rank: lists.filter((other) => listComesBefore(other, list)).length,
+  }));
+  return lists.map((unused, position) => ranked.filter((row) => row.rank === position)[0].list);
+}
+
+function shoppingListsFor(items, person, userId, friendIds) {
+  const kind = personKindOf(person);
+  if (!userId || (kind !== "FRIEND" && kind !== "CHILD")) return [];
+  const eligible = (items || []).filter((list) => {
+    if (kind === "CHILD") return canManage(list, userId);
+    return canShop(list, userId, friendIds);
+  });
+  return orderShoppingLists(eligible);
+}
+
+function shoppingPersonEdges(kind, refId) {
+  if (kind === "FRIEND") return ["FRIEND#" + refId];
+  if (kind === "CHILD") return ["CHILD#" + refId, "COMANAGER#" + refId];
+  return [];
+}
+
+function shoppingPersonAllowed(kind, refId, rows) {
+  if (kind !== "FRIEND" && kind !== "CHILD") return true;
+  if (!refId) return false;
+  const edges = shoppingPersonEdges(kind, refId);
+  return (rows || []).some((row) => contains(edges, row.sk));
+}
+
+function pickShoppingList(lists, listId) {
+  if (listId) return lists.filter((list) => list.id === listId)[0] || null;
+  return lists[0] || null;
+}
+
+function shoppingPersonLists(lists) {
+  return (lists || []).map((list) => ({
+    id: list.id,
+    name: list.name,
+    revealed: !!list.revealedAt,
+    readOnly: !!list.readOnly,
+  }));
+}
+
+function shapeShoppingPerson(personId, listId, gifts, claims, userId, tag, pokes, profiles, contributions, lists) {
   const out = (gifts || [])
     .map((row) => shopperGiftView(row, claims, userId, tag, true, profiles, contributions))
-    .filter((gift) => gift);
+    .filter((gift) => gift)
+    .map((gift) => {
+      if (!gift.listId && listId) gift.listId = listId;
+      return gift;
+    });
   const openCount = out.reduce((sum, gift) => sum + gift.openCount, 0);
   const myPokes = visiblePokes(
     (pokes || []).filter((row) => row.senderId === userId),
@@ -636,6 +780,7 @@ function shapeShoppingPerson(personId, listId, gifts, claims, userId, tag, pokes
   return {
     personId: personId,
     listId: listId || null,
+    lists: shoppingPersonLists(lists),
     gifts: out,
     openCount: openCount,
     myPokes: myPokes,
@@ -664,7 +809,6 @@ function shapeMyList(list, gifts, claims, userId, tag, pokes, profiles, contribu
         .filter((gift) => gift)
     : rows.map((row) =>
         ownerGiftView(row, claims, showSlots, {
-          profiles: profiles,
           contributions: showSlots ? contributions : null,
           listId: list.id,
         }),
@@ -716,12 +860,175 @@ function shapeShopperList(list, gifts, claims, userId, friendIds, tag, pokes, pr
     recipientAvatarId: list.isChild ? null : avatarFromProfiles(profiles, list.recipientId),
     visibility: list.visibility,
     revealed: !!list.revealedAt,
+    creditLocked: !!list.thanksOpenedAt,
     gifts: sortOpenFirst(out),
     openCount: openCount,
     commissionDisclosure: true,
     myPokes: myPokes,
     canPoke: managerIdsOf(list).some((id) => contains(friendIds, id)) && !canManage(list, userId),
   };
+}
+
+function thanksEligible(list, giverId, friendIds) {
+  if (!giverId) return false;
+  return contains(friendIds, giverId) || canManage(list, giverId);
+}
+
+function thanksGiverIds(list, claims, contributions, friendIds) {
+  const bought = (claims || [])
+    .filter((row) => row.status === "PURCHASED" && row.credit !== false)
+    .map((row) => row.shopperId);
+  const paid = (contributions || [])
+    .filter((row) => row.status === "PAID")
+    .map((row) => row.shopperId);
+  return bought.concat(paid).reduce((acc, id) => {
+    if (!thanksEligible(list, id, friendIds) || contains(acc, id)) return acc;
+    return acc.concat([id]);
+  }, []);
+}
+
+function thanksContributionEvents(gift, contributions) {
+  return paidContributions(gift, contributions).reduce((acc, row) => {
+    if (!row.shopperId) return acc;
+    const amount = typeof row.amountCents === "number" ? row.amountCents : 0;
+    if (!acc.some((item) => item.giverId === row.shopperId)) {
+      return acc.concat([
+        { gift: gift, giverId: row.shopperId, slot: null, label: "", amountCents: amount },
+      ]);
+    }
+    return acc.map((item) =>
+      item.giverId === row.shopperId
+        ? { gift: gift, giverId: item.giverId, slot: null, label: "", amountCents: item.amountCents + amount }
+        : item,
+    );
+  }, []);
+}
+
+function thanksEvents(gifts, claims, contributions) {
+  return (gifts || []).reduce((acc, gift) => {
+    const bought = claimsForGift(claims, gift.id)
+      .filter((row) => row.status === "PURCHASED" && row.credit !== false && row.shopperId)
+      .map((row) => ({
+        gift: gift,
+        giverId: row.shopperId,
+        slot: row.slot,
+        label: clean(row.fromLabel),
+        amountCents: null,
+      }));
+    return acc.concat(bought).concat(thanksContributionEvents(gift, contributions));
+  }, []);
+}
+
+function thanksRows(events) {
+  return events.reduce((acc, item) => {
+    const bought = item.slot ? 1 : 0;
+    const found = acc.find((row) => row.giftId === item.gift.id);
+    if (!found) {
+      return acc.concat([
+        {
+          id: slotKey(item.gift.id, item.slot || 0),
+          giftId: item.gift.id,
+          title: item.gift.title || "A gift",
+          count: 1,
+          amountCents: item.amountCents,
+        },
+      ]);
+    }
+    return acc.map((row) => {
+      if (row.giftId !== item.gift.id) return row;
+      const amount =
+        item.amountCents === null
+          ? row.amountCents
+          : (row.amountCents === null ? 0 : row.amountCents) + item.amountCents;
+      return {
+        id: row.id,
+        giftId: row.giftId,
+        title: row.title,
+        count: row.count + bought,
+        amountCents: amount,
+      };
+    });
+  }, []);
+}
+
+function thanksGiverGroups(list, events, profiles, friendIds) {
+  const giverIds = events.reduce(
+    (acc, item) => (contains(acc, item.giverId) ? acc : acc.concat([item.giverId])),
+    [],
+  );
+  const thanked = list.thankedGroups || [];
+  return giverIds.map((giverId, index) => {
+    const mine = events.filter((item) => item.giverId === giverId);
+    const id = "giver-" + (index + 1);
+    const visible = thanksEligible(list, giverId, friendIds) && !!profileRecord(profiles, giverId);
+    const named = mine.find((item) => item.label);
+    return {
+      id: id,
+      kind: visible ? "GIVER" : "FRIEND",
+      label: visible ? (named ? named.label : nameFromProfiles(profiles, giverId, "A friend")) : "A friend",
+      avatarId: visible ? avatarFromProfiles(profiles, giverId) : null,
+      thanked: contains(thanked, id),
+      rows: thanksRows(mine),
+    };
+  });
+}
+
+// AppSync rejects a function argument, so callers pass a claim status. Purchased rows are the
+// surprise group and only include gifts whose buyer turned credit off.
+function thanksSlotRows(gifts, claims, status) {
+  return (gifts || []).reduce((acc, gift) => {
+    const rows = claimsForGift(claims, gift.id)
+      .filter((row) => {
+        if (row.status !== status) return false;
+        if (status === "PURCHASED") return row.credit === false;
+        return true;
+      })
+      .map((row) => ({
+        id: slotKey(gift.id, row.slot),
+        giftId: gift.id,
+        title: gift.title || "A gift",
+        count: 1,
+        amountCents: null,
+      }));
+    return acc.concat(rows);
+  }, []);
+}
+
+function shapeThankYouList(list, gifts, claims, contributions, profiles, friendIds, userId) {
+  if (!list || !list.thanksOpenedAt || !canManage(list, userId)) return null;
+  const events = thanksEvents(gifts, claims, contributions);
+  const surprise = thanksSlotRows(gifts, claims, "PURCHASED");
+  const unconfirmed = thanksSlotRows(gifts, claims, "RESERVED");
+  const groups = thanksGiverGroups(list, events, profiles, friendIds)
+    .concat(
+      surprise.length
+        ? [
+            {
+              id: "surprise",
+              kind: "SURPRISE",
+              label: "From someone who wanted to stay a surprise",
+              avatarId: null,
+              thanked: null,
+              rows: surprise,
+            },
+          ]
+        : [],
+    )
+    .concat(
+      unconfirmed.length
+        ? [
+            {
+              id: "unconfirmed",
+              kind: "UNCONFIRMED",
+              label: "Reserved, never marked bought",
+              avatarId: null,
+              thanked: null,
+              rows: unconfirmed,
+            },
+          ]
+        : [],
+    );
+  return { listId: list.id, openedAt: list.thanksOpenedAt, groups: groups };
 }
 
 function pickReserve(claims, shopperId) {
@@ -778,7 +1085,7 @@ function ideaContext(gifts, band, extra) {
   const items = (gifts || []).map((row) => ({
     title: row.title || "",
     notes: row.notes || "",
-    price: row.price === undefined ? null : row.price,
+    price: displayPrice(row),
   }));
   return {
     gifts: items,
@@ -865,7 +1172,7 @@ function seasonHistory(rows, year) {
         id: row.giftId,
         personId: row.personId,
         title: row.title || "A gift",
-        price: typeof row.price === "number" ? row.price : null,
+        price: typeof displayPrice(row) === "number" ? displayPrice(row) : null,
         againNextYear: !!row.againNextYear,
       };
     }
@@ -939,7 +1246,8 @@ function shapeShopping(rows, claimedGifts, selector) {
         };
       }
       if (row.sk.indexOf("PLAN#") === 0 && (!useYear || rowYear(row.sk) === active)) {
-        const price = typeof row.price === "number" ? row.price : 0;
+        const price = typeof displayPrice(row) === "number" ? displayPrice(row) : 0;
+        const media = retailerMedia(row);
         return {
           name: acc.name,
           people: acc.people,
@@ -950,15 +1258,16 @@ function shapeShopping(rows, claimedGifts, selector) {
               kind: row.kind,
               title: row.title || null,
               url: row.url || null,
-              imageUrl: row.imageUrl || null,
-              price: row.price === undefined ? null : row.price,
+              imageUrl: media.imageUrl,
+              price: media.price,
+              priceSource: media.priceSource,
               notes: row.notes || null,
               timingPhrase: row.timingPhrase || null,
               membershipPhrase: row.membershipPhrase || null,
               color: row.color || null,
               size: row.size || null,
               variants: row.variants && row.variants.length ? row.variants : [],
-              image: row.image || null,
+              image: media.image,
               purchased: !!row.purchased,
               againNextYear: !!row.againNextYear,
             },
@@ -988,7 +1297,7 @@ function shapeShopping(rows, claimedGifts, selector) {
   );
   base.id = id;
   const extra = (claimedGifts || []).reduce(
-    (sum, item) => sum + (typeof item.price === "number" ? item.price : 0),
+    (sum, item) => sum + (typeof displayPrice(item) === "number" ? displayPrice(item) : 0),
     0,
   );
   base.totalCents = base.totalCents + extra;
@@ -1002,7 +1311,7 @@ function shapeShopping(rows, claimedGifts, selector) {
   base.history = seasonHistory(rows, previous);
   const planTotal = (rows || []).reduce((sum, row) => {
     if (row.sk.indexOf("PLAN#") !== 0 || rowYear(row.sk) !== previous) return sum;
-    return sum + (typeof row.price === "number" ? row.price : 0);
+    return sum + (typeof displayPrice(row) === "number" ? displayPrice(row) : 0);
   }, 0);
   const givenTotal = (rows || []).reduce((sum, row) => {
     if (row.sk.indexOf("GIVEN#") !== 0 || rowYear(row.sk) !== previous) return sum;
@@ -1098,6 +1407,9 @@ export {
   canView,
   canShop,
   openListError,
+  creditLockError,
+  creditCancelError,
+  validateFromLabel,
   AVATARS,
   validateAvatarId,
   defaultAvatarId,
@@ -1118,6 +1430,10 @@ export {
   contributionTotals,
   isAmazonProduct,
   appendAssociate,
+  AMAZON_OWNER_PRICE_ALLOWED,
+  retailerMedia,
+  displayPrice,
+  giftBand,
   ownerGiftView,
   shopperGiftView,
   guestGiftView,
@@ -1126,9 +1442,18 @@ export {
   pickPoke,
   listSummary,
   shapeMyList,
+  personKindOf,
+  orderShoppingLists,
+  shoppingListsFor,
+  shoppingPersonEdges,
+  shoppingPersonAllowed,
+  pickShoppingList,
+  shoppingPersonLists,
   shapeShoppingPerson,
   shapeGuestList,
   shapeShopperList,
+  thanksGiverIds,
+  shapeThankYouList,
   pickReserve,
   claimSlots,
   claimQuantityChange,

@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   bandCopy,
   dollars,
+  giftBand,
+  giftPriceText,
   membershipCopy,
   thinBands,
   timingCopy,
@@ -17,6 +19,15 @@ import { purchasedSummary } from "@/components/ShopperPokeSection";
 import { buildTrialEvent, scrubPageAddress } from "@/lib/analytics";
 import { AuthProvider } from "@/context/AuthContext";
 import PrivacyPage from "@/app/privacy/page";
+
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...actual,
+    fetchShoppingPersonLists: vi.fn(),
+    reserveGift: vi.fn(),
+  };
+});
 
 describe("trial copy and helpers", () => {
   it("uses the exact visibility, timing, membership, and poke band sentences", () => {
@@ -45,8 +56,34 @@ describe("trial copy and helpers", () => {
   });
 
   it("identifies thin price bands and ignores unpriced gifts", () => {
-    expect(thinBands([null, undefined, 1000, 1500, 2000])).toEqual(["MID", "OVER_75"]);
-    expect(thinBands([1000, 1500])).toContain("UNDER_25");
+    const priced = (price: number | null | undefined) => ({ price });
+    expect(thinBands([null, undefined, 1000, 1500, 2000].map(priced))).toEqual(["MID", "OVER_75"]);
+    expect(thinBands([1000, 1500].map(priced))).toContain("UNDER_25");
+  });
+
+  it("counts an owner-picked tier, even on a gift with no price", () => {
+    const amazon = { price: null, priceBand: "MID" as const };
+    expect(thinBands([amazon, amazon, amazon])).toEqual(["UNDER_25", "OVER_75"]);
+    expect(giftBand({ price: 1000, priceBand: "OVER_75" })).toBe("OVER_75");
+    expect(giftBand({ price: 1000 })).toBe("UNDER_25");
+  });
+
+  it("sends Amazon shoppers to Amazon for the price and shows the owner's tier", () => {
+    const amazon = "https://www.amazon.com/dp/B0KETTLE";
+    expect(giftPriceText({ url: amazon, price: null })).toBe("See price on Amazon");
+    expect(giftPriceText({ url: amazon, price: null, priceBand: "MID" })).toBe(
+      "See price on Amazon · budget from $25 to $75",
+    );
+    expect(giftPriceText({ url: "https://shop.example/mug", price: 1842 })).toBe("$18.42");
+    expect(giftPriceText({ url: "https://shop.example/mug", price: null })).toBeNull();
+  });
+
+  it("adds the as-of time to an Amazon API price only after an hour", () => {
+    const amazon = "https://www.amazon.com/dp/B0KETTLE";
+    const now = Date.parse("2026-12-17T12:00:00.000Z");
+    const fresh = { url: amazon, price: 2599, priceAsOf: "2026-12-17T11:30:00.000Z" };
+    expect(giftPriceText(fresh, now)).toBe("$25.99");
+    expect(giftPriceText({ ...fresh, priceAsOf: "2026-12-17T10:59:00.000Z" }, now)).toMatch(/^\$25\.99 \(as of .+\)$/);
   });
 
   it("formats the reveal summary without shopper names", () => {
@@ -55,6 +92,7 @@ describe("trial copy and helpers", () => {
       name: "Christmas",
       visibility: "PUBLIC",
       revealedAt: "2026-12-26T00:00:00Z",
+      thanksOpenedAt: null,
       shareToken: "tok",
       recipientId: "u1",
       recipientName: "Ada",
@@ -77,6 +115,8 @@ describe("trial copy and helpers", () => {
           netCents: null,
           contributors: null,
           price: 4000,
+          priceSource: null,
+          priceBand: null,
           notes: null,
           quantity: 2,
           timingPhrase: null,
@@ -167,6 +207,46 @@ describe("WebMCP tool registry", () => {
     expect(childSafe.some((t) => t.name === "nicelist_pokes")).toBe(false);
     expect(childSafe.some((t) => t.name === "nicelist_rate")).toBe(false);
     expect(childSafe.some((t) => t.name === "nicelist_shop_list")).toBe(false);
+  });
+});
+
+describe("browser-agent shopping tools with a friend who has several lists", () => {
+  const listView = (id: string, giftIds: string[]) => ({
+    id,
+    name: id,
+    revealed: false,
+    readOnly: false,
+    gifts: giftIds.map((giftId) => ({ id: giftId })) as never,
+    myPokes: [],
+  });
+
+  beforeEach(async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(api.fetchShoppingPersonLists).mockReset();
+    vi.mocked(api.reserveGift).mockReset();
+    vi.mocked(api.fetchShoppingPersonLists).mockResolvedValue([
+      listView("list-a", ["gift-a"]),
+      listView("list-b", ["gift-b"]),
+    ]);
+    vi.mocked(api.reserveGift).mockResolvedValue({ id: "ok" } as never);
+  });
+
+  function reserveTool() {
+    const tools = buildNicelistTools({ signedIn: true, childSafe: false, shareToken: null });
+    return tools.find((t) => t.name === "nicelist_shopping_reserve")!;
+  }
+
+  it("reserves a gift on the list that holds it, not the person's first list", async () => {
+    const api = await import("@/lib/api");
+    await reserveTool().execute({ personId: "p1", giftId: "gift-b", note: "blue" });
+    expect(api.reserveGift).toHaveBeenCalledWith("list-b", "gift-b", "blue");
+  });
+
+  it("refuses a gift that is on none of the person's lists", async () => {
+    const api = await import("@/lib/api");
+    const result = await reserveTool().execute({ personId: "p1", giftId: "gift-private" });
+    expect(api.reserveGift).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).toContain("not on a wishlist you can open");
   });
 });
 

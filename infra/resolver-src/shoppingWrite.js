@@ -121,8 +121,9 @@ export function request(ctx) {
     const id = field === "updatePlannedGift" ? ctx.args.id : util.autoId();
     const namedPlan = planSk(listId, ctx.args.personId, id);
     const existing = rows.find((row) => row.sk === namedPlan);
-    const image =
+    const carriedImage =
       ctx.args.image === undefined && existing ? existing.image || null : parsed.value.image;
+    const image = isAmazonUrl(parsed.value.url) || isAmazonImageUrl(carriedImage) ? null : carriedImage;
     const planSortKey =
       listId && listId !== "primary" ? namedPlan : existingPlan ? existingPlan.sk : planKey(year, ctx.args.personId, id);
     ctx.stash.planSk = planSortKey;
@@ -133,6 +134,7 @@ export function request(ctx) {
       title: parsed.value.title,
       url: parsed.value.url,
       price: parsed.value.price,
+      priceSource: parsed.value.priceSource,
       imageUrl: parsed.value.imageUrl,
       notes: parsed.value.notes,
       timingPhrase: parsed.value.timingPhrase,
@@ -144,6 +146,11 @@ export function request(ctx) {
       purchased: false,
       againNextYear: false,
     };
+    const media = retailerMedia(ctx.stash.savedPlan);
+    ctx.stash.savedPlan.imageUrl = media.imageUrl;
+    ctx.stash.savedPlan.image = media.image;
+    ctx.stash.savedPlan.price = media.price;
+    ctx.stash.savedPlan.priceSource = media.priceSource;
     const item = defined({
       giftId: id,
       personId: ctx.args.personId,
@@ -152,6 +159,7 @@ export function request(ctx) {
       title: parsed.value.title,
       url: parsed.value.url,
       price: parsed.value.price,
+      priceSource: parsed.value.priceSource,
       imageUrl: parsed.value.imageUrl,
       notes: parsed.value.notes,
       timingPhrase: parsed.value.timingPhrase,

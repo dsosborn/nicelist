@@ -6,8 +6,14 @@
     "plan": "terraform plan",
     "apply": "terraform apply",
     "validate": "terraform validate",
-    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs",
+    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs lambda/product/amazon.test.mjs lambda/product/amazonProvider.test.mjs lambda/smash.test.mjs lambda/preview-security.test.mjs scripts/amazon-cleanup.test.mjs",
     "bundle": "node scripts/bundle-resolvers.mjs",
+    "lint:resolvers": "node scripts/lint-resolvers.mjs",
     "destroy": "terraform destroy"
+  },
+  "devDependencies": {
+    "@aws-appsync/eslint-plugin": "^2.0.2",
+    "eslint": "^9.16.0",
+    "typescript": "^5"
   }
 }

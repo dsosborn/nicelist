@@ -1,0 +1,57 @@
+name: QA accounts
+
+on:
+  workflow_dispatch:
+    inputs:
+      parent_email:
+        description: Inbox for qa-parent (you must control this address)
+        required: true
+        type: string
+      relative_email:
+        description: Inbox for qa-relative (you must control this address)
+        required: true
+        type: string
+      owner_email:
+        description: Inbox for qa-owner (you must control this address)
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: qa-accounts
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only reset production accounts from main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Run this workflow from the main branch. It writes to the production user pool."
+            exit 1
+          fi
+          if [ -z "$AWS_DEPLOY_ROLE_ARN" ]; then
+            echo "Repository variable AWS_DEPLOY_ROLE_ARN is not set."
+            exit 1
+          fi
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Create or reset the three QA accounts
+        env:
+          QA_ACCOUNT_PASSWORD: ${{ secrets.QA_ACCOUNT_PASSWORD }}
+          PARENT_EMAIL: ${{ inputs.parent_email }}
+          RELATIVE_EMAIL: ${{ inputs.relative_email }}
+          OWNER_EMAIL: ${{ inputs.owner_email }}
+        run: node infra/scripts/qa-accounts.mjs

@@ -8,7 +8,9 @@ function addId(acc, id) {
 export function request(ctx) {
   let ids = [];
   const list = ctx.stash.list;
-  if (list) {
+  if (ctx.stash.thanks) {
+    ids = thanksGiverIds(list, ctx.stash.claims || [], ctx.stash.contributions || [], ctx.stash.friendIds || []);
+  } else if (list) {
     if (!list.isChild) ids = addId(ids, list.recipientId);
     managerIdsOf(list).forEach((id) => {
       ids = addId(ids, id);
@@ -17,7 +19,9 @@ export function request(ctx) {
   (ctx.stash.myLists || []).forEach((item) => {
     if (!item.isChild) ids = addId(ids, item.recipientId);
   });
-  if (ctx.stash.shape !== "myList" || (list && canManage(list, ctx.stash.userId) && list.recipientId !== ctx.stash.userId)) {
+  const claimsVisible =
+    ctx.stash.shape !== "myList" || (list && canManage(list, ctx.stash.userId) && list.recipientId !== ctx.stash.userId);
+  if (!ctx.stash.thanks && claimsVisible) {
     (ctx.stash.claims || []).forEach((claim) => {
       if (claim.status !== "OPEN") ids = addId(ids, claim.shopperId);
     });

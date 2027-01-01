@@ -1,3 +1,5 @@
+import { isAmazonImageUrl, isAmazonUrl } from "./product/amazon.mjs";
+
 const GENERIC_TITLE = "Nicelist";
 const GENERIC_DESCRIPTION = "A Christmas list, shared without spoiling the surprise.";
 
@@ -41,7 +43,11 @@ export function previewForList(list, gifts, imageBase) {
     .map((gift) => (gift.title || "").trim())
     .filter(Boolean)
     .slice(0, 2);
-  const image = (gifts || []).map((gift) => gift.imageUrl).find(Boolean) || "";
+  const image =
+    (gifts || [])
+      .filter((gift) => !isAmazonUrl(gift.url) && !isAmazonImageUrl(gift.imageUrl))
+      .map((gift) => gift.imageUrl)
+      .find(Boolean) || "";
   const absolute = image && imageBase && image.indexOf("http") !== 0 ? `${imageBase}${image}` : image;
   return renderPreviewHtml({
     title: list.name || GENERIC_TITLE,

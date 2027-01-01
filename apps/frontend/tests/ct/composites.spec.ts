@@ -98,3 +98,42 @@ test("List menu and More details disclosure open and close by keyboard and fit a
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitem", { name: "Leo: Leo" })).toBeHidden();
 });
+
+test("Who gave what shows each group's exact label and only offers Thanked where someone can be thanked", async ({
+  page,
+}) => {
+  await page.goto(storyUrl("nicelist-trial-composites--who-gave-what"));
+  await expect(page.getByRole("heading", { name: "From the Smith family" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A friend" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "From someone who wanted to stay a surprise" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reserved, never marked bought" })).toBeVisible();
+  await expect(page.getByText("Oak mug ×2")).toBeVisible();
+  await expect(page.getByText("Trip, chipped in $15.00")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Thanked" })).toHaveCount(2);
+
+  await page
+    .getByRole("region", { name: "From the Smith family" })
+    .getByRole("checkbox", { name: "Thanked" })
+    .click();
+  await expect(page.getByTestId("thanked-calls")).toHaveText("giver-1:true");
+  await expect(
+    page.getByRole("region", { name: "From the Smith family" }).getByRole("checkbox", { name: "Thanked" }),
+  ).toBeChecked();
+});
+
+test("Did you buy it? dialog starts with the name switch on and shows the From field only while it is on", async ({
+  page,
+}) => {
+  await page.goto(storyUrl("nicelist-trial-composites--did-you-buy-it-dialog"));
+  const dialog = page.getByRole("dialog", { name: "Did you buy it?" });
+  const toggle = dialog.getByRole("switch", {
+    name: "Let them know it's from you, for thank-you notes",
+  });
+  await expect(toggle).toBeChecked();
+  await expect(dialog.getByRole("textbox", { name: "From" })).toBeVisible();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(dialog.getByRole("textbox", { name: "From" })).toBeHidden();
+});
