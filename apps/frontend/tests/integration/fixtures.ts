@@ -20,6 +20,7 @@ import {
   shapeShoppingPerson,
   shopperGiftView,
   slotKey,
+  defaultAvatarId,
   validateAvatarId,
   validateDisplayName,
   validateGiftInput,
@@ -195,6 +196,7 @@ export class TrialFixtureWorld {
           displayName: local,
         });
         this.profiles[sub] = local;
+        this.avatars[sub] = defaultAvatarId(sub);
         await route.fulfill({
           status: 200,
           contentType: "application/x-amz-json-1.1",
@@ -350,6 +352,9 @@ export class TrialFixtureWorld {
       if (userId && caller?.email && !this.profiles[userId]) {
         this.profiles[userId] = caller.name || caller.email.split("@")[0];
       }
+      if (userId && this.profiles[userId] && !this.avatars[userId]) {
+        this.avatars[userId] = defaultAvatarId(userId);
+      }
 
       const reply = (data: Record<string, unknown>) =>
         route.fulfill({
@@ -381,8 +386,9 @@ export class TrialFixtureWorld {
         if (field === "setAvatar") {
           const parsed = validateAvatarId(vars.avatarId);
           if (parsed.error || !parsed.value) return fail(parsed.error || "Choose a picture.");
-          if (!this.profiles[userId!]) return fail("Sign in before choosing a picture.");
-          this.avatars[userId!] = parsed.value;
+          if (!userId) return fail("Sign in before choosing a picture.");
+          if (!this.profiles[userId]) this.profiles[userId] = caller?.name || caller?.email?.split("@")[0] || "Someone";
+          this.avatars[userId] = parsed.value;
           return reply({
             setAvatar: {
               id: userId,

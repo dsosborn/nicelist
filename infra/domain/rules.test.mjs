@@ -26,6 +26,7 @@ import {
   shapeShopperList,
   shapeShopping,
   shopperGiftView,
+  defaultAvatarId,
   validateAvatarId,
   validateGiftInput,
   visiblePokes,
@@ -361,13 +362,22 @@ test("resolver manifest creates profile rows on sign-in and claim writes", () =>
   for (const field of ["Query.myLists", "Mutation.reserveGift", "Mutation.setPurchased"]) {
     assert.deepEqual(manifest.pipelines[field].slice(0, 2), ["getProfile", "putProfileIfMissing"]);
   }
-  assert.deepEqual(manifest.pipelines["Mutation.setAvatar"], ["getProfile", "setAvatar"]);
+  assert.deepEqual(manifest.pipelines["Mutation.setAvatar"], ["getProfile", "putProfileIfMissing", "setAvatar"]);
+  assert.deepEqual(manifest.pipelines["Mutation.updateProfile"], ["getProfile", "putProfileIfMissing", "updateProfile"]);
   assert.equal(manifest.pipelines["Query.friends"].at(-1), "batchProfiles");
 });
 
 test("an illustration id must be one of the fixed set", () => {
   assert.equal(validateAvatarId("selfie").error, "Choose a picture.");
   assert.equal(validateAvatarId("gift").value, "gift");
+});
+
+test("a default illustration is stable and stays inside the fixed set", () => {
+  const first = defaultAvatarId("user-ada");
+  assert.equal(first, defaultAvatarId("user-ada"));
+  assert.equal(validateAvatarId(first).value, first);
+  assert.equal(validateAvatarId(defaultAvatarId("")).value, defaultAvatarId(""));
+  assert.notEqual(defaultAvatarId("user-ada"), defaultAvatarId("user-sam"));
 });
 
 test("shopper and guest payloads carry illustrations without showing a shopper to the owner or a guest", () => {

@@ -22,12 +22,8 @@ test("trial journey: sign up, write a list, guest and friend shopping, poke, sho
   await page.getByLabel("Password").fill("Winter2026");
   await page.getByRole("button", { name: "Sign in" }).click();
 
-  const picture = page.getByRole("dialog", { name: "Choose a picture" });
-  await expect(picture).toBeVisible();
-  await picture.getByRole("radio", { name: "Gift" }).click();
-  await picture.getByRole("button", { name: "Use this picture" }).click();
-  await expect(picture).toBeHidden();
-  await expect(page.locator("[data-avatar='gift']").first()).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Choose a picture" })).toHaveCount(0);
+  await expect(page.locator("[data-avatar]").first()).toBeVisible();
 
   await expect(page).toHaveURL(/\/list$/);
   await page.getByLabel("List name").fill("Christmas");
