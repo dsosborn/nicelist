@@ -10,7 +10,6 @@ import { Avatar } from "@/ui/Avatar";
 import { isAvatarId, type AvatarId } from "@/ui/avatars";
 import { Button } from "@/ui/Button";
 import { Collapsible } from "@/ui/Collapsible";
-import { Dialog } from "@/ui/Dialog";
 import { Input } from "@/ui/Input";
 import { Link } from "@/ui/Link";
 import { Row } from "@/ui/Row";
@@ -21,9 +20,7 @@ export function AppHeader() {
   const [displayName, setDisplayName] = useState("");
   const [avatarId, setAvatarId] = useState<AvatarId | "">("");
   const [draftAvatar, setDraftAvatar] = useState<AvatarId | "">("");
-  const [needsAvatar, setNeedsAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState("");
-  const [savingAvatar, setSavingAvatar] = useState(false);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -34,26 +31,21 @@ export function AppHeader() {
         const chosen = isAvatarId(me.avatarId) ? me.avatarId : "";
         setAvatarId(chosen);
         setDraftAvatar(chosen);
-        setNeedsAvatar(!chosen);
       })
       .catch(() => {});
   }, [user]);
 
   async function saveAvatar(nextId: AvatarId) {
-    setSavingAvatar(true);
     setAvatarError("");
     try {
       const next = await setAvatar(nextId);
       const chosen = isAvatarId(next.avatarId) ? next.avatarId : nextId;
       setAvatarId(chosen);
       setDraftAvatar(chosen);
-      setNeedsAvatar(false);
       return true;
     } catch (err) {
       setAvatarError(err instanceof Error ? err.message : "Could not save that picture.");
       return false;
-    } finally {
-      setSavingAvatar(false);
     }
   }
 
@@ -117,7 +109,7 @@ export function AppHeader() {
                   onChange={setDraftAvatar}
                 />
               ) : null}
-              {avatarError && !needsAvatar ? <p role="alert">{avatarError}</p> : null}
+              {avatarError ? <p role="alert">{avatarError}</p> : null}
             </form>
           </Collapsible>
           <Button
@@ -131,30 +123,6 @@ export function AppHeader() {
             Sign out
           </Button>
         </Row>
-      ) : null}
-      {user && needsAvatar ? (
-        <Dialog
-          open
-          dismissable={false}
-          title="Choose a picture"
-          description="Pick an illustration for your account."
-        >
-          <AvatarPicker
-            label="Choose a picture"
-            value={draftAvatar}
-            onChange={setDraftAvatar}
-          />
-          {avatarError ? <p role="alert">{avatarError}</p> : null}
-          <Button
-            type="button"
-            disabled={!draftAvatar || savingAvatar}
-            onClick={() => {
-              if (draftAvatar) void saveAvatar(draftAvatar);
-            }}
-          >
-            Use this picture
-          </Button>
-        </Dialog>
       ) : null}
     </header>
   );

@@ -215,7 +215,7 @@ test("me creates and shapes a profile when the row is missing", () => {
   assert.equal(me.id, "ada");
   assert.equal(me.displayName, "Ada");
   assert.equal(me.email, "ada@example.com");
-  assert.equal(me.avatarId, null);
+  assert.equal(me.avatarId, rules.defaultAvatarId("ada"));
 });
 
 test("updateGift returns an owner gift view when quantity does not change", () => {
