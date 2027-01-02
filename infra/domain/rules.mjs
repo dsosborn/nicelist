@@ -39,6 +39,18 @@ const AVATARS = {
   mitten: 1,
   holly: 1,
 };
+const AVATAR_IDS = [
+  "gift",
+  "tree",
+  "stocking",
+  "wreath",
+  "candle",
+  "ornament",
+  "cocoa",
+  "star",
+  "mitten",
+  "holly",
+];
 
 function digitAt(value, index) {
   if (value.length <= index) return -1;
@@ -162,6 +174,17 @@ function validateAvatarId(id) {
   const value = clean(id);
   if (!AVATARS[value]) return { error: "Choose a picture." };
   return { error: null, value: value };
+}
+
+function defaultAvatarId(seed) {
+  const value = clean(seed).toLowerCase();
+  const hex = "0123456789abcdef";
+  const n = value.split("").reduce((sum, ch) => {
+    const digit = hex.indexOf(ch);
+    return sum + (digit >= 0 ? digit : 1);
+  }, 0);
+  const count = AVATAR_IDS.length;
+  return AVATAR_IDS[n % count];
 }
 
 function validateListName(name) {
@@ -1389,6 +1412,7 @@ export {
   validateFromLabel,
   AVATARS,
   validateAvatarId,
+  defaultAvatarId,
   validateDisplayName,
   validateListName,
   validateGiftInput,
