@@ -324,4 +324,8 @@ resource "aws_appsync_resolver" "pipe" {
   pipeline_config {
     functions = [for name in each.value : aws_appsync_function.fn[name].function_id]
   }
+
+  # Keep every pipeline tied to the full function set so a function removed from
+  # the manifest is detached from resolvers before AppSync will allow the delete.
+  depends_on = [aws_appsync_function.fn]
 }

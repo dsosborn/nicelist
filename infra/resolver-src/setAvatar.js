@@ -3,7 +3,7 @@ import { util } from "@aws-appsync/utils";
 export function request(ctx) {
   const parsed = validateAvatarId(ctx.args.avatarId);
   if (parsed.error) util.error(parsed.error);
-  if (!ctx.stash.profile) util.error("Sign in before choosing a picture.");
+  if (!ctx.stash.userId) util.error("Sign in before choosing a picture.");
   ctx.stash.nextAvatar = parsed.value;
   return {
     operation: "UpdateItem",

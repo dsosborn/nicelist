@@ -6,7 +6,7 @@ Development lands on `integration`. Production is `main`, and `main` moves only 
 
 - Feature, fix, and dependency PRs target `integration`.
 - A merge to `integration` applies Terraform to the **dev** workspace only. It does not apply the production (`default`) workspace and does not publish `https://nicelist.co`.
-- `main` is release-only. A push to `main` keeps the current production deploy: apply dev, apply production, publish the static export, invalidate CloudFront, then run smoke tests against `https://nicelist.co`.
+- `main` is release-only. A push to `main` applies Terraform to the production (`default`) workspace, publishes the static export, invalidates CloudFront, then runs smoke tests against `https://nicelist.co`. It does not apply the dev workspace.
 - Direct pushes to `main` and `integration` are blocked once branch protection is on. Required checks must pass before merge.
 
 CI (tests, AppSync resolver lint, typegen check, and Terraform plan) runs on pull requests to both `integration` and `main`.

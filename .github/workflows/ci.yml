@@ -58,24 +58,29 @@ jobs:
             -backend-config="region=us-east-1" \
             -backend-config="dynamodb_table=${{ vars.TFSTATE_LOCK_TABLE }}" \
             -backend-config="encrypt=true"
-      - name: Plan dev and default workspaces
+      - name: Plan the workspace this PR would deploy
         env:
           TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
           TF_VAR_aws_profile: ""
+          BASE: ${{ github.base_ref }}
         run: |
-          terraform -chdir=infra workspace select dev
-          terraform -chdir=infra plan -input=false -no-color > plan-dev.txt
-          terraform -chdir=infra workspace select default
-          terraform -chdir=infra plan -input=false -no-color > plan-prod.txt
+          if [ "$BASE" = "main" ] || [ "$BASE" = "master" ]; then
+            terraform -chdir=infra workspace select default
+            echo "PLAN_WORKSPACE=default (production)" >> "$GITHUB_ENV"
+          else
+            terraform -chdir=infra workspace select dev
+            echo "PLAN_WORKSPACE=dev" >> "$GITHUB_ENV"
+          fi
+          terraform -chdir=infra plan -input=false -no-color > plan.txt
       - name: Post Terraform plan comment
         uses: actions/github-script@v9
         with:
           script: |
             const fs = require("node:fs");
-            const dev = fs.readFileSync("plan-dev.txt", "utf8").slice(-28000);
-            const prod = fs.readFileSync("plan-prod.txt", "utf8").slice(-28000);
+            const plan = fs.readFileSync("plan.txt", "utf8").slice(-28000);
+            const workspace = process.env.PLAN_WORKSPACE || "selected";
             const marker = "<!-- nicelist-terraform-plan -->";
-            const body = `${marker}\n### Terraform plan\n<details><summary>dev workspace</summary>\n\n\`\`\`\n${dev}\n\`\`\`\n</details>\n<details><summary>default (production) workspace</summary>\n\n\`\`\`\n${prod}\n\`\`\`\n</details>`;
+            const body = `${marker}\n### Terraform plan\n<details><summary>${workspace} workspace</summary>\n\n\`\`\`\n${plan}\n\`\`\`\n</details>`;
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -161,12 +166,12 @@ jobs:
           TF_VAR_aws_profile: ""
           APPLY_PRODUCTION: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
         run: |
-          terraform -chdir=infra workspace select dev
-          terraform -chdir=infra apply -input=false -auto-approve
           if [ "$APPLY_PRODUCTION" = "true" ]; then
             terraform -chdir=infra workspace select default
-            terraform -chdir=infra apply -input=false -auto-approve
+          else
+            terraform -chdir=infra workspace select dev
           fi
+          terraform -chdir=infra apply -input=false -auto-approve
       - name: Publish the static export
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         env:
