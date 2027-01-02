@@ -331,9 +331,11 @@ export async function sendPublic(raw, options = {}) {
     fetchImpl = globalThis.fetch,
     lookupImpl = lookup,
     onUrl,
+    allowHost,
   } = options;
   let current = parsePublicUrl(raw, schemes, { webPorts });
   if (!current) return null;
+  if (allowHost && !allowHost(current.href)) return null;
   // A stand-in fetch is how tests avoid the network. The real client dials only
   // the addresses resolvePublic accepted, on this hop and on every redirect.
   const transport = fetchImpl === globalThis.fetch ? requestPinned : fetchImpl;
@@ -365,6 +367,7 @@ export async function sendPublic(raw, options = {}) {
         if (hop === maxRedirects) return null;
         current = parsePublicUrl(new URL(response.headers.get("location") || "", current).href, schemes, { webPorts });
         if (!current) return null;
+        if (allowHost && !allowHost(current.href)) return null;
         continue;
       }
       if (!response.ok) {

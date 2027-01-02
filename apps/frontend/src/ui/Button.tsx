@@ -17,7 +17,7 @@ export function Button({
   ...props
 }: ButtonProps & { ref?: React.Ref<HTMLButtonElement | HTMLAnchorElement> }) {
   const look = stylex.props(variant === "quiet" ? ui.quiet : ui.solid);
-  if (typeof href === "string") {
+  if (typeof href === "string" && href) {
     return (
       <a ref={ref as React.Ref<HTMLAnchorElement>} href={href} {...look} {...props}>
         {children}

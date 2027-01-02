@@ -19,7 +19,6 @@ const fills = stylex.create({
   statusOpen: { backgroundColor: colors.statusOpen },
   statusTaken: { backgroundColor: colors.statusTaken },
   statusBought: { backgroundColor: colors.statusBought },
-  focus: { backgroundColor: colors.focus },
 });
 
 const names = Object.keys(fills) as (keyof typeof fills)[];

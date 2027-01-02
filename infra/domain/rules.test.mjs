@@ -23,6 +23,7 @@ import {
   listSummary,
   openListError,
   ownerGiftView,
+  profileView,
   ownerSeesClaims,
   pickPoke,
   pickReserve,
@@ -32,6 +33,7 @@ import {
   retailerMedia,
   seasonLockError,
   shapeFriends,
+  guestShareState,
   shapeGuestList,
   shapeMyList,
   shapeReceived,
@@ -46,8 +48,22 @@ import {
   validateAvatarId,
   validateFromLabel,
   validateGiftInput,
+  giftSaveInput,
+  cleanStoredUrl,
+  giftUrlOk,
+  storedHost,
+  isAmazonStoredHost,
   visiblePokes,
 } from "./rules.mjs";
+import {
+  amazonProductUrl,
+  canonicalAmazonUrl,
+  clientGiftUrl,
+  isAmazonProduct,
+  isAmazonShortUrl,
+  isAmazonUrl,
+  parseGiftUrl,
+} from "../lambda/product/amazon.mjs";
 
 const SHOP_URL = "https://shop.example.com/p/1";
 
@@ -55,7 +71,8 @@ const gift = {
   id: "g1",
   kind: "PRODUCT",
   title: "Sweater",
-  url: "https://www.amazon.com/dp/B00TEST",
+  url: "https://www.amazon.com/dp/B00TEST123",
+  amazon: true,
   price: 4000,
   notes: "navy, size M",
   quantity: 2,
@@ -101,7 +118,7 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(ownerSeesClaims(revealed, "ada"), true);
   const view = ownerGiftView(gift, claims, true);
   assert.deepEqual(view.slots, [
-    { index: 1, status: "OPEN" },
+    { index: 1, status: "RESERVED" },
     { index: 2, status: "OPEN" },
   ]);
   assert.equal(JSON.stringify(view).includes("Sam"), false);
@@ -115,7 +132,7 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(JSON.stringify(purchased).includes("Sam"), false);
   const list = shapeMyList(revealed, [gift], claims, "ada");
   assert.equal(JSON.stringify(list).includes("Sam"), false);
-  assert.equal(list.gifts[0].slots[0].status, "OPEN");
+  assert.equal(list.gifts[0].slots[0].status, "RESERVED");
   const bought = shapeMyList(
     revealed,
     [gift],
@@ -125,6 +142,25 @@ test("owner payload after reveal shows purchased quantities without buyer names"
   assert.equal(bought.gifts[0].slots[0].status, "PURCHASED");
   assert.equal(Object.hasOwn(bought.gifts[0].slots[0], "shopperName"), false);
   assert.equal(JSON.stringify(bought).includes("Sam"), false);
+});
+
+test("owner payload after reveal tells purchased, reserved, and open quantities apart with no identity", () => {
+  const triple = { ...gift, quantity: 3 };
+  const rows = [
+    { giftId: "g1", slot: 1, status: "PURCHASED", shopperId: "sam", shopperName: "Sam", shopperNote: "Sam's note", claimId: "c1", credit: true, fromLabel: "Sam's crew" },
+    { giftId: "g1", slot: 2, status: "RESERVED", shopperId: "sam", shopperName: "Sam", claimId: "c2" },
+    { giftId: "g1", slot: 3, status: "OPEN", claimId: "c3" },
+  ];
+  const view = ownerGiftView(triple, rows, true);
+  assert.deepEqual(view.slots, [
+    { index: 1, status: "PURCHASED" },
+    { index: 2, status: "RESERVED" },
+    { index: 3, status: "OPEN" },
+  ]);
+  assert.equal(JSON.stringify(view).includes("Sam"), false);
+  const hidden = ownerGiftView(triple, rows, false);
+  assert.equal(Object.hasOwn(hidden, "slots"), false);
+  assert.equal(JSON.stringify(hidden).includes("Sam"), false);
 });
 
 test("shopper and managing adult payloads include who claimed the gift", () => {
@@ -231,9 +267,9 @@ test("pokes matrix: editor sees all open pokes even before reveal, shopper sees 
   assert.equal(Object.hasOwn(guest, "myPokes"), false);
 
   const threeCheap = [
-    { ...gift, id: "a", url: SHOP_URL, price: 1000 },
-    { ...gift, id: "b", url: SHOP_URL, price: 1500 },
-    { ...gift, id: "c", url: SHOP_URL, price: 2000 },
+    { ...gift, id: "a", url: SHOP_URL, amazon: false, price: 1000 },
+    { ...gift, id: "b", url: SHOP_URL, amazon: false, price: 1500 },
+    { ...gift, id: "c", url: SHOP_URL, amazon: false, price: 2000 },
   ];
   const filtered = visiblePokes(pokes, threeCheap);
   assert.equal(filtered.length, 1);
@@ -246,9 +282,9 @@ test("poke eligibility and idempotence", () => {
   assert.equal(canPoke(adultList, [gift], "stranger", [], "UNDER_25"), false);
   assert.equal(canPoke({ ...adultList, visibility: "PRIVATE" }, [gift], "sam", ["ada"], "UNDER_25"), false);
   const fullBand = [
-    { ...gift, id: "a", url: SHOP_URL, price: 1000 },
-    { ...gift, id: "b", url: SHOP_URL, price: 1500 },
-    { ...gift, id: "c", url: SHOP_URL, price: 2000 },
+    { ...gift, id: "a", url: SHOP_URL, amazon: false, price: 1000 },
+    { ...gift, id: "b", url: SHOP_URL, amazon: false, price: 1500 },
+    { ...gift, id: "c", url: SHOP_URL, amazon: false, price: 2000 },
   ];
   assert.equal(canPoke(adultList, fullBand, "sam", ["ada"], "UNDER_25"), false);
 
@@ -841,10 +877,16 @@ test("every bundled resolver stays under the AppSync size limit and the pipeline
   assert.ok(files.length > 0);
   for (const file of files) {
     const size = fs.readFileSync(path.join(built, file), "utf8").length;
-    assert.ok(size <= 32768, file + " is " + size + " characters");
+    assert.ok(size <= 30720, file + " is " + size + " characters");
   }
-  const pipeline = fs.readFileSync(path.join(built, "pipeline.js"), "utf8");
-  assert.equal(pipeline.includes("shapeThankYouList"), false);
+  const pipelineFiles = files.filter((file) => file.startsWith("pipeline."));
+  assert.ok(pipelineFiles.length > 0);
+  for (const file of pipelineFiles) {
+    const pipelineSize = fs.readFileSync(path.join(built, file), "utf8").length;
+    assert.ok(pipelineSize <= 30720, file + " is " + pipelineSize + " characters");
+    const pipeline = fs.readFileSync(path.join(built, file), "utf8");
+    assert.equal(pipeline.includes("shapeThankYouList"), false);
+  }
   const shapeThanks = fs.readFileSync(path.join(built, "shapeThanks.js"), "utf8");
   assert.equal(shapeThanks.includes("function shapeThankYouList"), true);
 });
@@ -854,6 +896,7 @@ const amazonLegacy = {
   kind: "PRODUCT",
   title: "Kettle",
   url: "https://www.amazon.com/dp/B0KETTLE",
+  amazon: true,
   imageUrl: "https://nicelist.co/gifts/abc",
   image: "https://m.media-amazon.com/images/I/kettle.jpg",
   price: 3500,
@@ -876,25 +919,25 @@ test("validateGiftInput strips Amazon images and every Amazon price, even an own
   const base = {
     kind: "PRODUCT",
     title: "Kettle",
-    url: "https://www.amazon.com/dp/B0KETTLE",
+    url: "https://www.amazon.com/dp/B0KETTLE12",
     price: 3500,
     imageUrl: "https://nicelist.co/gifts/abc",
     image: "https://m.media-amazon.com/images/I/kettle.jpg",
   };
-  const scraped = validateGiftInput(base).value;
+  const scraped = validateGiftInput(base, { amazon: true }).value;
   assert.equal(scraped.price, null);
   assert.equal(scraped.priceSource, null);
   assert.equal(scraped.imageUrl, "");
   assert.equal(scraped.image, null);
-  assert.equal(validateGiftInput({ ...base, priceSource: "PAGE" }).value.price, null);
-  const typed = validateGiftInput({ ...base, priceSource: "OWNER" }).value;
+  assert.equal(validateGiftInput({ ...base, priceSource: "PAGE" }, { amazon: true }).value.price, null);
+  const typed = validateGiftInput({ ...base, priceSource: "OWNER" }, { amazon: true }).value;
   assert.equal(AMAZON_OWNER_PRICE_ALLOWED, false);
   assert.equal(typed.price, null);
   assert.equal(typed.priceSource, null);
   assert.equal(typed.imageUrl, "");
   assert.equal(typed.image, null);
-  assert.equal(validateGiftInput({ ...base, url: "https://amzn.to/abc", priceSource: "OWNER" }).value.image, null);
-  assert.equal(validateGiftInput({ ...base, price: null, priceSource: "OWNER" }).value.priceSource, null);
+  assert.equal(amazonProductUrl("https://amzn.to/abc"), null);
+  assert.equal(validateGiftInput({ ...base, price: null, priceSource: "OWNER" }, { amazon: true }).value.priceSource, null);
 });
 
 test("validateGiftInput leaves a non-Amazon product alone and strips Amazon CDN images", () => {
@@ -974,8 +1017,8 @@ test("shopping totals, bands and idea context leave out hidden Amazon prices", (
   const rows = [
     { sk: "LIST", name: "Christmas 2026" },
     { sk: "PERSON#p1", personId: "p1", name: "Sam", personKind: "NAME" },
-    { sk: "PLAN#2026#p1#az1", giftId: "az1", personId: "p1", kind: "PRODUCT", title: "Kettle", url: amazonLegacy.url, price: 3500, imageUrl: "https://nicelist.co/gifts/abc", image: amazonLegacy.image },
-    { sk: "PLAN#2026#p1#az2", giftId: "az2", personId: "p1", kind: "PRODUCT", title: "Teapot", url: amazonLegacy.url, price: 2500, priceSource: "OWNER" },
+    { sk: "PLAN#2026#p1#az1", giftId: "az1", personId: "p1", kind: "PRODUCT", title: "Kettle", url: amazonLegacy.url, amazon: true, price: 3500, imageUrl: "https://nicelist.co/gifts/abc", image: amazonLegacy.image },
+    { sk: "PLAN#2026#p1#az2", giftId: "az2", personId: "p1", kind: "PRODUCT", title: "Teapot", url: amazonLegacy.url, amazon: true, price: 2500, priceSource: "OWNER" },
     { sk: "PLAN#2026#p1#oak1", giftId: "oak1", personId: "p1", kind: "PRODUCT", title: "Oak mug", url: oakMug.url, price: 1800, imageUrl: oakMug.imageUrl },
   ];
   const shopping = shapeShopping(rows, [amazonLegacy, oakMug], 2026);
@@ -992,7 +1035,7 @@ test("shopping totals, bands and idea context leave out hidden Amazon prices", (
   const lastYear = shapeShopping(
     [
       { sk: "LIST#2026", name: "Christmas 2026" },
-      { sk: "PLAN#2025#p1#az1", giftId: "az1", personId: "p1", kind: "PRODUCT", url: amazonLegacy.url, price: 3500, purchased: true },
+      { sk: "PLAN#2025#p1#az1", giftId: "az1", personId: "p1", kind: "PRODUCT", url: amazonLegacy.url, amazon: true, price: 3500, purchased: true },
       { sk: "PLAN#2025#p1#oak1", giftId: "oak1", personId: "p1", kind: "PRODUCT", url: oakMug.url, price: 1800, purchased: true },
     ],
     [],
@@ -1012,12 +1055,12 @@ test("shopping totals, bands and idea context leave out hidden Amazon prices", (
 });
 
 test("the owner picks a budget tier: explicit on Amazon gifts, derived from the price elsewhere", () => {
-  const amazon = { kind: "PRODUCT", title: "Kettle", url: "https://www.amazon.com/dp/B0KETTLE", price: 3500, priceSource: "OWNER" };
-  assert.equal(validateGiftInput(amazon).value.priceBand, null);
-  assert.equal(validateGiftInput({ ...amazon, priceBand: "OVER_75" }).value.priceBand, "OVER_75");
-  assert.equal(validateGiftInput({ ...amazon, priceBand: "OVER_75" }).value.price, null);
-  assert.equal(validateGiftInput({ ...amazon, priceBand: "" }).value.priceBand, null);
-  assert.equal(validateGiftInput({ ...amazon, priceBand: "CHEAP" }).error, "Budget tier is invalid.");
+  const amazon = { kind: "PRODUCT", title: "Kettle", url: "https://www.amazon.com/dp/B0KETTLE12", price: 3500, priceSource: "OWNER" };
+  assert.equal(validateGiftInput(amazon, { amazon: true }).value.priceBand, null);
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "OVER_75" }, { amazon: true }).value.priceBand, "OVER_75");
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "OVER_75" }, { amazon: true }).value.price, null);
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "" }, { amazon: true }).value.priceBand, null);
+  assert.equal(validateGiftInput({ ...amazon, priceBand: "CHEAP" }, { amazon: true }).error, "Budget tier is invalid.");
 
   const mug = { kind: "PRODUCT", title: "Mug", url: SHOP_URL, price: 1800 };
   assert.equal(validateGiftInput(mug).value.priceBand, null);
@@ -1026,7 +1069,7 @@ test("the owner picks a budget tier: explicit on Amazon gifts, derived from the 
 });
 
 test("giftBand prefers the owner's tier, never reads an Amazon price, and falls back to the price band", () => {
-  const amazon = { url: "https://www.amazon.com/dp/B0", price: 9000, priceSource: "OWNER" };
+  const amazon = { url: "https://www.amazon.com/dp/B0", amazon: true, price: 9000, priceSource: "OWNER" };
   assert.equal(giftBand(amazon), null);
   assert.equal(giftBand({ ...amazon, priceBand: "MID" }), "MID");
   assert.equal(giftBand({ url: SHOP_URL, price: 1800 }), bandOf(1800));
@@ -1038,8 +1081,329 @@ test("giftBand prefers the owner's tier, never reads an Amazon price, and falls 
 });
 
 test("a tiered Amazon gift counts toward the band so the poke rules still work", () => {
-  const tiered = (id) => ({ id, url: "https://www.amazon.com/dp/B0" + id, kind: "PRODUCT", priceBand: "MID" });
+  const tiered = (id) => ({ id, url: "https://www.amazon.com/dp/B0" + id, amazon: true, kind: "PRODUCT", priceBand: "MID" });
   assert.equal(isThin([tiered("a"), tiered("b")], "MID"), true);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "MID"), false);
   assert.equal(isThin([tiered("a"), tiered("b"), tiered("c")], "UNDER_25"), true);
+});
+
+test("guestShareState tells a missing list from one that needs sign-in", () => {
+  assert.equal(guestShareState(null), "missing");
+  assert.equal(guestShareState({ visibility: "PUBLIC" }), "open");
+  assert.equal(guestShareState({ visibility: "FRIENDS" }), "signIn");
+  assert.equal(guestShareState({ visibility: "PRIVATE" }), "signIn");
+});
+
+test("guest share resolvers flag a missing token and raise the standard not-found", () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src");
+  const byToken = fs.readFileSync(path.join(dir, "queryByToken.js"), "utf8");
+  const pipeline = fs.readFileSync(path.join(dir, "pipeline.js"), "utf8");
+  assert.match(byToken, /if \(ctx\.error\) util\.error/);
+  assert.match(byToken, /ctx\.stash\.guestMissing = true/);
+  const guestShape = fs.readFileSync(path.join(dir, "..", "domain", "rules.mjs"), "utf8");
+  assert.match(guestShape, /if \(stash\.guestMissing\) util\.error\("This list wasn't found\."\)/);
+});
+
+function savedGift(input, options) {
+  if (options && options.keepUrl) return validateGiftInput(input, options);
+  const raw = input && input.url ? String(input.url).trim() : "";
+  if (raw && !parseGiftUrl(raw)) return { error: "Link is invalid." };
+  if (raw && isAmazonUrl(raw)) {
+    const canonical = amazonProductUrl(raw);
+    if (!canonical) {
+      return {
+        error: isAmazonShortUrl(raw)
+          ? "Paste the Amazon product page link, not a short link."
+          : "Paste the Amazon product page link, not a search or storefront link.",
+      };
+    }
+    return validateGiftInput({ ...input, url: canonical }, { amazon: true });
+  }
+  return validateGiftInput(input, options);
+}
+
+test("validateGiftInput stores a canonical Amazon product URL with no query string", () => {
+  const pasted = savedGift({
+    kind: "PRODUCT",
+    url: "https://amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
+  }).value;
+  assert.equal(pasted.url, "https://amazon.com/dp/B00TEST123");
+
+  const messy = savedGift({
+    kind: "PRODUCT",
+    url: "https://www.amazon.com/Some-Product-Name/dp/B0KETTLE12/ref=sr_1_1?keywords=kettle&qid=1&sr=8-1&tag=foo-20&ascsubtag=bar&linkCode=ll1&linkId=abc&psc=1&th=1&smid=A1&pd_rd_w=x&pf_rd_p=y&_encoding=UTF8&creative=z&camp=1789&ref_=xx#frag",
+  }).value;
+  assert.equal(messy.url, "https://www.amazon.com/dp/B0KETTLE12");
+
+  const uk = savedGift({
+    kind: "PRODUCT",
+    url: "https://www.amazon.co.uk/gp/product/B0KETTLE12?tag=other-21&psc=1",
+  }).value;
+  assert.equal(uk.url, "https://www.amazon.co.uk/dp/B0KETTLE12");
+
+  const mobile = savedGift({
+    kind: "EXPERIENCE",
+    title: "Tickets",
+    timingPhrase: "ANYTIME",
+    url: "https://smile.amazon.com/gp/aw/d/B0KETTLE12?tag=foo-20",
+  }).value;
+  assert.equal(mobile.url, "https://smile.amazon.com/dp/B0KETTLE12");
+
+  const phone = savedGift({
+    kind: "PRODUCT",
+    url: "https://m.amazon.com/dp/B00TEST123?asc_source=x",
+  }).value;
+  assert.equal(phone.url, "https://m.amazon.com/dp/B00TEST123");
+});
+
+test("validateGiftInput rejects an unresolved Amazon short link and leaves other shops alone", () => {
+  assert.equal(
+    savedGift({ kind: "PRODUCT", url: "https://amzn.to/3abcXYZ?tag=foo-20&ascsubtag=bar" }).error,
+    "Paste the Amazon product page link, not a short link.",
+  );
+  assert.equal(
+    savedGift({ kind: "PRODUCT", url: "https://a.co/d/abc123" }).error,
+    "Paste the Amazon product page link, not a short link.",
+  );
+
+  const shop = validateGiftInput({
+    kind: "PRODUCT",
+    url: "https://shop.example.com/mug?tag=keep&psc=1&keywords=wool",
+  }).value;
+  assert.equal(shop.url, "https://shop.example.com/mug?tag=keep&psc=1&keywords=wool");
+});
+
+test("clickthrough adds only Nicelist's tag, even if a stored Amazon URL still has a third-party tag", () => {
+  const dirty = {
+    ...gift,
+    url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
+  };
+  const shopper = shopperGiftView(dirty, claims, "sam", "nicelist-20", false);
+  assert.equal(shopper.url, "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20&ascsubtag=c1");
+  assert.equal(shopper.url.includes("foo-20"), false);
+  assert.equal(shopper.url.includes("ascsubtag=bar"), false);
+
+  const guest = guestGiftView(dirty, claims, "nicelist-20");
+  assert.equal(guest.url, "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20");
+  assert.equal(guest.url.includes("foo-20"), false);
+
+  const owner = ownerGiftView(dirty, claims, false);
+  assert.equal(owner.url, "https://www.amazon.com/dp/B00TEST123");
+  assert.equal(owner.url.includes("tag="), false);
+
+  const planned = shapeShopping(
+    [
+      { sk: "LIST", name: "Christmas 2026" },
+      { sk: "PERSON#p1", personId: "p1", name: "Sam", personKind: "NAME" },
+      {
+        sk: "PLAN#2026#p1#az1",
+        giftId: "az1",
+        personId: "p1",
+        kind: "PRODUCT",
+        title: "Kettle",
+        url: "https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar",
+      },
+    ],
+    [],
+    2026,
+  );
+  assert.equal(planned.plannedGifts[0].url, "https://www.amazon.com/dp/B00TEST123");
+
+  assert.equal(
+    appendAssociate("https://www.amazon.com/dp/B00TEST123?tag=foo-20&ascsubtag=bar", "nicelist-20", null),
+    "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20",
+  );
+  assert.equal(
+    appendAssociate("https://www.amazon.com/dp/B00TEST123?tag=foo-20", "", null),
+    "https://www.amazon.com/dp/B00TEST123",
+  );
+  assert.equal(cleanStoredUrl("https://www.amazon.com/s?k=kettle&tag=foo-20"), "https://www.amazon.com/s");
+  assert.equal(canonicalAmazonUrl("https://shop.example.com/x?tag=foo-20"), null);
+  assert.equal(clientGiftUrl("https://shop.example.com/x?tag=foo-20"), "https://shop.example.com/x?tag=foo-20");
+});
+
+test("QA URL bypasses are rejected or canonicalized", () => {
+  const reject = (url) => savedGift({ kind: "PRODUCT", url }).error;
+  assert.equal(reject("https://www.amazon.com/dp/B00TEST123?%74ag=foo-20"), null);
+  assert.equal(
+    savedGift({ kind: "PRODUCT", url: "https://www.amazon.com/dp/B00TEST123?%74ag=foo-20" }).value.url,
+    "https://www.amazon.com/dp/B00TEST123",
+  );
+  assert.equal(
+    savedGift({ kind: "PRODUCT", url: "https://www.amazon.com/dp/B00TEST123?asc_source=x&asc_campaign=y" }).value.url,
+    "https://www.amazon.com/dp/B00TEST123",
+  );
+  assert.equal(reject("https://www.amazon.com/sspa/click?url=https://www.amazon.com/dp/B00TEST123"), "Paste the Amazon product page link, not a search or storefront link.");
+  assert.equal(reject("https://www.amazon.com/s?k=kettle"), "Paste the Amazon product page link, not a search or storefront link.");
+  assert.equal(reject("https://www.amazon.com/hz/wishlist/ls/ABC"), "Paste the Amazon product page link, not a search or storefront link.");
+  assert.equal(reject("https:/www.amazon.com/dp/B00TEST123"), "Link is invalid.");
+  assert.equal(reject("https:///dp/B00TEST123"), "Link is invalid.");
+  assert.equal(reject("https://www.amazon.com\\dp\\B00TEST123"), "Link is invalid.");
+  assert.equal(reject("https://www.ａｍａｚｏｎ.com/dp/B00TEST123"), "Link is invalid.");
+  assert.equal(reject("https://www.amazon.com\u00ad/dp/B00TEST123"), "Link is invalid.");
+  assert.equal(reject("javascript:alert(1)"), "Link is invalid.");
+  assert.equal(reject("data:text/html,hi"), "Link is invalid.");
+  assert.equal(reject("file:///etc/passwd"), "Link is invalid.");
+  assert.equal(reject("ftp://shop.example.com/mug"), "Link is invalid.");
+  assert.equal(reject("https://www.amazon.com:8443/dp/B00TEST123"), "Link is invalid.");
+  assert.equal(isAmazonProduct("https://evil.com/?u=https://www.amazon.com/dp/B00TEST123"), false);
+  assert.equal(isAmazonProduct("https://www.amazon.com/dp/B00TEST123"), true);
+  assert.equal(isAmazonProduct("https://m.amazon.com/dp/B00TEST123"), true);
+  assert.equal(isAmazonProduct("https://smile.amazon.com/dp/B00TEST123"), true);
+  assert.equal(cleanStoredUrl("https://amazon.xyz/dp/B00TEST123?tag=foo-20"), "https://amazon.xyz/dp/B00TEST123?tag=foo-20");
+  assert.equal(cleanStoredUrl("https://shop.amazon.attacker/dp/B00TEST123?tag=foo-20"), "https://shop.amazon.attacker/dp/B00TEST123?tag=foo-20");
+  assert.equal(cleanStoredUrl("https://amazon.co.evil/dp/B00TEST123?tag=foo-20"), "https://amazon.co.evil/dp/B00TEST123?tag=foo-20");
+  assert.equal(cleanStoredUrl("https://amazon.com.evil.net/dp/B00TEST123?tag=foo-20"), "https://amazon.com.evil.net/dp/B00TEST123?tag=foo-20");
+  assert.equal(appendAssociate("https://amazon.xyz/dp/B00TEST123?tag=foo-20", "nicelist-20", null), "https://amazon.xyz/dp/B00TEST123?tag=foo-20");
+  assert.equal(appendAssociate("https://amazon.com.evil.net/dp/B00TEST123", "nicelist-20", null), "https://amazon.com.evil.net/dp/B00TEST123");
+  assert.equal(retailerMedia({ url: "https://shop.example.com/mug", imageUrl: "https://media-amazon.com.evil.net/x.jpg" }).imageUrl, "https://media-amazon.com.evil.net/x.jpg");
+});
+
+test("read path serves null unless the stored URL passes giftUrlOk", () => {
+  const blocked = [
+    "https:/www.amazon.com/dp/B00TEST123",
+    "https:///dp/B00TEST123",
+    "https:\\www.amazon.com/dp/B00TEST123",
+    "https://www.amazon.com\\dp\\B00TEST123",
+    "https://www.ａｍａｚｏｎ.com/dp/B00TEST123",
+    "https://www.amazon.com\u00ad/dp/B00TEST123",
+    "https://www.amazon.com./dp/B000000000?tag=foo-20",
+    "javascript:alert(1)",
+    "data:text/html,hi",
+    "file:///etc/passwd",
+    "ftp://shop.example.com/mug",
+  ];
+  for (const url of blocked) {
+    assert.equal(giftUrlOk(url), false, url);
+    assert.equal(cleanStoredUrl(url), null, url);
+    assert.equal(ownerGiftView({ ...gift, url }, [], false).url, null, url);
+    assert.equal(shopperGiftView({ ...gift, url }, claims, "sam", "nicelist-20", false).url, null, url);
+  }
+  for (const url of ["https://amzn.to/3abcXYZ", "https://a.co/d/abc123"]) {
+    assert.equal(giftUrlOk(url), true, url);
+    assert.equal(cleanStoredUrl(url), null, url);
+    assert.equal(ownerGiftView({ ...gift, url }, [], false).url, null, url);
+  }
+  assert.equal(giftUrlOk("https://www.amazon.com./dp/B000000000?tag=foo-20"), false);
+  assert.equal(cleanStoredUrl("https://www.amazon.com./dp/B000000000?tag=foo-20"), null);
+  const kept = ownerGiftView({ ...gift, title: "Old kettle", url: "javascript:alert(1)" }, [], false);
+  assert.equal(kept.title, "Old kettle");
+  assert.equal(kept.url, null);
+  const planned = shapeShopping(
+    [
+      { sk: "LIST", name: "Christmas 2026" },
+      { sk: "PERSON#p1", personId: "p1", name: "Sam", personKind: "NAME" },
+      { sk: "PLAN#2026#p1#bad1", giftId: "bad1", personId: "p1", kind: "PRODUCT", title: "Kettle", url: "https://amzn.to/3abcXYZ" },
+    ],
+    [],
+    2026,
+  );
+  assert.equal(planned.plannedGifts[0].title, "Kettle");
+  assert.equal(planned.plannedGifts[0].url, null);
+});
+
+test("giftUrlOk, storedHost, isAmazonStoredHost, and clickthrough accept mixed-case scheme and host", () => {
+  const mixed = "HTTPS://WWW.Amazon.com/dp/B00TEST123?tag=foo-20";
+  assert.equal(giftUrlOk(mixed), true);
+  assert.equal(giftUrlOk("HTTP://Shop.Example.COM/mug"), true);
+  assert.equal(storedHost(mixed), "www.amazon.com");
+  assert.equal(isAmazonStoredHost("WWW.Amazon.com"), true);
+  assert.equal(isAmazonStoredHost("Shop.Example.COM"), false);
+  assert.equal(cleanStoredUrl(mixed), "https://www.amazon.com/dp/B00TEST123");
+  assert.equal(cleanStoredUrl("HTTPS://Shop.Example.COM/mug?tag=keep"), "https://shop.example.com/mug?tag=keep");
+  assert.equal(ownerGiftView({ ...gift, url: mixed }, [], false).url, "https://www.amazon.com/dp/B00TEST123");
+  assert.equal(
+    appendAssociate(mixed, "nicelist-20", null),
+    "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20",
+  );
+  assert.equal(
+    shopperGiftView({ ...gift, url: mixed }, claims, "sam", "nicelist-20", false).url,
+    "https://www.amazon.com/dp/B00TEST123?tag=nicelist-20&ascsubtag=c1",
+  );
+});
+
+test("planned-gift mutation responses clean the stored URL", () => {
+  const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src", "shoppingWrite.js"), "utf8");
+  assert.match(source, /plan\.url = cleanStoredUrl\(plan\.url\)/);
+});
+
+test("an unchanged stored URL skips validation, and a different edit URL is fully checked", () => {
+  const legacy = "https://amzn.to/3abcXYZ";
+  assert.equal(validateGiftInput({ kind: "PRODUCT", url: legacy }, { keepUrl: true }).error, null);
+  assert.equal(validateGiftInput({ kind: "PRODUCT", url: legacy }, { keepUrl: true }).value.url, legacy);
+  assert.equal(
+    validateGiftInput({ kind: "PRODUCT", url: "javascript:alert(1)" }).error,
+    "Link is invalid.",
+  );
+  const update = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src", "updateGiftItem.js"), "utf8");
+  assert.match(update, /incomingUrl === current\.url/);
+  assert.equal(update.includes("skipUrl"), false);
+  assert.equal(update.includes("args.keepUrl"), false);
+});
+
+test("giftSaveInput keeps every field and only overrides the URL when a short link was resolved", () => {
+  const input = { kind: "PRODUCT", title: "Kettle", url: "https://amzn.to/3abcXYZ", notes: "navy", quantity: 2, priceBand: "MID" };
+  assert.deepEqual(giftSaveInput(input, null), { ...input });
+  assert.deepEqual(giftSaveInput(input, "https://www.amazon.com/dp/B00TEST123"), {
+    ...input,
+    url: "https://www.amazon.com/dp/B00TEST123",
+  });
+});
+
+test("every gift URL write goes through validateGiftInput", () => {
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "resolver-src");
+  for (const file of ["putGift.js", "updateGiftItem.js", "shoppingWrite.js"]) {
+    const source = fs.readFileSync(path.join(dir, file), "utf8");
+    assert.match(source, /validateGiftInput\(/, file);
+    assert.match(source, /giftSaveInput\(/, file);
+    assert.match(source, /ctx\.stash\.resolvedUrl/, file);
+  }
+});
+
+test("gift writes resolve Amazon short links through the product Lambda before saving", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "../resolver-src/manifest.json"), "utf8"));
+  assert.equal(manifest.datasources.resolveAmazonUrl, "product");
+  for (const field of ["Mutation.addGift", "Mutation.updateGift", "Mutation.addPlannedGift", "Mutation.updatePlannedGift"]) {
+    const steps = manifest.pipelines[field];
+    assert.ok(steps.includes("resolveAmazonUrl"), field);
+    assert.ok(steps.indexOf("resolveAmazonUrl") < steps.findIndex((step) => step === "putGift" || step === "updateGiftItem" || step === "shoppingWrite"), field);
+  }
+  assert.ok(manifest.pipelines["Mutation.updateGift"].indexOf("queryGifts") < manifest.pipelines["Mutation.updateGift"].indexOf("resolveAmazonUrl"));
+  assert.equal(JSON.stringify(manifest).includes("canonicalGiftUrls"), false);
+  assert.deepEqual(manifest.pipelines["Mutation.setPurchased"], [
+    "getProfile",
+    "putProfileIfMissing",
+    "getListOpen",
+    "queryFriendIds",
+    "queryGifts",
+    "queryClaims",
+    "claimUpdate",
+    "recordGiven",
+    "queueDigest",
+    "invokeNotify",
+  ]);
+  const resolver = fs.readFileSync(path.join(here, "../resolver-src/resolveAmazonUrl.js"), "utf8");
+  assert.match(resolver, /resolveGift/);
+  assert.match(resolver, /giftUrlOk/);
+  assert.match(resolver, /resolveShort/);
+  assert.match(resolver, /keepUrl: keepUrl/);
+  const builtDir = path.join(here, "../resolvers/built");
+  for (const file of fs.readdirSync(builtDir).filter((name) => name.startsWith("pipeline."))) {
+    const built = fs.readFileSync(path.join(builtDir, file), "utf8");
+    assert.equal(built.includes("function amazonProductUrl"), false, file);
+    assert.equal(built.includes("function parseGiftUrl"), false, file);
+  }
+});
+
+test("profileView maps a stored profile onto the GraphQL Profile shape", () => {
+  assert.deepEqual(
+    profileView(
+      { displayName: "Ada Lovelace", email: "ada@example.com", avatarId: "fox" },
+      "ada",
+      "ada@example.com",
+      "Ada",
+    ),
+    { id: "ada", displayName: "Ada Lovelace", email: "ada@example.com", avatarId: "fox" },
+  );
 });

@@ -35,7 +35,22 @@ import {
   ownerGiftView,
   claimMailUserIds,
 } from "../../../../infra/domain/rules.mjs";
-import { isAmazonUrl } from "../../../../infra/lambda/product/amazon.mjs";
+import { amazonProductUrl, isAmazonShortUrl, isAmazonUrl } from "../../../../infra/lambda/product/amazon.mjs";
+
+function resolvedGiftUrl(url: unknown) {
+  const raw = String(url || "");
+  if (!raw) return raw;
+  if (isAmazonShortUrl(raw)) return "https://www.amazon.com/dp/B00TEST123";
+  return amazonProductUrl(raw) || raw;
+}
+
+function savedAmazon(url: unknown) {
+  return isAmazonUrl(String(url || ""));
+}
+
+function forClient<T>(gift: T): T {
+  return gift;
+}
 
 type UserRecord = {
   sub: string;
@@ -499,7 +514,7 @@ export class TrialFixtureWorld {
           return reply({
             myList: shapeMyList(
               list,
-              this.gifts[list.id] || [],
+              (this.gifts[list.id] || []).map(forClient),
               this.claims[list.id] || [],
               userId,
               this.associateTag,
@@ -545,7 +560,7 @@ this.profileMap(),
           return reply({
             revealList: shapeMyList(
               list,
-              this.gifts[list.id] || [],
+              (this.gifts[list.id] || []).map(forClient),
               this.claims[list.id] || [],
               userId,
               this.associateTag,
@@ -606,6 +621,7 @@ this.profileMap(),
                 size: null,
                 variants: [],
                 image: "https://images.example/mug.jpg",
+                url: null,
               },
             });
           }
@@ -617,6 +633,9 @@ this.profileMap(),
               size: null,
               variants: [],
               image: null,
+              url: isAmazonUrl(String(vars.url || "")) && String(vars.url || "").includes("/dp/")
+                ? String(vars.url).split("?")[0]
+                : null,
             },
           });
         }
@@ -624,11 +643,12 @@ this.profileMap(),
           const list = this.lists.find((l) => l.id === vars.listId);
           if (!list || !canManage(list, userId)) return fail("This list wasn't found.");
           if (list.readOnly) return fail("This season is read-only.");
-          const parsed = validateGiftInput(vars);
+          const parsed = validateGiftInput({ ...vars, url: resolvedGiftUrl(vars.url) }, { amazon: savedAmazon(vars.url) });
           if (parsed.error || !parsed.value) return fail(parsed.error || "Invalid gift.");
           const giftId = this.nextId("gift");
           const gift = {
             ...parsed.value,
+            amazon: savedAmazon(parsed.value.url),
             id: giftId,
             createdAt: new Date().toISOString(),
           };
@@ -647,7 +667,7 @@ this.profileMap(),
           const parsed = validateGiftInput({
             kind: current.kind,
             title: vars.title !== undefined ? vars.title : current.title,
-            url: vars.url !== undefined ? vars.url : current.url,
+            url: vars.url !== undefined ? resolvedGiftUrl(vars.url) : current.url,
             notes: vars.notes !== undefined ? vars.notes : current.notes,
             price: vars.price !== undefined ? vars.price : current.price,
             priceSource:
@@ -658,13 +678,13 @@ this.profileMap(),
             quantity: vars.quantity !== undefined && vars.quantity !== null ? vars.quantity : current.quantity,
             timingPhrase: vars.timingPhrase || current.timingPhrase,
             membershipPhrase: vars.membershipPhrase || current.membershipPhrase,
-          });
+          }, { amazon: savedAmazon(vars.url !== undefined ? vars.url : current.url), keepUrl: vars.url === undefined || vars.url === current.url });
           if (parsed.error || !parsed.value) return fail(parsed.error || "Invalid gift.");
           const existingClaims = (this.claims[list.id] || []).filter((c) => c.giftId === current.id);
           const newIds = Array.from({ length: 10 }, () => this.nextId("claim"));
           const change = claimQuantityChange(existingClaims, parsed.value.quantity, current.id, newIds);
           if (change.error) return fail(change.error);
-          Object.assign(current, parsed.value);
+          Object.assign(current, parsed.value, { amazon: savedAmazon(parsed.value.url) });
           const removeSks = new Set(change.remove.map((r: Row) => r.sk));
           this.claims[list.id] = (this.claims[list.id] || [])
             .filter((c) => !removeSks.has(c.sk))
@@ -682,10 +702,11 @@ this.profileMap(),
         }
         if (field === "guestList") {
           const list = this.lists.find((l) => l.shareToken === vars.token);
+          if (!list) return fail("This list wasn't found.");
           return reply({
             guestList: shapeGuestList(
               list,
-              list ? this.gifts[list.id] || [] : [],
+              list ? (this.gifts[list.id] || []).map(forClient) : [],
               list ? this.claims[list.id] || [] : [],
               this.associateTag,
 this.profileMap(),
@@ -699,7 +720,7 @@ this.profileMap(),
           return reply({
             shopList: shapeShopperList(
               list,
-              list ? this.gifts[list.id] || [] : [],
+              list ? (this.gifts[list.id] || []).map(forClient) : [],
               list ? this.claims[list.id] || [] : [],
               userId,
               friendIds,
@@ -734,7 +755,7 @@ this.profileMap(),
           this.recordClaimMail(list, userId || "", gift, false);
           return reply({
             reserveGift: shopperGiftView(
-              gift,
+              forClient(gift),
               this.claims[list.id] || [],
               userId,
               this.associateTag,
@@ -769,7 +790,7 @@ this.profileMap(),
           }
           return reply({
             [field]: shopperGiftView(
-              gift,
+              forClient(gift),
               this.claims[list.id] || [],
               userId,
               this.associateTag,
@@ -800,7 +821,7 @@ this.profileMap(),
           else delete claim.fromLabel;
           return reply({
             setGiftCredit: shopperGiftView(
-              gift,
+              forClient(gift),
               this.claims[list.id] || [],
               userId,
               this.associateTag,
@@ -827,7 +848,7 @@ this.profileMap(),
           return reply({
             [field]: shapeThankYouList(
               list,
-              this.gifts[list.id] || [],
+              (this.gifts[list.id] || []).map(forClient),
               this.claims[list.id] || [],
               this.contributions[list.id] || [],
               this.profileMap(),
@@ -958,7 +979,7 @@ this.mail.push({
         if (field === "shoppingList") {
           const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
           this.shopping[userId!] = rows;
-          return reply({ shoppingList: shapeShopping(rows, undefined, vars.id) });
+          return reply({ shoppingList: shapeShopping(rows.map(forClient), undefined, vars.id) });
         }
         if (field === "renameShoppingList") {
           const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
@@ -968,7 +989,7 @@ this.mail.push({
           );
           if (listRow) listRow.name = vars.name;
           this.shopping[userId!] = rows;
-          return reply({ renameShoppingList: shapeShopping(rows, undefined, id) });
+          return reply({ renameShoppingList: shapeShopping(rows.map(forClient), undefined, id) });
         }
         if (field === "addShoppingPerson") {
           const rows = this.shopping[userId!] || [{ sk: "LIST", name: "Christmas 2026", listId: "primary" }];
@@ -1025,7 +1046,7 @@ this.mail.push({
           return reply({ removeShoppingPerson: true });
         }
         if (field === "addPlannedGift") {
-          const parsed = validateGiftInput(vars);
+          const parsed = validateGiftInput({ ...vars, url: resolvedGiftUrl(vars.url) }, { amazon: savedAmazon(vars.url) });
           if (parsed.error) return fail(parsed.error);
           const id = this.nextId("plan");
           const listId = vars.shoppingListId || "primary";
@@ -1111,7 +1132,7 @@ this.mail.push({
             shoppingPerson: shapeShoppingPerson(
               person.personId,
               list ? list.id : null,
-              list ? this.gifts[list.id] || [] : [],
+              list ? (this.gifts[list.id] || []).map(forClient) : [],
               list ? this.claims[list.id] || [] : [],
               userId,
               this.associateTag,
@@ -1168,6 +1189,7 @@ this.mail.push({
               price: amazon ? null : 1800,
               imageUrl: amazon ? null : "https://images.example/mug.jpg",
               variantNote: variant,
+              url: amazon && url.includes("/dp/") ? url.split("?")[0] : null,
             },
           });
         }
@@ -1240,7 +1262,7 @@ this.mail.push({
             { sk: "LIST#2027", name: "Christmas 2027" },
           ]);
           this.shopping[userId!] = rows;
-          return reply({ startNextSeason: shapeShopping(rows, [], 2027) });
+          return reply({ startNextSeason: shapeShopping(rows.map(forClient), [], 2027) });
         }
         if (field === "rateGift" || field === "rateSuggestion") {
           const id = field === "rateGift" ? vars.giftId : vars.id;

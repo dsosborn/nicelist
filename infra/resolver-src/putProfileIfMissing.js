@@ -3,7 +3,7 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   const avatarId = defaultAvatarId(ctx.stash.userId);
   if (ctx.stash.profile && ctx.stash.profile.avatarId) {
-    runtime.earlyReturn(ctx.stash.profile);
+    runtime.earlyReturn(finish(ctx, profileView(ctx.stash.profile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName)));
   }
   if (ctx.stash.profile) {
     ctx.stash.nextAvatar = avatarId;
@@ -48,24 +48,11 @@ export function response(ctx) {
   if (ctx.error) util.error(ctx.error.message, ctx.error.type);
   if (ctx.stash.backfillAvatar && ctx.stash.profile) {
     ctx.stash.profile.avatarId = ctx.stash.nextAvatar;
-    ctx.stash.result = {
-      id: ctx.stash.profile.userId || ctx.stash.userId,
-      displayName: ctx.stash.profile.displayName,
-      email: ctx.stash.profile.email,
-      avatarId: ctx.stash.nextAvatar,
-    };
-    return ctx.stash.result;
+    return finish(ctx, profileView(ctx.stash.profile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName));
   }
   if (ctx.stash.profile) {
-    ctx.stash.result = {
-      id: ctx.stash.profile.userId,
-      displayName: ctx.stash.profile.displayName,
-      email: ctx.stash.profile.email,
-      avatarId: ctx.stash.profile.avatarId || null,
-    };
-    return ctx.stash.result;
+    return finish(ctx, profileView(ctx.stash.profile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName));
   }
   ctx.stash.profile = ctx.stash.createdProfile;
-  ctx.stash.result = ctx.stash.createdProfile;
-  return ctx.stash.result;
+  return finish(ctx, profileView(ctx.stash.createdProfile, ctx.stash.userId, ctx.stash.email, ctx.stash.givenName));
 }

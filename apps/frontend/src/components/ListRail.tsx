@@ -81,7 +81,7 @@ const shell = stylex.create({
   },
   current: {
     backgroundColor: colors.surface,
-    boxShadow: "0 8px 24px rgba(28, 16, 8, 0.06)",
+    boxShadow: `0 8px 24px ${colors.glassShadow}`,
     fontWeight: 600,
   },
   name: {

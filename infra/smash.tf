@@ -105,9 +105,43 @@ resource "aws_ssm_parameter" "stripe_webhook" {
 
 data "archive_file" "preview" {
   type        = "zip"
-  source_dir  = "${path.module}/lambda"
   output_path = "${path.module}/build/preview.zip"
-  excludes    = ["ideas.mjs", "ideas.zip", "notify.mjs", "payments.mjs", "preview-edge.mjs.tftpl", "preview-edge.generated.mjs", "mail.mjs"]
+  source {
+    content  = file("${path.module}/lambda/preview.mjs")
+    filename = "lambda/preview.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product-page.mjs")
+    filename = "lambda/product-page.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/preview-html.mjs")
+    filename = "lambda/preview-html.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/raster.mjs")
+    filename = "lambda/raster.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/amazon.mjs")
+    filename = "lambda/product/amazon.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/amazonProvider.mjs")
+    filename = "lambda/product/amazonProvider.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/net.mjs")
+    filename = "lambda/product/net.mjs"
+  }
+  source {
+    content  = file("${path.module}/lambda/product/productPage.mjs")
+    filename = "lambda/product/productPage.mjs"
+  }
+  source {
+    content  = file("${path.module}/domain/rules.mjs")
+    filename = "domain/rules.mjs"
+  }
 }
 
 data "archive_file" "notify" {
@@ -157,6 +191,10 @@ data "archive_file" "preview_edge" {
     content  = file("${path.module}/lambda/product/amazon.mjs")
     filename = "product/amazon.mjs"
   }
+  source {
+    content  = file("${path.module}/domain/rules.mjs")
+    filename = "domain/rules.mjs"
+  }
 }
 
 resource "aws_iam_role" "preview" {
@@ -193,7 +231,7 @@ resource "aws_lambda_function" "preview" {
   function_name    = "${local.name_prefix}-preview"
   role             = aws_iam_role.preview.arn
   runtime          = "nodejs20.x"
-  handler          = "preview.handler"
+  handler          = "lambda/preview.handler"
   filename         = data.archive_file.preview.output_path
   source_code_hash = data.archive_file.preview.output_base64sha256
   timeout          = 15

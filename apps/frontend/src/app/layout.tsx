@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { AgentTools } from "@/components/AgentTools";
 import { TagManager } from "@/components/TagManager";
 import { AuthProvider } from "@/context/AuthContext";
+import { display, mono, sans } from "@/fonts/fonts";
 import { SkipNav } from "@/ui/SkipNav";
 import { colors, font } from "@/ui/tokens.stylex";
 import "./globals.css";
@@ -20,6 +21,7 @@ const styles = stylex.create({
     backgroundColor: colors.background,
     fontFamily: font.family,
     fontSize: font.bodySize,
+    lineHeight: font.bodyLine,
     WebkitFontSmoothing: "antialiased",
     MozOsxFontSmoothing: "grayscale",
   },
@@ -40,7 +42,13 @@ export default function RootLayout({
   const body = stylex.props(styles.body);
 
   return (
-    <html lang="en" className={html.className} style={html.style}>
+    <html
+      lang="en"
+      className={[html.className, sans.variable, display.variable, mono.variable]
+        .filter(Boolean)
+        .join(" ")}
+      style={html.style}
+    >
       <body className={body.className} style={body.style}>
         <SkipNav />
         <AuthProvider>

@@ -311,7 +311,7 @@ resource "aws_appsync_resolver" "pipe" {
   type   = split(".", each.key)[0]
   field  = split(".", each.key)[1]
   kind   = "PIPELINE"
-  code = templatefile("${path.module}/resolvers/built/pipeline.js", {
+  code = templatefile("${path.module}/resolvers/built/pipeline.${each.key}.js", {
     name_prefix   = local.name_prefix
     associate_tag = var.amazon_associate_tag
   })

@@ -115,13 +115,30 @@ const redirectTo = (location) => ({
 
 const publicLookup = async () => [{ address: "93.184.216.34" }];
 
+test("a short link that redirects off Amazon is not followed", async () => {
+  const seen = [];
+  const page = await fetchProduct(
+    "https://amzn.to/x",
+    async (url) => {
+      seen.push(String(url));
+      if (String(url).startsWith("https://amzn.to")) return redirectTo("https://evil.com/steal");
+      return pageResponse(amazonHtml);
+    },
+    publicLookup,
+  );
+  assert.deepEqual(seen, ["https://amzn.to/x"]);
+  assert.equal(page.url || null, null);
+});
+
 test("a short link that redirects to Amazon returns the title but no price or image", async () => {
   const seen = [];
   const page = await fetchProduct(
     "https://amzn.to/x",
     async (url) => {
       seen.push(String(url));
-      if (String(url).startsWith("https://amzn.to")) return redirectTo("https://www.amazon.com/dp/B0KETTLE");
+      if (String(url).startsWith("https://amzn.to")) {
+        return redirectTo("https://www.amazon.com/dp/B0KETTLE12?tag=foo-20&ascsubtag=bar");
+      }
       return pageResponse(amazonHtml);
     },
     publicLookup,
@@ -132,6 +149,7 @@ test("a short link that redirects to Amazon returns the title but no price or im
   assert.equal(page.priceAsOf, null);
   assert.equal(page.image, null);
   assert.equal(page.imageExpiresAt, null);
+  assert.equal(page.url, "https://www.amazon.com/dp/B0KETTLE12");
 });
 
 test("a redirect from another shop onto Amazon also drops price and image", async () => {
@@ -139,13 +157,14 @@ test("a redirect from another shop onto Amazon also drops price and image", asyn
     "https://short.example/x",
     async (url) =>
       String(url).startsWith("https://short.example")
-        ? redirectTo("https://www.amazon.com/dp/B0KETTLE")
+        ? redirectTo("https://www.amazon.com/dp/B0KETTLE12?tag=foo-20")
         : pageResponse(amazonHtml),
     publicLookup,
   );
   assert.equal(page.title, "Electric kettle");
   assert.equal(page.price, null);
   assert.equal(page.image, null);
+  assert.equal(page.url, "https://www.amazon.com/dp/B0KETTLE12");
 });
 
 test("a non-Amazon redirect still returns price and image", async () => {

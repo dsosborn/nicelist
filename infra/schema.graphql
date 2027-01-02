@@ -343,6 +343,7 @@ type ProductPreview @aws_cognito_user_pools {
   price: Int
   imageUrl: String
   variantNote: String
+  url: String
 }
 
 type CheckoutLink @aws_cognito_user_pools {
@@ -395,6 +396,7 @@ type ProductPage @aws_cognito_user_pools {
   size: String
   variants: [ProductChoice!]!
   image: String
+  url: String
 }
 
 type Query {

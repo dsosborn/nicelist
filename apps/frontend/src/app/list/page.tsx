@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
-import { BuyDialog, GiftDetails } from "@/components/BuyDialog";
+import { BuyDialog, GiftBuyButton, GiftDetails } from "@/components/BuyDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CreditControl } from "@/components/CreditControl";
 import { BandSelect, GiftForm } from "@/components/GiftForm";
@@ -16,6 +16,8 @@ import {
   VisibilityRadio,
 } from "@/components/PhraseRadio";
 import {
+  ownerSlotLabel,
+  ownerSlotTone,
   purchasedSummary,
   ShopperPokeSection,
 } from "@/components/ShopperPokeSection";
@@ -77,6 +79,8 @@ import {
   startContribution,
   startPayoutOnboarding,
   giftPriceText,
+  LIST_NOT_FOUND,
+  ApiError,
   thinBands,
   watchList,
   timingCopy,
@@ -224,6 +228,7 @@ function OwnView({
   const { user, loading } = useAuth();
   const [lists, setLists] = useState<ListSummary[]>([]);
   const [list, setList] = useState<OwnerList | null>(null);
+  const [missingId, setMissingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [received, setReceived] = useState<ReceivedGift[]>([]);
   const [showRevealedGifts, setShowRevealedGifts] = useState(false);
@@ -249,11 +254,19 @@ function OwnView({
         setLists(mine);
         const next = await fetchMyList(id);
         if (cancel) return;
+        if (!next) {
+          setList(null);
+          setMissingId(id);
+          return;
+        }
+        setMissingId(null);
         setList(next);
-        if (next) rememberActiveList(id);
+        rememberActiveList(id);
         if (next?.revealedAt) setShowRevealedGifts(true);
         if (next?.revealedAt && !next.isChild) {
-          setReceived(await fetchReceivedGifts());
+          const gifts = await fetchReceivedGifts();
+          if (cancel) return;
+          setReceived(gifts);
         }
       } catch (err) {
         if (!cancel) setError(err instanceof Error ? err.message : "Could not load the list.");
@@ -266,18 +279,46 @@ function OwnView({
 
   // Refetch replaces the list object. Subscribing to that object would loop.
   useEffect(() => {
-    if (!list || list.managing) return;
-    return watchList("owner", list.id, () => {
-      void fetchMyList(list.id).then((next) => {
-        if (next) setList(next);
+    if (!list || list.managing || list.id !== id) return;
+    const watchedId = list.id;
+    let cancel = false;
+    const stop = watchList("owner", watchedId, () => {
+      void fetchMyList(watchedId).then((next) => {
+        if (cancel) return;
+        if (next) {
+          setList(next);
+        } else {
+          setList(null);
+          setMissingId(watchedId);
+        }
       });
     });
+    return () => {
+      cancel = true;
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list?.id, list?.managing]);
+  }, [list?.id, list?.managing, id]);
 
   if (!user) return <main id="main" {...stylex.props(ui.page)}><p>Loading…</p></main>;
   if (error) return <main id="main" {...stylex.props(ui.page)}><Alert role="alert" >{error}</Alert></main>;
-  if (!list) {
+  if (missingId === id) {
+    return (
+      <ListWorkspace rail={<ListRail lists={lists} />}>
+        <Stack>
+          <p {...stylex.props(ui.kicker)}>Gift list</p>
+          <Heading>This list wasn&apos;t found.</Heading>
+          <p {...stylex.props(ui.lede)}>It may have been deleted, or it isn&apos;t one you manage.</p>
+          {lists.length > 0 ? (
+            <Button variant="solid" href="/list">
+              Open my lists
+            </Button>
+          ) : null}
+        </Stack>
+      </ListWorkspace>
+    );
+  }
+  if (!list || list.id !== id) {
     return (
       <ListWorkspace rail={<ListRail lists={lists} currentId={id} />}>
         <p>Loading…</p>
@@ -521,7 +562,7 @@ const previewSaves = new Set<string>();
 
 function PriceLine({ gift }: { gift: Parameters<typeof giftPriceText>[0] }) {
   const text = giftPriceText(gift);
-  return text ? <p>{text}</p> : null;
+  return text ? <p {...stylex.props(ui.price)}>{text}</p> : null;
 }
 
 function saveGiftPreview(
@@ -650,11 +691,8 @@ function OwnerGiftCard({
       ) : null}
       {showClaims && list.revealedAt && !list.managing
         ? gift.slots?.map((slot) => (
-            <Status tone={slot.status === "PURCHASED" ? "bought" : "open"}
-              key={slot.index}
-              
-            >
-              {slot.status === "PURCHASED" ? "Purchased" : "Still open"}
+            <Status tone={ownerSlotTone(slot.status)} key={slot.index}>
+              {ownerSlotLabel(slot.status)}
             </Status>
           ))
         : null}
@@ -1250,6 +1288,9 @@ function ShareView({
     (async () => {
       try {
         setNotFound(false);
+        setError("");
+        setGuest(null);
+        setShop(null);
         if (signedIn) {
           const next = await fetchShopList(token);
           if (cancel) return;
@@ -1276,9 +1317,12 @@ function ShareView({
           setGuest(next);
         }
       } catch (err) {
-        if (!cancel) {
-          setError(err instanceof Error ? err.message : "This list wasn't found.");
+        if (cancel) return;
+        if (err instanceof ApiError && err.message === LIST_NOT_FOUND) {
+          setNotFound(true);
+          return;
         }
+        setError(err instanceof Error ? err.message : LIST_NOT_FOUND);
       }
     })();
     return () => {
@@ -1382,16 +1426,7 @@ function ShareView({
                   {gift.openCount} open, {gift.reservedCount} reserved,{" "}
                   {gift.purchasedCount} purchased
                 </p>
-                {gift.url ? (
-                  <Button variant="quiet"
-                    href={gift.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    
-                  >
-                    Buy
-                  </Button>
-                ) : null}
+                <GiftBuyButton url={gift.url} />
               </>
             ) : null}
             {"slots" in gift ? (

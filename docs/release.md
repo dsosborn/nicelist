@@ -46,3 +46,19 @@ git push -u origin hotfix/revert-release
 Open a PR from `hotfix/revert-release` into `main`. After it merges, merge the same revert into `integration`.
 
 `-m 1` keeps the first parent of the merge, which is the previous `main`.
+
+## Production Amazon URL migration
+
+After a release that includes the Amazon URL canonicalization work, rewrite stored gift and shopping URLs with the GitHub Actions workflows. Neither workflow uses human AWS keys. Roles come from Terraform outputs after production apply.
+
+### One-time setup
+
+1. Doug creates the GitHub environment `migration-apply` **before** the release's Terraform apply creates the apply role. Required reviewer is `dsosborn`. Deployment branches are limited to `main` only. GitHub auto-creates a missing environment with no protection on first workflow reference, so this step cannot wait until after apply. QA confirms the environment via the API before that Terraform apply (`GET /repos/dsosborn/nicelist/environments/migration-apply`: required reviewer `dsosborn`, deployment branches limited to `main`). The apply role trust is `repo:dsosborn/nicelist:environment:migration-apply`. The dry-run role trust is `repo:dsosborn/nicelist:ref:refs/heads/main`.
+2. After release applies Terraform on `main`, set these repository variables from the matching outputs:
+   - `MIGRATION_DRYRUN_ROLE_ARN` from `github_migration_dryrun_role_arn` (read-only Scan/GetItem/Query/DescribeTable on `nicelist-gifts` and `nicelist-shopping`)
+   - `MIGRATION_APPLY_ROLE_ARN` from `github_migration_apply_role_arn` (those reads plus `dynamodb:UpdateItem` on the same tables)
+
+### Run
+
+1. From the Actions tab, run **Migration dry-run** on `main`. Download the log artifact. Output lists gift and list ids only.
+2. From the Actions tab, run **Migration apply** on `main`. Approve the `migration-apply` environment review when prompted. Download the log artifact.

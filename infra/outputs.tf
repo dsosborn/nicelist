@@ -58,3 +58,28 @@ output "github_deploy_role_arn" {
   description = "IAM role ARN assumed by GitHub Actions via OIDC"
   value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_deploy[0].arn : null
 }
+
+output "github_qa_accounts_role_arn" {
+  description = "IAM role ARN assumed by QA reset via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["accounts"].arn : null
+}
+
+output "github_qa_accounts_audit_role_arn" {
+  description = "IAM role ARN assumed by QA audit via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["audit"].arn : null
+}
+
+output "github_qa_accounts_create_role_arn" {
+  description = "IAM role ARN assumed by QA account creation via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["create"].arn : null
+}
+
+output "github_migration_dryrun_role_arn" {
+  description = "IAM role ARN assumed by Amazon URL migration dry-run via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["migration_dryrun"].arn : null
+}
+
+output "github_migration_apply_role_arn" {
+  description = "IAM role ARN assumed by Amazon URL migration apply via OIDC"
+  value       = local.is_prod && var.github_repository != "" ? aws_iam_role.github_qa["migration_apply"].arn : null
+}

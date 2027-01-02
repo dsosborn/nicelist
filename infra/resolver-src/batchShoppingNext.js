@@ -3,7 +3,9 @@ import { util, runtime } from "@aws-appsync/utils";
 export function request(ctx) {
   const keys = ctx.stash.shoppingDeleteKeys || [];
   const slice = keys.slice(25, 50);
-  if (!slice.length) runtime.earlyReturn({ ok: true });
+  if (!slice.length) {
+    runtime.earlyReturn(finish(ctx, true));
+  }
   const tables = {};
   tables[tbl("shopping")] = slice;
   return { operation: "BatchDeleteItem", tables: tables };

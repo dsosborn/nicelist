@@ -1,19 +1,30 @@
+# Reset, create, or audit the production QA tester accounts.
+# Reset and audit use the qa-accounts environment. Create uses qa-accounts-create.
 name: QA accounts
 
 on:
   workflow_dispatch:
     inputs:
-      parent_email:
-        description: Inbox for qa-parent (you must control this address)
+      mode:
+        description: reset pinned QA accounts, create one new QA account, or audit the qa group
         required: true
-        type: string
-      relative_email:
-        description: Inbox for qa-relative (you must control this address)
-        required: true
-        type: string
-      owner_email:
-        description: Inbox for qa-owner (you must control this address)
-        required: true
+        type: choice
+        options:
+          - reset
+          - create
+          - audit
+        default: reset
+      persona:
+        description: Persona to create (create mode only)
+        required: false
+        type: choice
+        options:
+          - parent
+          - relative
+          - owner
+      email:
+        description: Unused inbox for a new QA account (create mode only)
+        required: false
         type: string
 
 permissions:
@@ -25,33 +36,83 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  reset:
+  run:
     runs-on: ubuntu-latest
+    environment: ${{ inputs.mode == 'create' && 'qa-accounts-create' || 'qa-accounts' }}
     steps:
-      - name: Only reset production accounts from main
+      - name: Only change production accounts from main
+        id: role
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "Run this workflow from the main branch. It writes to the production user pool."
             exit 1
           fi
-          if [ -z "$AWS_DEPLOY_ROLE_ARN" ]; then
-            echo "Repository variable AWS_DEPLOY_ROLE_ARN is not set."
+          case "$MODE" in
+            audit)
+              ROLE_VAR=QA_ACCOUNTS_AUDIT_ROLE_ARN
+              QA_ROLE_ARN="$QA_ACCOUNTS_AUDIT_ROLE_ARN"
+              ;;
+            reset)
+              ROLE_VAR=QA_ACCOUNTS_ROLE_ARN
+              QA_ROLE_ARN="$QA_ACCOUNTS_ROLE_ARN"
+              ;;
+            create)
+              ROLE_VAR=QA_ACCOUNTS_CREATE_ROLE_ARN
+              QA_ROLE_ARN="$QA_ACCOUNTS_CREATE_ROLE_ARN"
+              ;;
+            *)
+              echo "QA accounts mode must be audit, reset, or create."
+              exit 1
+              ;;
+          esac
+          if [ -z "$QA_ROLE_ARN" ]; then
+            echo "Repository variable $ROLE_VAR is not set."
+            exit 1
+          fi
+          echo "arn=$QA_ROLE_ARN" >> "$GITHUB_OUTPUT"
+          if [ "$MODE" = "reset" ]; then
+            if [ -z "$QA_PARENT_SUB" ] || [ -z "$QA_RELATIVE_SUB" ] || [ -z "$QA_OWNER_SUB" ]; then
+              echo "Repository variables QA_PARENT_SUB, QA_RELATIVE_SUB, and QA_OWNER_SUB must be set."
+              exit 1
+            fi
+          fi
+          if [ "$MODE" = "create" ]; then
+            if [ -z "$QA_CREATE_PERSONA" ] || [ -z "$QA_CREATE_EMAIL" ]; then
+              echo "Create mode needs a persona and an unused email."
+              exit 1
+            fi
+          fi
+          if [ -z "$QA_USER_POOL_ID" ]; then
+            echo "Repository variable NEXT_PUBLIC_COGNITO_USER_POOL_ID is not set."
             exit 1
           fi
         env:
-          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          QA_ACCOUNTS_AUDIT_ROLE_ARN: ${{ vars.QA_ACCOUNTS_AUDIT_ROLE_ARN }}
+          QA_ACCOUNTS_ROLE_ARN: ${{ vars.QA_ACCOUNTS_ROLE_ARN }}
+          QA_ACCOUNTS_CREATE_ROLE_ARN: ${{ vars.QA_ACCOUNTS_CREATE_ROLE_ARN }}
+          MODE: ${{ inputs.mode }}
+          QA_PARENT_SUB: ${{ vars.QA_PARENT_SUB }}
+          QA_RELATIVE_SUB: ${{ vars.QA_RELATIVE_SUB }}
+          QA_OWNER_SUB: ${{ vars.QA_OWNER_SUB }}
+          QA_CREATE_PERSONA: ${{ inputs.persona }}
+          QA_CREATE_EMAIL: ${{ inputs.email }}
+          QA_USER_POOL_ID: ${{ vars.NEXT_PUBLIC_COGNITO_USER_POOL_ID }}
 
       - uses: actions/checkout@v7
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ steps.role.outputs.arn }}
           aws-region: us-east-1
 
-      - name: Create or reset the three QA accounts
+      - name: Reset, create, or audit QA accounts
         env:
+          QA_ACCOUNTS_MODE: ${{ inputs.mode }}
           QA_ACCOUNT_PASSWORD: ${{ secrets.QA_ACCOUNT_PASSWORD }}
-          PARENT_EMAIL: ${{ inputs.parent_email }}
-          RELATIVE_EMAIL: ${{ inputs.relative_email }}
-          OWNER_EMAIL: ${{ inputs.owner_email }}
+          QA_PARENT_SUB: ${{ vars.QA_PARENT_SUB }}
+          QA_RELATIVE_SUB: ${{ vars.QA_RELATIVE_SUB }}
+          QA_OWNER_SUB: ${{ vars.QA_OWNER_SUB }}
+          QA_CREATE_PERSONA: ${{ inputs.persona }}
+          QA_CREATE_EMAIL: ${{ inputs.email }}
+          QA_USER_POOL_ID: ${{ vars.NEXT_PUBLIC_COGNITO_USER_POOL_ID }}
         run: node infra/scripts/qa-accounts.mjs

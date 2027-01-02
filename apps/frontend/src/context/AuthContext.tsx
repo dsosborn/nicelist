@@ -24,6 +24,7 @@ import {
 import { Hub } from "aws-amplify/utils";
 import { fetchMe } from "@/lib/api";
 import { trackTrialEvent } from "@/lib/analytics";
+import { normalizeEmail } from "@/lib/email";
 
 export type AuthUser = {
   userId: string;
@@ -37,7 +38,7 @@ export type AuthState = {
   signInWithGoogle: () => Promise<void>;
   redirectError: string | null;
   signOut: () => Promise<void>;
-  signUp: (username: string, password: string) => Promise<void>;
+  signUp: (username: string, password: string) => Promise<string>;
   confirmSignUp: (username: string, confirmationCode: string) => Promise<void>;
   resendCode: (username: string) => Promise<void>;
   resetPassword: (username: string) => Promise<void>;
@@ -135,14 +136,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (username: string, password: string) => {
+      const email = normalizeEmail(username);
       await amplifySignUp({
-        username,
+        username: email,
         password,
         options: {
-          userAttributes: { email: username },
+          userAttributes: { email },
         },
       });
       trackTrialEvent("sign_up");
+      return email;
     },
     []
   );

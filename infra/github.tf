@@ -47,6 +47,94 @@ resource "aws_iam_role" "github_deploy" {
   })
 }
 
+locals {
+  github_qa_role_grants = jsondecode(file("${path.module}/scripts/qa-accounts-roles.json"))
+  github_qa_tables = {
+    profiles      = aws_dynamodb_table.profiles.arn
+    relationships = aws_dynamodb_table.relationships.arn
+    gifts         = aws_dynamodb_table.gifts.arn
+    shopping      = aws_dynamodb_table.shopping.arn
+  }
+  github_qa_roles = local.is_prod && var.github_repository != "" ? {
+    for key, grant in local.github_qa_role_grants : key => {
+      name            = "${var.project_name}-${grant.name_suffix}"
+      environment     = try(grant.environment, "")
+      ref             = try(grant.ref, "")
+      cognito_actions = try(grant.cognito_actions, [])
+      dynamodb = [
+        for item in grant.dynamodb : {
+          table   = item.table
+          index   = try(item.index, "")
+          actions = item.actions
+        }
+      ]
+      trust_subs = (
+        try(grant.environment, "") != ""
+        ? [
+          "repo:${var.github_repository}:environment:${grant.environment}",
+          "${var.github_oidc_sub_prefix}:environment:${grant.environment}",
+        ]
+        : try(grant.ref, "") != ""
+        ? [
+          "repo:${var.github_repository}:ref:${grant.ref}",
+          "${var.github_oidc_sub_prefix}:ref:${grant.ref}",
+        ]
+        : []
+      )
+    }
+  } : {}
+}
+
+resource "aws_iam_role" "github_qa" {
+  for_each = local.github_qa_roles
+  name     = each.value.name
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = "sts:AssumeRoleWithWebIdentity"
+      Principal = {
+        Federated = aws_iam_openid_connect_provider.github[0].arn
+      }
+      Condition = {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+          "token.actions.githubusercontent.com:sub" = each.value.trust_subs
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "github_qa_accounts" {
+  for_each = local.github_qa_roles
+  name     = each.value.name
+  role     = aws_iam_role.github_qa[each.key].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      length(each.value.cognito_actions) > 0 ? [
+        {
+          Sid      = "QaCognitoPool"
+          Effect   = "Allow"
+          Action   = each.value.cognito_actions
+          Resource = aws_cognito_user_pool.main.arn
+        },
+      ] : [],
+      [
+        for i, grant in each.value.dynamodb : {
+          Sid      = "QaDynamo${i}"
+          Effect   = "Allow"
+          Action   = grant.actions
+          Resource = grant.index == "" ? local.github_qa_tables[grant.table] : "${local.github_qa_tables[grant.table]}/index/${grant.index}"
+        }
+      ],
+    )
+  })
+}
+
 resource "aws_iam_role_policy" "github_deploy" {
   count = local.is_prod && var.github_repository != "" ? 1 : 0
   name  = "github-deploy"
@@ -56,9 +144,9 @@ resource "aws_iam_role_policy" "github_deploy" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "SiteAndStateBuckets"
-        Effect   = "Allow"
-        Action   = ["s3:*"]
+        Sid    = "SiteAndStateBuckets"
+        Effect = "Allow"
+        Action = ["s3:*"]
         Resource = [
           aws_s3_bucket.site[0].arn,
           "${aws_s3_bucket.site[0].arn}/*",
@@ -77,18 +165,18 @@ resource "aws_iam_role_policy" "github_deploy" {
         Resource = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:rule/${var.project_name}-*"
       },
       {
-        Sid      = "ProjectDynamoTables"
-        Effect   = "Allow"
-        Action   = ["dynamodb:*"]
+        Sid    = "ProjectDynamoTables"
+        Effect = "Allow"
+        Action = ["dynamodb:*"]
         Resource = [
           "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-*",
           "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.project_name}-*/index/*",
         ]
       },
       {
-        Sid      = "ProjectIamRoles"
-        Effect   = "Allow"
-        Action   = ["iam:*"]
+        Sid    = "ProjectIamRoles"
+        Effect = "Allow"
+        Action = ["iam:*"]
         Resource = [
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-*",
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com",

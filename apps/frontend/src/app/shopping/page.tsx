@@ -5,9 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import * as stylex from "@stylexjs/stylex";
 import { AppHeader } from "@/components/AppHeader";
-import { BuyDialog, giftTitle } from "@/components/BuyDialog";
+import { BuyDialog, GiftLink, giftTitle } from "@/components/BuyDialog";
 import { creditChanged, myClaimSlot } from "@/lib/credit";
-import { variantLine, viewOnLabel } from "@/lib/productPage";
+import { variantLine } from "@/lib/productPage";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { GiftForm } from "@/components/GiftForm";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -258,7 +258,9 @@ function ShoppingBody({ shoppingListId }: { shoppingListId: string }) {
             {list.history.map((item) => (
               <li key={item.id}>
                 <span>{item.title}</span>
-                {item.price != null ? <span> {dollars(item.price)}</span> : null}
+                {item.price != null ? (
+                  <span {...stylex.props(ui.price)}> {dollars(item.price)}</span>
+                ) : null}
                 {item.againNextYear ? <span> Again</span> : null}
                 <Button
                   variant="quiet"
@@ -473,7 +475,12 @@ function PersonGifts({
               <span>
                 {giftTitle(gift)}
                 {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}
-                {giftPriceText(gift) ? ` · ${giftPriceText(gift)}` : ""} ·{" "}
+                {giftPriceText(gift) ? (
+                  <span {...stylex.props(ui.price)}> · {giftPriceText(gift)}</span>
+                ) : (
+                  ""
+                )}{" "}
+                ·{" "}
                 {slot.status === "OPEN"
                   ? "Available"
                   : slot.status === "PURCHASED"
@@ -605,22 +612,17 @@ function PlannedGifts({
             {giftTitle(gift)}
             {variantLine(gift) ? ` · ${variantLine(gift)}` : ""}{" "}
             {gift.purchased ? "· purchased" : "· still to buy"}{" "}
-            {giftPriceText(gift) ?? ""}
+            {giftPriceText(gift) ? (
+              <span {...stylex.props(ui.price)}>{giftPriceText(gift)}</span>
+            ) : (
+              ""
+            )}
             {gift.timingPhrase ? ` · ${timingCopy[gift.timingPhrase]}` : ""}
             {gift.membershipPhrase
               ? ` · ${membershipCopy[gift.membershipPhrase]}`
               : ""}
           </span>
-          {gift.url ? (
-            <Button variant="quiet"
-              href={gift.url}
-              target="_blank"
-              rel="noreferrer"
-              
-            >
-              {viewOnLabel(gift.url)}
-            </Button>
-          ) : null}
+          <GiftLink url={gift.url} />
           <Button variant="quiet"
             type="button"
             

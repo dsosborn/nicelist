@@ -190,6 +190,10 @@ export function GiftForm({
             void onPreview(next)
               .then((preview) => {
                 if (latestUrl.current !== next) return;
+                if (preview.url) {
+                  setUrl(preview.url);
+                  latestUrl.current = preview.url;
+                }
                 if (preview.title) setTitle((current) => current || preview.title || "");
                 if (preview.price && !fromAmazon && !price) {
                   setPrice((preview.price / 100).toFixed(2));

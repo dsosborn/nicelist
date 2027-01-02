@@ -39,8 +39,8 @@ export function AlertDialog({
       <AlertDialogPrimitive.Portal>
         <AlertDialogPrimitive.Overlay {...stylex.props(ui.overlay)} />
         <AlertDialogPrimitive.Content {...stylex.props(ui.dialog)}>
-          <AlertDialogPrimitive.Title>{title}</AlertDialogPrimitive.Title>
-          <AlertDialogPrimitive.Description>{description}</AlertDialogPrimitive.Description>
+          <AlertDialogPrimitive.Title {...stylex.props(ui.heading)}>{title}</AlertDialogPrimitive.Title>
+          <AlertDialogPrimitive.Description {...stylex.props(ui.lede)}>{description}</AlertDialogPrimitive.Description>
           {error ? (
             <p role="alert" {...stylex.props(ui.error)}>
               {error}

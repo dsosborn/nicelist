@@ -2,7 +2,12 @@ import { util, runtime } from "@aws-appsync/utils";
 
 export function request(ctx) {
   const change = ctx.stash.claimChange || { put: [], remove: [] };
-  if (!change.put.length && !change.remove.length) runtime.earlyReturn({ ok: true });
+  if (!change.put.length && !change.remove.length) {
+    if (ctx.stash.currentGift) {
+      runtime.earlyReturn(finish(ctx, ownerGiftView(ctx.stash.currentGift, [], false)));
+    }
+    runtime.earlyReturn({ ok: true });
+  }
   if (change.put.length) {
     const rows = change.put.map((slot) =>
       util.dynamodb.toMapValues({

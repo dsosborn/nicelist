@@ -6,14 +6,15 @@
     "plan": "terraform plan",
     "apply": "terraform apply",
     "validate": "terraform validate",
-    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs lambda/product/amazon.test.mjs lambda/product/amazonProvider.test.mjs lambda/smash.test.mjs lambda/preview-security.test.mjs scripts/amazon-cleanup.test.mjs",
+    "test": "node --test domain/rules.test.mjs domain/productPage.test.mjs lambda/product/amazon.test.mjs lambda/product/index.test.mjs lambda/product/amazonProvider.test.mjs lambda/smash.test.mjs lambda/preview-security.test.mjs scripts/amazon-cleanup.test.mjs scripts/amazon-url-migrate.test.mjs scripts/early-return-lint.test.mjs scripts/pipeline.test.mjs",
     "bundle": "node scripts/bundle-resolvers.mjs",
     "lint:resolvers": "node scripts/lint-resolvers.mjs",
     "destroy": "terraform destroy"
   },
   "devDependencies": {
     "@aws-appsync/eslint-plugin": "^2.0.2",
-    "eslint": "^9.16.0",
+    "acorn": "^8.19.2",
+    "eslint": "^10.17.0",
     "typescript": "^5"
   }
 }

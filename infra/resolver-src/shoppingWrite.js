@@ -112,18 +112,26 @@ export function request(ctx) {
   }
   if (field === "addPlannedGift" || field === "updatePlannedGift") {
     if (!person(rows, ctx.args.personId, listId)) util.error("That person isn't on your shopping list.");
-    const parsed = validateGiftInput(ctx.args);
-    if (parsed.error) util.error(parsed.error);
     const existingPlan =
       field === "updatePlannedGift"
         ? rows.find((row) => row.personId === ctx.args.personId && row.giftId === ctx.args.id && row.sk.indexOf("PLAN#") === 0)
         : null;
+    const incomingUrl =
+      field === "updatePlannedGift" && (ctx.args.url === undefined || ctx.args.url === null)
+        ? existingPlan && existingPlan.url
+        : ctx.args.url;
+    const keepUrl = !!(existingPlan && incomingUrl === existingPlan.url);
+    const parsed = validateGiftInput(giftSaveInput(Object.assign({}, ctx.args, { url: incomingUrl }), keepUrl ? null : ctx.stash.resolvedUrl), {
+      keepUrl: keepUrl,
+      amazon: !!ctx.stash.amazon,
+    });
+    if (parsed.error) util.error(parsed.error);
     const id = field === "updatePlannedGift" ? ctx.args.id : util.autoId();
     const namedPlan = planSk(listId, ctx.args.personId, id);
     const existing = rows.find((row) => row.sk === namedPlan);
     const carriedImage =
       ctx.args.image === undefined && existing ? existing.image || null : parsed.value.image;
-    const image = isAmazonUrl(parsed.value.url) || isAmazonImageUrl(carriedImage) ? null : carriedImage;
+    const image = ctx.stash.amazon || amazonCdnImage(carriedImage) ? null : carriedImage;
     const planSortKey =
       listId && listId !== "primary" ? namedPlan : existingPlan ? existingPlan.sk : planKey(year, ctx.args.personId, id);
     ctx.stash.planSk = planSortKey;
@@ -145,6 +153,7 @@ export function request(ctx) {
       image: image,
       purchased: false,
       againNextYear: false,
+      amazon: !!ctx.stash.amazon,
     };
     const media = retailerMedia(ctx.stash.savedPlan);
     ctx.stash.savedPlan.imageUrl = media.imageUrl;
@@ -286,6 +295,7 @@ export function response(ctx) {
       };
       return ctx.stash.result;
     }
+    if (plan) plan.url = cleanStoredUrl(plan.url);
     ctx.stash.result = plan;
     return plan;
   }

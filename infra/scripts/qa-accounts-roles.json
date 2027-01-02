@@ -1,0 +1,100 @@
+{
+  "audit": {
+    "name_suffix": "github-qa-accounts-audit",
+    "environment": "qa-accounts",
+    "cognito_actions": ["cognito-idp:ListUsersInGroup"],
+    "dynamodb": []
+  },
+  "accounts": {
+    "name_suffix": "github-qa-accounts",
+    "environment": "qa-accounts",
+    "cognito_actions": [
+      "cognito-idp:AdminListGroupsForUser",
+      "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:ListUsers"
+    ],
+    "dynamodb": [
+      { "table": "profiles", "actions": ["dynamodb:UpdateItem"] },
+      { "table": "relationships", "actions": ["dynamodb:DeleteItem", "dynamodb:PutItem"] }
+    ]
+  },
+  "create": {
+    "name_suffix": "github-qa-accounts-create",
+    "environment": "qa-accounts-create",
+    "cognito_actions": [
+      "cognito-idp:AdminAddUserToGroup",
+      "cognito-idp:AdminCreateUser",
+      "cognito-idp:AdminSetUserPassword",
+      "cognito-idp:CreateGroup",
+      "cognito-idp:GetGroup",
+      "cognito-idp:ListUsers"
+    ],
+    "dynamodb": [
+      { "table": "profiles", "actions": ["dynamodb:UpdateItem"] },
+      { "table": "profiles", "index": "emailLower-index", "actions": ["dynamodb:Query"] }
+    ]
+  },
+  "migration_dryrun": {
+    "name_suffix": "github-migration-dryrun",
+    "ref": "refs/heads/main",
+    "cognito_actions": [],
+    "dynamodb": [
+      {
+        "table": "gifts",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "gifts",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "shopping",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "shopping",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      }
+    ]
+  },
+  "migration_apply": {
+    "name_suffix": "github-migration-apply",
+    "environment": "migration-apply",
+    "cognito_actions": [],
+    "dynamodb": [
+      {
+        "table": "gifts",
+        "actions": [
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem"
+        ]
+      },
+      {
+        "table": "gifts",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      },
+      {
+        "table": "shopping",
+        "actions": [
+          "dynamodb:DescribeTable",
+          "dynamodb:GetItem",
+          "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem"
+        ]
+      },
+      {
+        "table": "shopping",
+        "index": "*",
+        "actions": ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:Scan"]
+      }
+    ]
+  }
+}

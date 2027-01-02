@@ -8,6 +8,7 @@ const preview = {
   price: 3500,
   imageUrl: "https://images.example/kettle.jpg",
   variantNote: null,
+  url: null,
 };
 
 async function openForm(onPreview: (url: string) => Promise<typeof preview>) {

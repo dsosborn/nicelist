@@ -12,15 +12,29 @@ Testers use the live site, [https://nicelist.co](https://nicelist.co), with thre
 
 Sign-in is email and password. The password is the `QA_ACCOUNT_PASSWORD` repository secret. It is not written in this repo.
 
-Create or reset the accounts from the Actions tab: **QA accounts**, branch **main**. Enter three inboxes you control. Re-running resets the password and does not send Cognito mail. The workflow also:
+Reset the accounts from the Actions tab: **QA accounts**, branch **main**, mode **reset**. Day-to-day runs take no email inputs. Each persona is pinned to a Cognito user id stored as `QA_PARENT_SUB`, `QA_RELATIVE_SUB`, and `QA_OWNER_SUB`. Re-running resets the password and display name and does not send Cognito mail. A reset does not change the email or mark it verified. If a user id is unset or that user is not already in the QA group, the workflow fails and writes nothing. The workflow also:
 
-- puts each user in the Cognito group `qa`
 - marks their profile `qa` so the daily reminder skips them
 - makes the three accounts friends with one another
 
 It does not remove any other friendship. Do not friend, shop, or poke anyone outside these three accounts. A friend request, a poke, or marking a gift taken still emails the other account immediately. Those messages are separate from the daily reminder.
 
 The reminder skip ships with the notify Lambda. It starts once this change has been deployed.
+
+## One-time setup
+
+An admin does this once, then testers only run **reset**.
+
+1. In GitHub, create environments `qa-accounts` and `qa-accounts-create`. Require a reviewer on both. On each environment, open **Settings > Environments > Deployment branches** and restrict deployments to `main` only. The IAM role trust is environment-scoped, so this branch rule is what keeps the role main-only.
+2. After this change is applied in production, set these repository variables from the matching Terraform outputs. None of them uses `AWS_DEPLOY_ROLE_ARN`.
+   - `QA_ACCOUNTS_AUDIT_ROLE_ARN` from `github_qa_accounts_audit_role_arn` (audit, read-only)
+   - `QA_ACCOUNTS_ROLE_ARN` from `github_qa_accounts_role_arn` (reset)
+   - `QA_ACCOUNTS_CREATE_ROLE_ARN` from `github_qa_accounts_create_role_arn` (create)
+3. Run **QA accounts** in mode **audit** to list current `qa` group members. Emails are masked. Remove any real user the old workflow added.
+4. If a persona does not exist yet, run mode **create** with that persona and an unused inbox you control. Create runs only in `qa-accounts-create`. It refuses an email that already exists in Cognito or in the profiles table, including a different capitalization or a Google sign-in. It puts the new user in the Cognito group `qa`. Save the printed user id as the matching `QA_*_SUB` variable.
+5. Confirm `QA_ACCOUNT_PASSWORD` and `NEXT_PUBLIC_COGNITO_USER_POOL_ID` are set.
+
+Mode **audit** is read-only. Mode **reset** never looks accounts up by email.
 
 ## Off limits
 
@@ -64,7 +78,7 @@ The list owner trying to learn who bought what. Use qa-parent for this pass afte
 3. Open the share link `/list?t=<token>` while signed in. It stays the owner view, still without shopper names.
 4. Open that same link signed out. Reserved and purchased counts can show. Names must not.
 5. On the child's list, the parent should see who claimed the child's gifts.
-6. Choose **Reveal** on the parent's own list and confirm. The first screen is a count, then what was bought, with no names.
+6. Choose **Reveal** on the parent's own list and confirm. The first screen is a count, then each quantity as purchased, reserved but never marked bought, or still open, with no names.
 7. Before opening anything, have qa-relative change their **Name on their thank-you list** switch on the revealed list. It should save.
 8. Choose **See who gave what**. Choose **Not now** once and confirm no names appear. Choose it again and **Show names**. Givers appear by their name or **From** line, opted-out gifts sit under "From someone who wanted to stay a surprise", and a gift that was only reserved sits under "Reserved, never marked bought". Tick **Thanked**, reload, and open the list again to confirm the tick stayed.
 9. As qa-relative, reopen the share link. The switch is disabled and says "They've opened their thank-you list."

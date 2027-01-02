@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { GiftDetails } from "@/components/BuyDialog";
+import { GiftBuyButton, GiftDetails, GiftLink } from "@/components/BuyDialog";
 import { GiftImage } from "@/components/GiftImage";
 
 vi.mock("@/lib/api", () => ({
@@ -96,6 +96,23 @@ describe("gift preview", () => {
     expect(readProduct).toHaveBeenCalledTimes(1);
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByTestId("gift-placeholder")).toBeTruthy();
+  });
+
+  it("shows no visit link when the gift url is null", () => {
+    const { container } = render(
+      <GiftDetails gift={{ title: "Old kettle", url: null, image: null }} />,
+    );
+    expect(screen.getByText("Old kettle")).toBeTruthy();
+    expect(container.querySelector("a")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("renders no visit or buy control with an empty href", () => {
+    const { container: visit } = render(<GiftLink url={null} />);
+    expect(visit.querySelector("a")).toBeNull();
+    const { container: buy } = render(<GiftBuyButton url={null} />);
+    expect(buy.querySelector("a")).toBeNull();
+    expect(buy.textContent).toBe("");
   });
 
   it("ignores an Amazon CDN image on a gift from another shop", () => {

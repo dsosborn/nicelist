@@ -1,5 +1,5 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { isAmazonImageUrl, isAmazonUrl } from "./product/amazon.mjs";
+import { amazonProductUrl, isAmazonImageUrl, isAmazonUrl } from "./product/amazon.mjs";
 import { lookupAmazonProduct } from "./product/amazonProvider.mjs";
 import { emptyPreview, parseProductHtml } from "./product-page.mjs";
 import { readLimited, sendPublic } from "./product/net.mjs";
@@ -61,8 +61,9 @@ export async function previewEvent(event, deps = {}) {
   const html = bytes ? bytes.subarray(0, MAX_PAGE_BYTES).toString("utf8") : "";
   const pageUrl = opened.url.href;
   const parsed = parseProductHtml(html, pageUrl);
+  const resolved = amazonProductUrl(pageUrl);
   if (isAmazonUrl(pageUrl)) {
-    return { ...parsed, ...(await lookupAmazonProduct(pageUrl)) };
+    return { ...parsed, ...(await lookupAmazonProduct(pageUrl)), url: resolved, amazon: true };
   }
   if (parsed.imageUrl && !isAmazonImageUrl(parsed.imageUrl)) {
     try {
@@ -73,7 +74,7 @@ export async function previewEvent(event, deps = {}) {
   } else {
     parsed.imageUrl = null;
   }
-  return parsed;
+  return { ...parsed, url: resolved, amazon: false };
 }
 
 export async function handler(event) {
